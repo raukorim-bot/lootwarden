@@ -10,7 +10,7 @@
       <h2>{{ item_link(item) }}</h2>
       {% if item.id in hard %}<p><span class="tag hard">Réserve ferme{% if hard[item.id].for_name %} : {{ hard[item.id].for_name }}{% endif %}</span></p>{% endif %}
       {% if rows %}
-      <p class="muted small">{% if rules.bonus_mode == 'add' %}Saisissez le /roll 1-100 de chacun : le bonus est ajouté.{% else %}Chaque joueur lance dans sa plage (bonus +40 : /roll 41-140) ; saisissez le résultat tel quel.{% endif %}
+      <p class="muted small">{% if rules.bonus_mode == 'add' %}Saisissez le /roll 1-100 de chacun (Entrée passe au suivant) : le bonus est ajouté, le meilleur total est surligné.{% else %}Chaque joueur lance dans sa plage (bonus +40 : /roll 41-140) ; saisissez le résultat tel quel.{% endif %}
         {% if rules.duplicate_effect == 'two_rolls' %} Deux jetons = deux jets, saisissez le meilleur.{% endif %}</p>
       <div class="scroll"><table>
         <thead><tr><th>Joueur</th><th>Tentatives</th><th>Bonus</th><th>Jet</th><th>Total</th><th></th></tr></thead>
@@ -43,7 +43,8 @@
     {% endif %}
     <div class="panel">
       <div class="head" style="margin-bottom:8px"><h2 style="margin:0">Quel objet est tombé ?</h2>
-        <input type="search" data-filter placeholder="Filtrer…" autofocus></div>
+        <input type="search" data-filter placeholder="Filtrer : objet ou boss…" aria-label="Filtrer les objets" {{ 'autofocus' if not item }}></div>
+      <p class="muted" data-filter-empty hidden>Aucun objet ne correspond.</p>
       {% for boss, lrows in groups %}
       <div class="boss" data-boss><h3>{{ boss }}</h3>
         {% for li in lrows %}

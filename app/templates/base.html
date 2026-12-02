@@ -10,13 +10,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/app.css?v=3">
+  <link rel="stylesheet" href="/static/css/app.css?v=6">
 </head>
 <body>
+<a class="skip" href="#contenu">Aller au contenu</a>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="/"><span class="sigil">SR+</span>{{ settings.guild_name }}</a>
-    <nav class="nav">
+    <nav class="nav" aria-label="Navigation principale">
       {% if user %}
       <a href="/raids" class="{{ 'on' if path.startswith('/raids') }}">Raids</a>
       <a href="/personnages" class="{{ 'on' if path.startswith('/personnages') }}">Personnages</a>
@@ -36,9 +37,11 @@
     {% endif %}
   </div>
 </header>
-<main>
+<main id="contenu">
   <div class="wrap">
-    {% for kind, message in flashes %}<div class="flash {{ kind }}">{{ message }}</div>{% endfor %}
+    {% if flashes %}<div class="toasts" role="status" aria-live="polite">
+      {% for kind, message in flashes %}<div class="flash {{ kind }}"><span>{{ message }}</span></div>{% endfor %}
+    </div>{% endif %}
     {% block content %}{% endblock %}
   </div>
 </main>
@@ -51,7 +54,7 @@
       <a href="https://foreverdb.net" target="_blank" rel="noopener">Data from ForeverDB.net</a></span>
   </div>
 </footer>
-<script src="/static/js/app.js?v=1" defer></script>
+<script src="/static/js/app.js?v=3" defer></script>
 {% if settings.antibot %}<script src="/static/js/verif.js?v=2" defer></script>{% endif %}
 {% if settings.foreverdb_tooltips %}<script src="https://foreverdb.net/embed/tooltips.js" async></script>{% endif %}
 </body>

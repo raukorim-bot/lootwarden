@@ -163,3 +163,77 @@ details > summary { cursor: pointer; color: var(--gold2); font-weight: 600; marg
 .member-char { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 3px 0; }
 .member-char select { padding: 3px 6px; font-size: .82rem; max-width: 150px; }
 code { background: #0f131b; border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font-size: .85em; }
+
+/* ---------- Ergonomie ---------- */
+.skip { position: absolute; left: -999px; top: 8px; z-index: 50; background: var(--gold2); color: #1c1403; padding: 8px 14px; border-radius: 8px; font-weight: 700; }
+.skip:focus { left: 12px; }
+a:focus-visible, .btn:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--gold2); outline-offset: 2px; border-radius: 6px; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; filter: none; }
+.btn.busy { cursor: progress; }
+.btn.big { padding: 12px 20px; font-size: 1.02rem; width: 100%; justify-content: center; }
+[hidden] { display: none !important; }
+:target { scroll-margin-top: 80px; }
+
+/* Notifications : visibles où que la page s'ouvre, y compris sur une ancre */
+.toasts { position: fixed; top: 72px; right: 16px; z-index: 40; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 32px)); }
+.toasts .flash { margin: 0; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; box-shadow: 0 10px 30px #000a; transition: opacity .25s, transform .25s; }
+.toasts .flash.ok { background: #173a2c; } .toasts .flash.warn { background: #44310f; } .toasts .flash.err { background: #47191c; }
+.toasts .flash.gone { opacity: 0; transform: translateX(20px); }
+.toasts .close { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 0 2px; }
+.toasts .close:hover { color: var(--text); }
+
+/* Étapes du joueur */
+.steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.steps.wide { margin-bottom: 20px; }
+.steps li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: #10141c; }
+.steps li b { flex: 0 0 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+.steps li strong { display: block; } .steps li span { color: var(--muted); font-size: .88rem; }
+.steps li.current { border-color: var(--gold); background: #2a2413; }
+.steps li.current b { background: linear-gradient(135deg, var(--gold2), #c9932f); color: #1c1403; border-color: #0000; }
+.steps li.done b { background: #173a2c; color: var(--ok); border-color: #2c6b4f; }
+.steps li.off { opacity: .75; }
+.guide { border-color: #7a6427; }
+.guide.link { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; color: inherit; }
+.guide.link:hover { text-decoration: none; border-color: var(--gold); }
+.guide.link h2 { margin-bottom: 4px; }
+.empty { text-align: center; padding: 26px 16px; color: var(--muted); }
+.empty p { margin-bottom: 10px; }
+
+/* Carte de raid : la prochaine chose à faire */
+.raid-card .next { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .88rem; color: var(--muted); }
+.raid-card .next strong { color: var(--gold2); }
+.raid-card .next.ready, .raid-card .next.locked { color: var(--ok); }
+.rel { color: var(--muted); font-weight: 400; font-size: .92em; } .rel.soon { color: var(--warn); font-weight: 600; }
+
+/* Barre des réserves, collée au bas de l'écran pendant qu'on parcourt la table */
+.reserve-bar { position: sticky; bottom: 10px; z-index: 15; padding: 14px 18px; box-shadow: 0 -8px 30px #000a; border-color: #48557a; background: #1a1f2bf7; backdrop-filter: blur(6px); }
+.reserve-bar.dirty { border-color: var(--gold); }
+.reserve-bar .bar-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.reserve-bar h2 { margin: 0; font-size: 1.05rem; flex: 1; min-width: 180px; }
+.reserve-bar .slots { margin: 10px 0 0; }
+.reserve-bar .slot { padding: 8px 12px; }
+.dirty-note { color: var(--warn); font-weight: 600; font-size: .88rem; }
+.pulse { animation: pulse 1.4s infinite; } @keyframes pulse { 50% { box-shadow: 0 0 0 6px #e2b65933; } }
+.loot-row.picked { background: #2a241388; border-radius: 8px; box-shadow: inset 3px 0 0 var(--gold); }
+.loot-row [data-pick] { min-width: 96px; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .pulse, .shake { animation: none; } .raid-card:hover { transform: none; } }
+@media (max-width: 760px) {
+  .toasts { top: 104px; right: 12px; left: 12px; width: auto; }
+  .reserve-bar { bottom: 0; margin-left: -14px; margin-right: -14px; border-radius: 12px 12px 0 0; padding: 10px 14px; }
+  .reserve-bar h2 { font-size: .95rem; min-width: 0; }
+  .reserve-bar .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .reserve-bar .slot { min-width: 0; padding: 6px 8px; font-size: .82rem; }
+  .reserve-bar .slot .item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .reserve-bar .dirty-note { order: 3; flex-basis: 100%; }
+  .btn.small { padding: 7px 12px; }
+  .loot-row .grow { min-width: 100%; }
+}
+.nav { scrollbar-width: none; } .nav::-webkit-scrollbar { display: none; }
+@media (max-width: 900px) {
+  /* Sur téléphone, ce que le joueur doit faire passe avant la liste des inscrits */
+  .player-first > :nth-child(2) { order: -1; }
+  .steps.wide { grid-template-columns: 1fr; gap: 6px; }
+  .steps.wide li { padding: 8px 12px; align-items: center; }
+  .steps.wide li b { flex-basis: 26px; height: 26px; }
+  .steps.wide li div { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+}

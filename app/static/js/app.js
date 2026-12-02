@@ -1,19 +1,65 @@
 (() => {
+  // ---------- Notifications : fermeture, et disparition des simples confirmations ----------
+  document.querySelectorAll(".toasts .flash").forEach((toast) => {
+    const close = document.createElement("button");
+    close.type = "button"; close.className = "close"; close.textContent = "✕";
+    close.setAttribute("aria-label", "Fermer le message");
+    const hide = () => { toast.classList.add("gone"); setTimeout(() => toast.remove(), 250); };
+    close.addEventListener("click", hide);
+    toast.append(close);
+    if (toast.classList.contains("ok")) setTimeout(hide, 7000);
+  });
+
+  // ---------- Temps restant à côté d'une date ----------
+  const relative = (seconds) => {
+    const past = seconds < 0, s = Math.abs(seconds);
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    const text = d >= 2 ? d + " j" : d === 1 ? "1 j " + h + " h" : h >= 1 ? h + " h " + (m < 10 ? "0" : "") + m : Math.max(1, m) + " min";
+    return past ? "il y a " + text : "dans " + text;
+  };
+  document.querySelectorAll("time[data-ts]").forEach((el) => {
+    const seconds = +el.dataset.ts - Date.now() / 1000;
+    if (Math.abs(seconds) > 60 * 86400) return;
+    const note = document.createElement("span");
+    note.className = "rel" + (seconds > 0 && seconds < 86400 ? " soon" : "");
+    note.textContent = " (" + relative(seconds) + ")";
+    el.append(note);
+  });
+
+  // ---------- Formulaires ----------
   // Confirmation avant une action destructrice
   document.querySelectorAll("form[data-confirm]").forEach((form) => {
     form.addEventListener("submit", (e) => { if (!window.confirm(form.dataset.confirm)) e.preventDefault(); });
+  });
+  // Un seul envoi : le bouton se grise le temps que la page réponde
+  document.querySelectorAll("form[method=post]").forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      if (e.defaultPrevented) return;
+      setTimeout(() => form.querySelectorAll("button").forEach((b) => { b.disabled = true; b.classList.add("busy"); }), 0);
+    });
+  });
+  window.addEventListener("pageshow", () => {
+    document.querySelectorAll("button.busy").forEach((b) => { b.disabled = false; b.classList.remove("busy"); });
+  });
+  // Liste qui s'enregistre dès qu'on change de valeur
+  document.querySelectorAll("[data-autosubmit]").forEach((el) => {
+    el.addEventListener("change", () => el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit());
+    el.form.querySelectorAll("[data-autosubmit-hide]").forEach((b) => { b.hidden = true; });
   });
 
   // Filtre de liste
   document.querySelectorAll("[data-filter]").forEach((input) => {
     input.addEventListener("input", () => {
       const q = input.value.trim().toLowerCase();
+      let shown = 0;
       document.querySelectorAll("[data-search]").forEach((el) => {
         el.hidden = q !== "" && !el.dataset.search.includes(q);
+        if (!el.hidden) shown++;
       });
       document.querySelectorAll("[data-boss]").forEach((boss) => {
         boss.hidden = !boss.querySelector("[data-search]:not([hidden])");
       });
+      document.querySelectorAll("[data-filter-empty]").forEach((el) => { el.hidden = shown > 0; });
     });
   });
 
@@ -26,13 +72,34 @@
     });
   });
 
-  // Choix des réserves
+  // Création d'un raid : propose la fermeture des réserves trois heures avant le début
+  const start = document.querySelector("#starts_at"), lock = document.querySelector("#lock_at[data-suggest]");
+  if (start && lock) {
+    let touched = false;
+    lock.addEventListener("input", () => { touched = true; });
+    start.addEventListener("change", () => {
+      if (touched || !start.value) return;
+      const d = new Date(start.value);
+      d.setHours(d.getHours() - 3);
+      const pad = (n) => String(n).padStart(2, "0");
+      lock.value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+    });
+  }
+
+  // ---------- Choix des réserves ----------
   const picker = document.querySelector("[data-picker]");
   if (picker) {
-    const max = +picker.dataset.tokens, maxSame = +picker.dataset.maxSame;
+    const max = +picker.dataset.tokens, maxSame = +picker.dataset.maxSame, locked = picker.dataset.locked === "1";
     const items = JSON.parse(picker.dataset.items);
-    let chosen = JSON.parse(picker.dataset.chosen);
+    const initial = JSON.parse(picker.dataset.chosen);
+    let chosen = initial.slice();
     const slots = picker.querySelector("[data-slots]"), inputs = picker.querySelector("[data-inputs]");
+    const count = picker.querySelector("[data-count]"), dirtyNote = picker.querySelector("[data-dirty]");
+    const save = picker.querySelector("[data-save]");
+    const buttons = Array.from(document.querySelectorAll("[data-pick]"));
+    const isDirty = () => chosen.slice().sort().join(",") !== initial.slice().sort().join(",");
+    let submitting = false;
+
     const draw = () => {
       slots.replaceChildren(); inputs.replaceChildren();
       for (let i = 0; i < max; i++) {
@@ -50,38 +117,54 @@
             tag.className = "tag bonus"; tag.textContent = "+" + it.bonus;
             slot.append(tag);
           }
-          const del = document.createElement("button");
-          del.type = "button"; del.textContent = "✕"; del.title = "Retirer";
-          del.addEventListener("click", () => { chosen.splice(i, 1); draw(); });
-          slot.append(del);
+          if (!locked) {
+            const del = document.createElement("button");
+            del.type = "button"; del.textContent = "✕"; del.title = "Retirer cette réserve";
+            del.setAttribute("aria-label", "Retirer " + it.name);
+            del.addEventListener("click", () => { chosen.splice(i, 1); draw(); });
+            slot.append(del);
+          }
           const hidden = document.createElement("input");
           hidden.type = "hidden"; hidden.name = "item_ids"; hidden.value = chosen[i];
           inputs.append(hidden);
         } else {
-          slot.textContent = "Jeton " + (i + 1) + " libre";
+          slot.textContent = locked ? "Jeton " + (i + 1) + " non utilisé" : "Jeton " + (i + 1) + " libre";
         }
         slots.append(slot);
       }
+      if (count) count.textContent = chosen.length + "/" + max;
+      const dirty = isDirty();
+      picker.classList.toggle("dirty", dirty);
+      if (dirtyNote) dirtyNote.hidden = !dirty;
+      if (save) save.classList.toggle("pulse", dirty);
+      // Chaque ligne de la table dit où on en est : réservé, encore possible, ou plus de jeton.
+      buttons.forEach((btn) => {
+        const id = +btn.dataset.pick, mine = chosen.filter((x) => x === id).length;
+        const row = btn.closest(".loot-row");
+        if (row) row.classList.toggle("picked", mine > 0);
+        if (mine && (mine >= maxSame || chosen.length >= max)) { btn.textContent = "✓ Retirer"; btn.disabled = false; btn.title = "Retirer cette réserve"; }
+        else if (chosen.length >= max) { btn.textContent = "Réserver"; btn.disabled = true; btn.title = "Tous vos jetons sont posés : retirez-en un d'abord."; }
+        else { btn.textContent = mine ? "+ Encore un jeton" : "Réserver"; btn.disabled = false; btn.title = ""; }
+      });
     };
-    document.querySelectorAll("[data-pick]").forEach((btn) => {
+    buttons.forEach((btn) => {
       btn.addEventListener("click", () => {
-        const id = +btn.dataset.pick;
-        const same = chosen.filter((x) => x === id).length;
-        if (chosen.length >= max || same >= maxSame) {
-          slots.classList.remove("shake"); void slots.offsetWidth; slots.classList.add("shake");
-          return;
-        }
-        chosen.push(id); draw();
-        picker.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        const id = +btn.dataset.pick, mine = chosen.filter((x) => x === id).length;
+        if (mine && (mine >= maxSame || chosen.length >= max)) chosen.splice(chosen.lastIndexOf(id), 1);
+        else if (chosen.length < max) chosen.push(id);
+        draw();
       });
     });
+    picker.querySelector("form").addEventListener("submit", () => { submitting = true; });
+    window.addEventListener("beforeunload", (e) => { if (isDirty() && !submitting) { e.preventDefault(); e.returnValue = ""; } });
     draw();
   }
 
-  // Attribution en direct : total = jet + bonus, meilleur total mis en avant
+  // ---------- Attribution en direct : total = jet + bonus, meilleur total mis en avant ----------
   const live = document.querySelector("[data-live]");
   if (live) {
     const add = live.dataset.mode === "add";
+    const rolls = Array.from(live.querySelectorAll("input.roll"));
     const update = () => {
       let best = -1, bestRow = null;
       live.querySelectorAll("tr[data-bonus]").forEach((row) => {
@@ -95,10 +178,17 @@
       });
       if (bestRow) bestRow.classList.add("winner");
     };
-    live.querySelectorAll("input.roll").forEach((i) => i.addEventListener("input", update));
+    rolls.forEach((input, index) => {
+      input.addEventListener("input", update);
+      // Entrée passe au jet suivant au lieu d'attribuer tout de suite
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && rolls[index + 1]) { e.preventDefault(); rolls[index + 1].focus(); }
+      });
+    });
+    if (rolls[0]) rolls[0].focus();
   }
 
-  // Simulateur de bonus
+  // ---------- Simulateur de bonus ----------
   const sim = document.querySelector("[data-sim]");
   if (sim) {
     const form = sim.closest("form") || document.querySelector("form[data-rules]");
@@ -116,7 +206,16 @@
       if (cap > 0) v = Math.min(v, cap);
       return Math.round(v);
     };
+    // Seuls les champs de la formule choisie restent visibles
+    const relevant = { exponential: ["base", "ratio"], linear: ["increment"], steps: ["steps"] };
+    const toggle = () => {
+      Object.entries(relevant).forEach(([formula, names]) => names.forEach((name) => {
+        const field = form.elements[name] && form.elements[name].closest(".field");
+        if (field) field.hidden = val("formula") !== formula;
+      }));
+    };
     const draw = () => {
+      toggle();
       const values = Array.from({ length: 8 }, (_, i) => bonus(i + 1));
       const top = Math.max(1, ...values);
       sim.replaceChildren(...values.map((v, i) => {

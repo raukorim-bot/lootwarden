@@ -5,8 +5,7 @@
   <div>
     <h1>{{ raid.title }}</h1>
     <div class="sub"><span class="tag {{ raid.status }}">{{ RAID_STATUS[raid.status] }}</span>
-      {{ raid.instance.name }} · {{ raid.starts_at|dt }}
-      {% if raid.lock_at and raid.status == 'open' %} · réserves verrouillées {{ raid.lock_at|dt }}{% endif %}</div>
+      {{ raid.instance.name }} · {{ when(raid.starts_at) }}</div>
   </div>
   {% if user.is_officer %}
   <div class="actions">
@@ -18,7 +17,22 @@
 </div>
 {% if raid.note %}<div class="panel"><p style="white-space:pre-line;margin:0">{{ raid.note }}</p></div>{% endif %}
 
-<div class="grid cols">
+<ol class="steps wide">
+  <li class="{{ 'done' if active else ('off' if state.step == 'declined' else 'current') }}"><b>{{ '✓' if active else '1' }}</b>
+    <div><strong>Inscription</strong>
+      <span>{% if active %}{{ active.character.name }} · {{ ROLES[active.role] }}{% if active.status != 'signed' %} · {{ SIGNUP_STATUS[active.status] }}{% endif %}
+        {% elif state.step == 'declined' %}Vous êtes noté absent{% elif state.step == 'character' %}Ajoutez d'abord un personnage
+        {% elif raid.status == 'done' %}Vous n'étiez pas inscrit{% else %}À faire, ci-dessous{% endif %}</span></div></li>
+  <li class="{{ 'done' if active and state.tokens >= state.allowed else ('current' if state.step == 'reserve' else '') }}"><b>{{ '✓' if active and state.tokens >= state.allowed else '2' }}</b>
+    <div><strong>Réserves</strong>
+      <span>{% if active %}<a href="#butin">{{ state.tokens }}/{{ state.allowed }} jeton(s) posé(s)</a>{% else %}{{ state.allowed }} jeton(s) à poser sur la table de butin{% endif %}</span></div></li>
+  <li class="{{ 'done' if raid.status != 'open' else '' }}"><b>{{ '🔒' if raid.status != 'open' else '3' }}</b>
+    <div><strong>{{ 'Raid terminé' if raid.status == 'done' else ('Réserves verrouillées' if raid.status == 'locked' else 'Fermeture des réserves') }}</strong>
+      <span>{% if raid.status == 'open' %}{% if raid.lock_at %}{{ when(raid.lock_at) }}{% else %}Quand un officier verrouille le raid{% endif %}
+        {% elif raid.status == 'locked' %}Plus de changement possible{% else %}Le butin est dans l'historique{% endif %}</span></div></li>
+</ol>
+
+<div class="grid cols player-first">
   <div>
     <div class="panel" id="roster">
       <h2>Roster <span class="muted small">{{ present_count }}/{{ raid.instance.size }}</span></h2>
@@ -36,26 +50,41 @@
     </div>
   </div>
   <div>
-    <div class="panel">
+    <div class="panel" id="inscription">
       <h2>Mon inscription</h2>
+      {% if not user.characters %}
+      <p class="muted">Il vous faut un personnage pour vous inscrire.</p>
+      <a class="btn gold" href="/personnages">Ajouter mon personnage</a>
+      {% elif raid.status == 'done' %}
+      {% for s in my_signups %}<p>{{ char(s.character) }} — {{ ROLES[s.role] }} <span class="tag">{{ SIGNUP_STATUS[s.status] }}</span></p>
+      {% else %}<p class="muted">Vous n'étiez pas inscrit à ce raid.</p>{% endfor %}
+      {% else %}
       {% for s in my_signups %}
-      <p>{{ char(s.character) }} — {{ ROLES[s.role] }} <span class="tag">{{ SIGNUP_STATUS[s.status] }}</span></p>
+      <p>{{ char(s.character) }} — {{ ROLES[s.role] }} <span class="tag {{ 'open' if s.status in ['signed', 'confirmed'] }}">{{ SIGNUP_STATUS[s.status] }}</span></p>
       {% endfor %}
-      {% if raid.status != 'done' %}
-      {% if user.characters %}
+      {% if not my_signups or state.step == 'declined' %}
+      {% set quick = (state.signup.character if state.signup else main_char) %}
       <form method="post" action="/raids/{{ raid.public_id }}/inscription">{{ csrf_field() }}
-        <div class="field"><label>Personnage</label>
-          <select name="character_id">{% for c in user.characters %}<option value="{{ c.id }}" {{ 'selected' if active and active.character_id == c.id }}>{{ c.name }} ({{ CLASSES[c.wow_class] }})</option>{% endfor %}</select></div>
-        <div class="field"><label>Rôle</label>
-          <select name="role"><option value="">Rôle habituel</option>{% for key, label in ROLES.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
-        <div class="field"><label>Mot pour les officiers</label><input name="note" maxlength="200" value="{{ active.note if active and active.character.user_id == user.id else '' }}"></div>
+        <input type="hidden" name="character_id" value="{{ quick.id }}">
+        <button class="btn gold big" name="status" value="signed">{{ "Finalement, je viens" if state.step == 'declined' else "Je m'inscris" }} avec {{ quick.name }}</button>
+        <p class="muted small" style="margin:8px 0 0">En {{ ROLES[quick.role] }}, votre rôle habituel. Tout se change ci-dessous.</p>
+      </form>
+      {% endif %}
+      <details><summary>{{ "Modifier mon inscription" if my_signups else "Autre personnage, autre rôle, ou absence" }}</summary>
+      <form method="post" action="/raids/{{ raid.public_id }}/inscription">{{ csrf_field() }}
+        <div class="field"><label for="su_char">Personnage</label>
+          <select id="su_char" name="character_id">{% for c in user.characters %}<option value="{{ c.id }}" {{ 'selected' if (active and active.character_id == c.id) or (not active and main_char and main_char.id == c.id) }}>{{ c.name }} ({{ CLASSES[c.wow_class] }})</option>{% endfor %}</select></div>
+        <div class="field"><label for="su_role">Rôle dans ce raid</label>
+          <select id="su_role" name="role"><option value="">Rôle habituel du personnage</option>{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if active and active.character.user_id == user.id and active.role == key }}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="su_note">Mot pour les officiers</label><input id="su_note" name="note" maxlength="200" placeholder="Retard, départ anticipé…" value="{{ active.note if active and active.character.user_id == user.id else '' }}"></div>
         <div class="actions">
           <button class="btn gold" name="status" value="signed">{{ "Mettre à jour" if my_signups else "Je m'inscris" }}</button>
           <button class="btn" name="status" value="declined">Je serai absent</button>
         </div>
       </form>
-      {% else %}<p class="muted"><a href="/personnages">Ajoutez un personnage</a> pour vous inscrire.</p>{% endif %}
+      </details>
       {% endif %}
+      {% if bot and raid.status != 'done' %}<p class="muted small" style="margin:12px 0 0">Aussi depuis Discord : les boutons sous l'annonce du raid, ou la commande <code>/reserve</code>.</p>{% endif %}
     </div>
     <div class="panel">
       <h2>Règles de ce raid</h2>
@@ -66,32 +95,17 @@
   </div>
 </div>
 
-{% if active %}
-<div class="panel" id="reserves" data-picker data-tokens="{{ rules.tokens_per_raid }}" data-max-same="{{ rules.max_same_item }}"
-     data-chosen='{{ my_reserves|tojson }}'
-     data-items='{{ picker_items|tojson }}'>
-  <h2>Réserves de {{ active.character.name }}</h2>
-  {% if my_signups|length > 1 %}<p class="small">Autre personnage : {% for s in my_signups if s.id != active.id %}<a href="?perso={{ s.character_id }}#reserves">{{ s.character.name }}</a> {% endfor %}</p>{% endif %}
-  <form method="post" action="/raids/{{ raid.public_id }}/reserves">{{ csrf_field() }}
-    <input type="hidden" name="character_id" value="{{ active.character_id }}">
-    <div data-slots class="slots"></div>
-    <div data-inputs></div>
-    {% if can_reserve %}<button class="btn gold">Enregistrer mes réserves</button>
-    <span class="muted small">Choisissez vos objets dans la table ci-dessous, puis enregistrez.</span>
-    {% else %}<span class="tag locked">Réserves verrouillées</span>{% endif %}
-  </form>
-</div>
-{% endif %}
-
 <div class="panel" id="butin">
-  <div class="head" style="margin-bottom:8px"><h2 style="margin:0">Table de butin et réserves</h2>
-    <input type="search" data-filter placeholder="Filtrer : objet, boss, joueur…" style="min-width:260px"></div>
+  <div class="head" style="margin-bottom:8px"><div><h2 style="margin:0">Table de butin et réserves</h2>
+      {% if active and can_reserve %}<p class="muted small" style="margin:4px 0 0">Cliquez « Réserver » sur les objets voulus, puis enregistrez dans la barre du bas.</p>{% endif %}</div>
+    <input type="search" data-filter placeholder="Filtrer : objet, boss, joueur…" style="min-width:260px" aria-label="Filtrer la table de butin"></div>
+  <p class="muted" data-filter-empty hidden>Aucun objet ne correspond à ce filtre.</p>
   {% if not see_all %}<p class="muted small">Les réserves des autres joueurs sont masquées{{ " jusqu'au verrouillage" if rules.visibility == 'hidden_until_lock' }}.</p>{% endif %}
   {% for boss, rows in groups %}
   <div class="boss" data-boss><h3>{{ boss }}</h3>
     {% for li in rows %}
     {% set res = by_item.get(li.item_id, []) %}
-    <div class="loot-row" data-search="{{ (li.item.name ~ ' ' ~ boss ~ ' ' ~ res|map(attribute='character.name')|join(' '))|lower }}">
+    <div class="loot-row" data-item="{{ li.item_id }}" data-search="{{ (li.item.name ~ ' ' ~ boss ~ ' ' ~ res|map(attribute='character.name')|join(' '))|lower }}">
       <div class="grow">{{ item_link(li.item) }}
         {% if li.item.slot %}<span class="muted small">{{ li.item.slot }}</span>{% endif %}
         {% if li.item.class_keys %}<span class="small">{% for k in li.item.class_keys|sort %}<span class="c-{{ k }}">{{ CLASSES[k] }}</span> {% endfor %}</span>{% endif %}
@@ -112,9 +126,30 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="muted">La table de butin de {{ raid.instance.name }} est vide. {% if user.is_officer %}<a href="/butin/{{ raid.instance.slug }}">La remplir</a>.{% endif %}</p>
+  <div class="empty"><p>La table de butin de {{ raid.instance.name }} est encore vide.</p>
+    {% if user.is_officer %}<a class="btn" href="/butin/{{ raid.instance.slug }}">Remplir la table de butin</a>{% else %}<p class="muted small">Les officiers la rempliront avant l'ouverture des réserves.</p>{% endif %}</div>
   {% endfor %}
 </div>
+
+{% if active %}
+<div class="panel reserve-bar" id="reserves" data-picker data-tokens="{{ rules.tokens_per_raid }}" data-max-same="{{ rules.max_same_item }}"
+     data-chosen='{{ my_reserves|tojson }}' data-items='{{ picker_items|tojson }}' data-locked="{{ '' if can_reserve else '1' }}">
+  <form method="post" action="/raids/{{ raid.public_id }}/reserves">{{ csrf_field() }}
+    <input type="hidden" name="character_id" value="{{ active.character_id }}">
+    <div class="bar-head">
+      <h2>Réserves de {{ active.character.name }} <span class="tag gold" data-count></span></h2>
+      {% if my_signups|length > 1 %}<span class="small">Autre personnage : {% for s in my_signups if s.id != active.id %}<a href="?perso={{ s.character_id }}#butin">{{ s.character.name }}</a> {% endfor %}</span>{% endif %}
+      {% if can_reserve %}
+      <span class="dirty-note" data-dirty hidden>Modifications non enregistrées</span>
+      <button class="btn gold" data-save>Enregistrer mes réserves</button>
+      {% else %}<span class="tag locked">Réserves verrouillées</span>{% endif %}
+    </div>
+    <div data-slots class="slots"></div>
+    <div data-inputs></div>
+    <noscript><p class="muted small">Activez JavaScript pour choisir vos réserves, ou utilisez la commande Discord.</p></noscript>
+  </form>
+</div>
+{% endif %}
 
 {% if user.is_officer %}
 <div class="panel">
@@ -126,7 +161,7 @@
     {% if raid.status == 'open' %}<form method="post" action="/raids/{{ raid.public_id }}/rappel" class="inline" data-confirm="Envoyer un rappel sur Discord aux inscrits sans réserve ?">{{ csrf_field() }}<button class="btn">Rappel Discord</button></form>{% endif %}
     <form method="post" action="/raids/{{ raid.public_id }}/supprimer" class="inline" data-confirm="Supprimer ce raid, ses inscriptions et ses réserves ?">{{ csrf_field() }}<button class="btn danger">Supprimer</button></form>
   </div>
-  <p class="muted small">« Terminer » fige les présences : c'est ce qui fait monter le bonus des réserves non servies.</p>
+  <p class="muted small">Le soir du raid : <strong>verrouiller</strong>, exporter vers Gargul, attribuer le butin dans « Raid en direct », pointer les présences ci-dessous, puis <strong>terminer</strong>. « Terminer » fige les présences : c'est ce qui fait monter le bonus des réserves non servies.</p>
   <details {{ 'open' if raid.status != 'open' }}><summary>Roster et présences</summary>
     <form method="post" action="/raids/{{ raid.public_id }}/roster">{{ csrf_field() }}
       <div class="scroll"><table>

@@ -11,11 +11,11 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import external, loot, services, verif
+from . import discord_bot, external, loot, services, verif
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, current_user, flash, now_local, officer, optional_user, render
-from .models import CLASSES, ROLES, USER_ROLES, Adjustment, Award, Character, Instance, InstanceItem, Item, Raid, Signup, User
+from .models import CLASSES, ROLES, USER_ROLES, Adjustment, Award, Character, Instance, InstanceItem, Item, Signup, User
 from .rules import FIELDS, Rules, field_kind, guild_rules, rules_from_form, save_guild_rules
 
 router = APIRouter()
@@ -153,16 +153,16 @@ def logout(request: Request):
 def home(request: Request, user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
     if not user:
         return render(request, "landing.html", verif_next=request.session.pop("verif_next", ""))
-    upcoming = db.scalars(
-        select(Raid).where(Raid.status != "done").order_by(Raid.starts_at)
-        .options(selectinload(Raid.instance), selectinload(Raid.signups))
-    ).all()
+    upcoming = services.open_raids(db)
     my_chars = {c.id for c in user.characters}
+    states = {r.id: services.player_state(db, r, user) for r in upcoming}
     recent = db.scalars(
         select(Award).order_by(Award.created_at.desc()).limit(8)
         .options(selectinload(Award.item), selectinload(Award.character), selectinload(Award.raid))
     ).all()
-    return render(request, "home.html", user, raids=upcoming, my_chars=my_chars, recent=recent)
+    todo = next((r for r in upcoming if states[r.id]["step"] in ("signup", "reserve")), None)
+    return render(request, "home.html", user, raids=upcoming, my_chars=my_chars, recent=recent, states=states, todo=todo,
+                  bot=discord_bot.ready())
 
 
 # ---------- Personnages ----------

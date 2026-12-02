@@ -4,24 +4,44 @@
   <div><h1>Bonjour, {{ user.username }}</h1><div class="sub">Les prochains raids de {{ settings.guild_name }}.</div></div>
   {% if user.is_officer %}<a class="btn gold" href="/raids/nouveau">Créer un raid</a>{% endif %}
 </div>
+
 {% if not user.characters %}
-<div class="flash warn">Vous n'avez pas encore de personnage : <a href="/personnages">ajoutez-en un</a> pour vous inscrire aux raids.</div>
+<div class="panel guide">
+  <h2>Bienvenue ! Trois étapes pour être prêt</h2>
+  <ol class="steps">
+    <li class="current"><b>1</b><div><strong>Ajoutez votre personnage</strong><span>Son nom suffit, la classe est lue dans l'armurerie.</span></div></li>
+    <li><b>2</b><div><strong>Inscrivez-vous à un raid</strong><span>Un clic, avec votre rôle habituel.</span></div></li>
+    <li><b>3</b><div><strong>Posez vos réserves</strong><span>Choisissez les objets que vous voulez.</span></div></li>
+  </ol>
+  <a class="btn gold" href="/personnages">Ajouter mon personnage</a>
+  {% if bot %}<span class="muted small" style="margin-left:10px">ou, dans Discord, la commande <code>/personnage</code></span>{% endif %}
+</div>
+{% elif todo %}
+{% set st = states[todo.id] %}
+<a class="panel guide link" href="/raids/{{ todo.public_id }}{{ '#butin' if st.step == 'reserve' }}">
+  <div><h2>{{ "Il vous reste des réserves à poser" if st.step == 'reserve' else "Un raid vous attend" }}</h2>
+    <p class="muted" style="margin:0">{{ todo.title }} · {{ when(todo.starts_at) }}{% if st.step == 'reserve' %} · {{ st.tokens }}/{{ st.allowed }} jeton(s) posé(s){% endif %}</p></div>
+  <span class="btn gold">{{ "Poser mes réserves" if st.step == 'reserve' else "S'inscrire" }}</span>
+</a>
 {% endif %}
+
 <div class="grid g3">
   {% for r in raids %}{% include "_raid_card.html" %}{% else %}
-  <div class="panel"><p class="muted">Aucun raid prévu pour l'instant.</p></div>
+  <div class="panel empty"><p>Aucun raid prévu pour l'instant.</p>
+    {% if user.is_officer %}<a class="btn" href="/raids/nouveau">Créer le premier raid</a>{% else %}<p class="muted small">Les officiers annonceront le prochain ici{{ " et sur Discord" if bot }}.</p>{% endif %}</div>
   {% endfor %}
 </div>
 {% if recent %}
 <div class="panel" style="margin-top:24px">
   <h2>Dernières attributions</h2>
-  <table>
+  <div class="scroll"><table>
     {% for a in recent %}
     <tr><td>{{ item_link(a.item) }}</td><td>{{ char(a.character) }}</td>
       <td>{% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</td>
       <td class="muted small right"><a href="/raids/{{ a.raid.public_id }}">{{ a.raid.title }}</a></td></tr>
     {% endfor %}
-  </table>
+  </table></div>
+  <p class="small" style="margin:12px 0 0"><a href="/historique">Tout l'historique →</a></p>
 </div>
 {% endif %}
 {% endblock %}

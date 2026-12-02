@@ -163,6 +163,30 @@ def active_signup(raid: Raid, user: User) -> Signup | None:
     return next((s for s in raid.signups if s.character_id in mine and s.status != "declined"), None)
 
 
+def player_state(db: Session, raid: Raid, user: User) -> dict:
+    """Où en est le joueur dans ce raid : inscription, jetons posés, et la prochaine chose à faire."""
+    mine = {c.id for c in user.characters}
+    entries = [s for s in raid.signups if s.character_id in mine]
+    entry = next((s for s in entries if s.status != "declined"), None) or next(iter(entries), None)
+    allowed = effective_rules(db, raid).tokens_per_raid
+    tokens = sum(1 for r in raid.reserves if entry and r.character_id == entry.character_id)
+    if raid.status == "done":
+        step = "done"
+    elif not user.characters:
+        step = "character"
+    elif not entry:
+        step = "signup"
+    elif entry.status == "declined":
+        step = "declined"
+    elif raid.status != "open":
+        step = "locked"
+    elif tokens < allowed:
+        step = "reserve"
+    else:
+        step = "ready"
+    return {"signup": entry, "tokens": tokens, "allowed": allowed, "step": step}
+
+
 def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: str = "", status: str = "signed",
             note: str | None = None) -> Result:
     if raid.status == "done" and not actor.is_officer:

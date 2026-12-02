@@ -41,12 +41,19 @@ def _char(c) -> Markup:
     return Markup('<span class="char c-{}" title="{}">{}</span>').format(c.wow_class, CLASSES.get(c.wow_class, ""), c.name)
 
 
+def _when(value: datetime | None) -> Markup:
+    """Date affichée en clair ; `app.js` y ajoute le temps restant (« dans 2 j 4 h »)."""
+    if not value:
+        return Markup("")
+    return Markup('<time datetime="{}" data-ts="{}">{}</time>').format(value.isoformat(), to_timestamp(value), _dt(value))
+
+
 @pass_context
 def _csrf_field(ctx) -> Markup:
     return Markup('<input type="hidden" name="csrf" value="{}">').format(escape(ctx.get("csrf", "")))
 
 
-templates.env.globals.update(item_link=_item_link, char=_char, csrf_field=_csrf_field)
+templates.env.globals.update(item_link=_item_link, char=_char, csrf_field=_csrf_field, when=_when)
 templates.env.globals.update(
     CLASSES=CLASSES, ROLES=ROLES, SIGNUP_STATUS=SIGNUP_STATUS, RAID_STATUS=RAID_STATUS,
     AWARD_KINDS=AWARD_KINDS, USER_ROLES=USER_ROLES,

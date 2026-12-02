@@ -58,9 +58,10 @@ def raid_list(request: Request, user: User = Depends(current_user), db: Session 
         select(Raid).order_by(Raid.starts_at.desc()).limit(100)
         .options(selectinload(Raid.instance), selectinload(Raid.signups))
     ).all()
-    upcoming = sorted((r for r in raids if r.status != "done"), key=lambda r: r.starts_at)
+    upcoming = services.open_raids(db)
     done = [r for r in raids if r.status == "done"]
-    return render(request, "raid_list.html", user, upcoming=upcoming, done=done)
+    states = {r.id: services.player_state(db, r, user) for r in upcoming}
+    return render(request, "raid_list.html", user, upcoming=upcoming, done=done, states=states)
 
 
 @router.get("/nouveau")
@@ -131,6 +132,8 @@ def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends
         picker_items={str(i): {"name": it.name, "q": it.quality, "bonus": my_bonus.get(i, 0)}
                       for _, rows in groups for li in rows for i, it in [(li.item_id, li.item)]},
         present_count=sum(1 for s in raid.signups if s.status in ("signed", "confirmed")),
+        state=services.player_state(db, raid, user), main_char=services.main_character(user),
+        bot=discord_bot.ready(),
     )
 
 
@@ -158,7 +161,7 @@ def save_reserves(request: Request, pid: str, character_id: int = Form(...), ite
     character = _editable_character(db, user, character_id)
     result = services.save_reserves(db, raid, character, user, item_ids)
     flash(request, result.message, "ok" if result.ok else "err")
-    return back(f"/raids/{pid}?perso={character.id}#reserves")
+    return back(f"/raids/{pid}?perso={character.id}#butin")
 
 
 @router.post("/{pid}/roster")
