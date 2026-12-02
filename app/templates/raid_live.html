@@ -33,7 +33,7 @@
       <details style="margin-top:16px" {{ 'open' if not rows }}><summary>Attribuer à un autre joueur</summary>
         <form method="post" action="/raids/{{ raid.public_id }}/attribuer" class="inline">{{ csrf_field() }}
           <input type="hidden" name="item_id" value="{{ item.id }}">
-          <select name="character_id" required>{% for c in roster %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+          <select name="character_id" required data-combo="Tapez le nom du joueur" aria-label="Joueur"><option value="">Choisir…</option>{% for c in roster %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
           <select name="kind">{% for key, label in AWARD_KINDS.items() if key != 'sr' %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
           <input name="roll" type="number" min="1" max="1000" placeholder="Jet" style="width:90px">
           <button class="btn small">Attribuer</button>

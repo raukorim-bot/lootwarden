@@ -16,9 +16,9 @@
 <div class="panel" style="margin-top:24px;max-width:560px">
   <h2>Ajouter une instance</h2>
   <form method="post" action="/butin">{{ csrf_field() }}
-    <div class="field"><label>Nom</label><input name="name" required maxlength="100"></div>
-    <div class="field"><label>Taille du raid</label><input name="size" type="number" min="1" max="100" value="20"></div>
-    <div class="field"><label>Référence ForeverDB</label><input name="source_ref" maxlength="64" placeholder="identifiant ou nom court de l'instance">
+    <div class="field"><label for="loot_index_name">Nom</label><input id="loot_index_name" name="name" required maxlength="100"></div>
+    <div class="field"><label for="loot_index_size">Taille du raid</label><input id="loot_index_size" name="size" type="number" min="1" max="100" value="20"></div>
+    <div class="field"><label for="loot_index_source_ref">Référence ForeverDB</label><input id="loot_index_source_ref" name="source_ref" maxlength="64" placeholder="identifiant ou nom court de l'instance">
       <div class="help">Facultatif : sert à la synchronisation automatique.</div></div>
     <button class="btn gold">Ajouter</button>
   </form>

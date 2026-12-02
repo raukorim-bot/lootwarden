@@ -67,7 +67,15 @@ def raid_list(request: Request, user: User = Depends(current_user), db: Session 
 @router.get("/nouveau")
 def raid_new(request: Request, user: User = Depends(officer), db: Session = Depends(get_db)):
     instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
-    return render(request, "raid_new.html", user, instances=instances)
+    # Les raids reviennent chaque semaine : on propose le même soir, la semaine suivant le dernier raid.
+    last = db.scalars(select(Raid).order_by(Raid.starts_at.desc()).limit(1)).first()
+    start = lock = None
+    if last:
+        start = last.starts_at + timedelta(days=7)
+        while start < now_local():
+            start += timedelta(days=7)
+        lock = start - (last.starts_at - last.lock_at) if last.lock_at else None
+    return render(request, "raid_new.html", user, instances=instances, last=last, start=start, lock=lock)
 
 
 @router.post("/nouveau")

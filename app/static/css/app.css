@@ -237,3 +237,29 @@ a:focus-visible, .btn:focus-visible, button:focus-visible, summary:focus-visible
   .steps.wide li b { flex-basis: 26px; height: 26px; }
   .steps.wide li div { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
 }
+
+/* ---------- Formulaires sans friction ---------- */
+.combo { position: relative; display: inline-block; min-width: 230px; max-width: 100%; }
+.field .combo { display: block; }
+.combo input { width: 100%; }
+.combo ul { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; max-height: 260px; overflow-y: auto;
+  background: var(--panel2); border: 1px solid #48557a; border-radius: 9px; box-shadow: 0 14px 34px #000c; }
+.combo li { padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.combo li.on, .combo li:hover { background: #33405f; }
+.combo li.none { color: var(--muted); cursor: default; background: none; }
+details.mini { display: inline-block; position: relative; }
+details.mini > summary { list-style: none; margin: 0; color: var(--text); font-weight: 600; }
+details.mini > summary::-webkit-details-marker { display: none; }
+details.mini[open] > summary { border-color: var(--gold); }
+details.mini > form { position: absolute; right: 0; top: calc(100% + 6px); z-index: 25; background: var(--panel2); border: 1px solid #48557a; border-radius: 10px;
+  padding: 10px; box-shadow: 0 14px 34px #000c; flex-wrap: nowrap; min-width: 300px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+fieldset.classes { border: 0; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 6px; }
+fieldset.classes legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: #10141c; font-size: .86rem; cursor: pointer; }
+.chip input { accent-color: var(--gold); }
+@media (max-width: 760px) {
+  .pair { grid-template-columns: 1fr; gap: 0; }
+  details.mini > form { position: static; min-width: 0; flex-wrap: wrap; margin-top: 6px; box-shadow: none; }
+  .combo { min-width: 0; width: 100%; }
+}

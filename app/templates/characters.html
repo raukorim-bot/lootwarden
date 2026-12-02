@@ -33,17 +33,17 @@
     {% else %}<div class="empty"><p>Aucun personnage pour l'instant.</p>
       <p class="muted small">Ajoutez celui avec lequel vous raidez : il servira à vous inscrire et à poser vos réserves.</p></div>{% endif %}
   </div>
-  <div class="panel">
+  <div class="panel" id="ajouter">
     <h2>Ajouter un personnage</h2>
     <form method="post" action="/personnages">{{ csrf_field() }}
-      <div class="field"><label for="name">Nom complet</label><input id="name" name="name" placeholder="Prénom-Nom" required maxlength="64" {{ 'autofocus' if not user.characters }}>
+      <div class="field"><label for="name">Nom complet</label><input id="name" name="name" placeholder="Prénom-Nom" required maxlength="64" value="{{ form.get('name', '') }}" {{ 'autofocus' if not user.characters or form }}>
         <div class="help">Tel qu'il apparaît en jeu, prénom et nom.</div></div>
       <div class="field"><label for="wow_class">Classe</label>
         <select id="wow_class" name="wow_class"><option value="">{{ "Lue dans l'armurerie" if blizzard else "Choisir…" }}</option>
-          {% for key, label in CLASSES.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+          {% for key, label in CLASSES.items() %}<option value="{{ key }}" {{ 'selected' if form.get('wow_class') == key }}>{{ label }}</option>{% endfor %}</select>
         {% if blizzard %}<div class="help">À choisir seulement si l'armurerie ne trouve pas le personnage.</div>{% endif %}</div>
       <div class="field"><label for="role">Rôle</label>
-        <select id="role" name="role">{% for key, label in ROLES.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+        <select id="role" name="role">{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if form.get('role', 'melee') == key }}>{{ label }}</option>{% endfor %}</select></div>
       <button class="btn gold">Ajouter</button>
     </form>
   </div>

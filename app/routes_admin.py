@@ -183,7 +183,7 @@ def bonus_adjust_delete(request: Request, adj_id: int, instance: str = Form(""),
 # ---------- Joueurs invités, transferts, suppression ----------
 
 @router.post("/membres/invite")
-def add_guest(request: Request, name: str = Form(...), wow_class: str = Form(...), role: str = Form("melee"),
+def add_guest(request: Request, name: str = Form(""), wow_class: str = Form(""), role: str = Form("melee"),
               user: User = Depends(officer), db: Session = Depends(get_db)):
     """Crée un personnage pour un joueur qui ne s'est pas encore connecté avec Discord."""
     name = " ".join(name.split())[:64]

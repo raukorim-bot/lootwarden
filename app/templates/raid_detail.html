@@ -119,8 +119,16 @@
       {% if user.is_officer %}
       <form method="post" action="/raids/{{ raid.public_id }}/reserve-ferme" class="inline">{{ csrf_field() }}<input type="hidden" name="item_id" value="{{ li.item_id }}">
         {% if li.item_id in hard %}<button class="btn small ghost" name="remove" value="1" title="Lever la réserve ferme">Lever</button>
-        {% else %}<button class="btn small ghost" title="Passer l'objet en réserve ferme (retire les réserves posées dessus)">Ferme</button>{% endif %}
+        {% endif %}
       </form>
+      {% if li.item_id not in hard %}
+      <details class="mini"><summary class="btn small ghost" title="Sortir l'objet des réserves : il est attribué d'office">Ferme</summary>
+        <form method="post" action="/raids/{{ raid.public_id }}/reserve-ferme" class="inline" data-confirm="Passer {{ li.item.name }} en réserve ferme ? Les réserves déjà posées dessus sont retirées.">{{ csrf_field() }}
+          <input type="hidden" name="item_id" value="{{ li.item_id }}">
+          <input name="for_name" maxlength="64" placeholder="Pour qui ? (tank, banque, un nom…)" aria-label="Destinataire de la réserve ferme">
+          <button class="btn small">Valider</button></form>
+      </details>
+      {% endif %}
       {% endif %}
     </div>
     {% endfor %}
@@ -163,7 +171,7 @@
   </div>
   <p class="muted small">Le soir du raid : <strong>verrouiller</strong>, exporter vers Gargul, attribuer le butin dans « Raid en direct », pointer les présences ci-dessous, puis <strong>terminer</strong>. « Terminer » fige les présences : c'est ce qui fait monter le bonus des réserves non servies.</p>
   <details {{ 'open' if raid.status != 'open' }}><summary>Roster et présences</summary>
-    <form method="post" action="/raids/{{ raid.public_id }}/roster">{{ csrf_field() }}
+    <form method="post" action="/raids/{{ raid.public_id }}/roster" data-guard>{{ csrf_field() }}
       <div class="scroll"><table>
         <thead><tr><th>Personnage</th><th>Joueur</th><th>Rôle</th><th>Statut</th><th>Présent</th><th>Réserves</th><th>Retirer</th></tr></thead>
         <tbody>
@@ -178,7 +186,7 @@
         </tbody>
       </table></div>
       <div class="actions" style="margin-top:12px">
-        <select name="add_character"><option value="">Ajouter un personnage…</option>{% for c in others %}<option value="{{ c.id }}">{{ c.name }} ({{ CLASSES[c.wow_class] }})</option>{% endfor %}</select>
+        <select name="add_character" data-combo="Ajouter un personnage : tapez son nom" aria-label="Ajouter un personnage au roster"><option value="">Ajouter un personnage…</option>{% for c in others %}<option value="{{ c.id }}">{{ c.name }} ({{ CLASSES[c.wow_class] }})</option>{% endfor %}</select>
         <button class="btn gold">Enregistrer le roster</button>
       </div>
     </form>
@@ -193,11 +201,11 @@
     <p class="muted small" style="margin-top:8px">Les joueurs gardent leurs réserves d'une semaine à l'autre, sauf l'objet qu'ils viennent d'obtenir.</p>
   </details>
   <details><summary>Modifier le raid</summary>
-    <form method="post" action="/raids/{{ raid.public_id }}/modifier" style="max-width:560px">{{ csrf_field() }}
-      <div class="field"><label>Titre</label><input name="title" value="{{ raid.title }}" maxlength="120"></div>
+    <form method="post" action="/raids/{{ raid.public_id }}/modifier" style="max-width:560px" data-guard>{{ csrf_field() }}
+      <div class="field"><label for="raid_detail_title">Titre</label><input id="raid_detail_title" name="title" value="{{ raid.title }}" maxlength="120"></div>
       <div class="field"><label>Début</label><input type="datetime-local" name="starts_at" value="{{ raid.starts_at.strftime('%Y-%m-%dT%H:%M') }}"></div>
       <div class="field"><label>Verrouillage des réserves</label><input type="datetime-local" name="lock_at" value="{{ raid.lock_at.strftime('%Y-%m-%dT%H:%M') if raid.lock_at }}"></div>
-      <div class="field"><label>Consignes</label><textarea name="note" maxlength="2000" style="font-family:inherit">{{ raid.note }}</textarea></div>
+      <div class="field"><label for="raid_detail_note">Consignes</label><textarea id="raid_detail_note" name="note" maxlength="2000" style="font-family:inherit">{{ raid.note }}</textarea></div>
       <button class="btn">Enregistrer</button>
     </form>
   </details>

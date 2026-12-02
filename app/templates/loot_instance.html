@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head"><div><h1>{{ instance.name }}</h1>
   <div class="sub">{{ instance.size }} joueurs · <a href="/butin">toutes les instances</a>{% if instance.sync_status %} · {{ instance.sync_status }}{% endif %}</div></div>
-  <input type="search" data-filter placeholder="Filtrer…"></div>
+  <input type="search" data-filter placeholder="Filtrer : objet ou boss…" aria-label="Filtrer la table de butin"></div>
 <div class="panel">
   {% for boss, rows in groups %}
   <div class="boss" data-boss><h3>{{ boss }}</h3>
@@ -17,30 +17,53 @@
     </div>
     {% endfor %}
   </div>
-  {% else %}<p class="muted">Cette table est vide.</p>{% endfor %}
+  {% else %}<div class="empty"><p>Cette table est vide.</p>
+    <p class="muted small">{% if user.is_officer %}Synchronisez-la depuis ForeverDB ou ajoutez les objets ci-dessous.{% else %}Les officiers la rempliront avant le premier raid.{% endif %}</p></div>{% endfor %}
+  <p class="muted" data-filter-empty hidden>Aucun objet ne correspond.</p>
 </div>
 {% if user.is_officer %}
 <div class="grid g2">
+  <div class="panel" id="ajouter">
+    <h2>Ajouter un objet</h2>
+    <form method="post" action="/butin/{{ instance.slug }}/objet">{{ csrf_field() }}
+      <div class="field"><label for="obj_name">Nom de l'objet</label><input id="obj_name" name="name" required maxlength="200"></div>
+      <div class="pair">
+        <div class="field"><label for="obj_id">Identifiant</label><input id="obj_id" name="item_id" type="number" min="1" required inputmode="numeric">
+          <div class="help">Le nombre dans l'adresse de l'objet sur ForeverDB.</div></div>
+        <div class="field"><label for="obj_quality">Qualité</label>
+          <select id="obj_quality" name="quality">{% for value, label in [(4, 'Épique'), (3, 'Rare'), (2, 'Inhabituel'), (5, 'Légendaire'), (1, 'Commun')] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="pair">
+        <div class="field"><label for="obj_boss">Boss</label><input id="obj_boss" name="boss" maxlength="100" list="bosses" autocomplete="off">
+          <datalist id="bosses">{% for boss, _ in groups if boss %}<option value="{{ boss }}">{% endfor %}</datalist></div>
+        <div class="field"><label for="obj_slot">Emplacement</label><input id="obj_slot" name="slot" maxlength="64" list="slots" autocomplete="off" placeholder="Tête, Arme…">
+          <datalist id="slots">{% for s in ['Tête', 'Cou', 'Épaules', 'Dos', 'Torse', 'Poignets', 'Mains', 'Taille', 'Jambes', 'Pieds', 'Doigt', 'Bijou', 'Arme à une main', 'Arme à deux mains', 'Main gauche', 'Bouclier', 'À distance'] %}<option value="{{ s }}">{% endfor %}</datalist></div>
+      </div>
+      <fieldset class="field classes"><legend>Réservé à certaines classes ? <span class="muted small">(aucune case = toutes)</span></legend>
+        {% for key, label in CLASSES.items() %}<label class="chip c-{{ key }}"><input type="checkbox" name="classes" value="{{ key }}"> {{ label }}</label>{% endfor %}</fieldset>
+      <button class="btn gold">Ajouter l'objet</button>
+    </form>
+    <details style="margin-top:18px"><summary>Coller plusieurs objets d'un coup</summary>
+    <form method="post" action="/butin/{{ instance.slug }}/importer">{{ csrf_field() }}
+      <textarea name="lines" aria-label="Objets à importer, un par ligne" placeholder="18814 ; Collier du Seigneur du Feu ; Ragnaros ; 4 ; Cou ; "></textarea>
+      <div class="help muted small" style="margin:6px 0 12px">Une ligne par objet : identifiant ; nom ; boss ; qualité (0 à 5) ; emplacement ; classes. Seuls les deux premiers champs sont obligatoires. Un copier-coller depuis un tableur fonctionne aussi.</div>
+      <button class="btn">Importer</button>
+    </form>
+    </details>
+  </div>
   <div class="panel">
-    <h2>Synchronisation ForeverDB</h2>
+    <h2>Réglages de l'instance</h2>
     <form method="post" action="/butin/{{ instance.slug }}/reference">{{ csrf_field() }}
-      <div class="field"><label>Nom</label><input name="name" value="{{ instance.name }}" maxlength="100"></div>
-      <div class="field"><label>Taille</label><input name="size" type="number" min="1" max="100" value="{{ instance.size }}"></div>
-      <div class="field"><label>Référence ForeverDB</label><input name="source_ref" value="{{ instance.source_ref }}" maxlength="64">
+      <div class="field"><label for="loot_instance_name">Nom</label><input id="loot_instance_name" name="name" value="{{ instance.name }}" maxlength="100"></div>
+      <div class="field"><label for="loot_instance_size">Taille</label><input id="loot_instance_size" name="size" type="number" min="1" max="100" value="{{ instance.size }}"></div>
+      <div class="field"><label for="loot_instance_source_ref">Référence ForeverDB</label><input id="loot_instance_source_ref" name="source_ref" value="{{ instance.source_ref }}" maxlength="64">
         <div class="help">Identifiant de l'instance dans l'API ForeverDB (<code>/dungeons/…</code>).</div></div>
       <button class="btn">Enregistrer</button>
     </form>
-    <form method="post" action="/butin/{{ instance.slug }}/synchroniser" style="margin-top:12px">{{ csrf_field() }}
+    <h2 style="margin-top:22px">Synchronisation ForeverDB</h2>
+    <form method="post" action="/butin/{{ instance.slug }}/synchroniser">{{ csrf_field() }}
       <button class="btn gold" {{ 'disabled' if not foreverdb }}>Synchroniser maintenant</button>
       {% if not foreverdb %}<span class="muted small">Clé FOREVERDB_API_KEY absente.</span>{% endif %}
-    </form>
-  </div>
-  <div class="panel">
-    <h2>Saisie manuelle</h2>
-    <form method="post" action="/butin/{{ instance.slug }}/importer">{{ csrf_field() }}
-      <textarea name="lines" placeholder="18814 ; Collier du Seigneur du Feu ; Ragnaros ; 4 ; Cou ; "></textarea>
-      <div class="help muted small" style="margin:6px 0 12px">Une ligne par objet : identifiant ; nom ; boss ; qualité (0 à 5) ; emplacement ; classes. Seuls les deux premiers champs sont obligatoires. Un copier-coller depuis un tableur fonctionne aussi.</div>
-      <button class="btn gold">Importer</button>
     </form>
   </div>
 </div>

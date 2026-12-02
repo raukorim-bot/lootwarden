@@ -16,7 +16,7 @@ from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, current_user, flash, now_local, officer, optional_user, render
 from .models import CLASSES, ROLES, USER_ROLES, Adjustment, Award, Character, Instance, InstanceItem, Item, Signup, User
-from .rules import FIELDS, Rules, field_kind, guild_rules, rules_from_form, save_guild_rules
+from .rules import FIELDS, Rules, field_bounds, field_kind, guild_rules, rules_from_form, save_guild_rules
 
 router = APIRouter()
 
@@ -169,7 +169,8 @@ def home(request: Request, user: User | None = Depends(optional_user), db: Sessi
 
 @router.get("/personnages")
 def characters(request: Request, user: User = Depends(current_user)):
-    return render(request, "characters.html", user, blizzard=get_settings().blizzard_ready)
+    return render(request, "characters.html", user, blizzard=get_settings().blizzard_ready,
+                  form=request.session.pop("character_form", {}))
 
 
 @router.post("/personnages")
@@ -179,7 +180,10 @@ def add_character(request: Request, name: str = Form(...), wow_class: str = Form
     for warning in result.warnings:
         flash(request, warning, "warn")
     flash(request, result.message, "ok" if result.ok else "err")
-    return back("/personnages")
+    if not result.ok:
+        # Rien à retaper : le formulaire revient avec ce qui a été saisi.
+        request.session["character_form"] = {"name": name[:64], "wow_class": wow_class[:16], "role": role[:16]}
+    return back("/personnages" + ("" if result.ok else "#ajouter"))
 
 
 def _own_character(db: Session, user: User, char_id: int) -> Character:
@@ -336,6 +340,25 @@ def import_loot(request: Request, slug: str, lines: str = Form(""), user: User =
     return back(f"/butin/{slug}")
 
 
+@router.post("/butin/{slug}/objet")
+def add_loot_item(request: Request, slug: str, item_id: int = Form(...), name: str = Form(...), boss: str = Form(""),
+                  quality: int = Form(4), slot: str = Form(""), classes: list[str] = Form(default=[]),
+                  user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Un objet saisi champ par champ (la saisie en bloc reste possible à côté)."""
+    instance = _instance(db, slug)
+    name = " ".join(name.split())[:200]
+    if item_id <= 0 or not name:
+        flash(request, "Indiquez l'identifiant de l'objet (le nombre dans son adresse sur ForeverDB) et son nom.", "err")
+        return back(f"/butin/{slug}#ajouter")
+    row = {"id": item_id, "name": name, "boss": " ".join(boss.split())[:100], "quality": max(0, min(quality, 5)),
+           "slot": slot.strip()[:64], "classes": ",".join(c for c in classes if c in CLASSES)}
+    added = loot.upsert_loot(db, instance, [row], manual=True)
+    audit(db, user, "butin.objet", f"{instance.name} : {name}")
+    db.commit()
+    flash(request, f"{name} ajouté à la table." if added else f"{name} était déjà dans la table : sa fiche est mise à jour.")
+    return back(f"/butin/{slug}#ajouter")
+
+
 @router.post("/butin/{slug}/retirer")
 def remove_loot(request: Request, slug: str, row_id: int = Form(...), user: User = Depends(officer),
                 db: Session = Depends(get_db)):
@@ -372,7 +395,7 @@ def history(request: Request, q: str = "", user: User = Depends(current_user), d
 # ---------- Réglages ----------
 
 def rules_form_context(rules: Rules) -> dict:
-    return {"fields": FIELDS, "rules": rules.model_dump(), "kind": field_kind}
+    return {"fields": FIELDS, "rules": rules.model_dump(), "kind": field_kind, "bounds": field_bounds}
 
 
 @router.get("/reglages")

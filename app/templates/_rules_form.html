@@ -8,7 +8,7 @@
   {% if f.options %}
   <select id="f_{{ f.key }}" name="{{ f.key }}">{% for value, label in f.options.items() %}<option value="{{ value }}" {{ 'selected' if rules[f.key] == value }}>{{ label }}</option>{% endfor %}</select>
   {% elif kind(f.key) in ('int', 'float') %}
-  <input id="f_{{ f.key }}" name="{{ f.key }}" type="number" step="{{ '1' if kind(f.key) == 'int' else 'any' }}" value="{{ rules[f.key] }}" required>
+  {% set b = bounds(f.key) %}<input id="f_{{ f.key }}" name="{{ f.key }}" type="number" step="{{ '1' if kind(f.key) == 'int' else 'any' }}" value="{{ rules[f.key] }}" required{% if 'min' in b %} min="{{ b.min }}"{% endif %}{% if 'max' in b %} max="{{ b.max }}"{% endif %}>
   {% else %}
   <input id="f_{{ f.key }}" name="{{ f.key }}" value="{{ rules[f.key] }}">
   {% endif %}

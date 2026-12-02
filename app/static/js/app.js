@@ -47,13 +47,90 @@
     el.form.querySelectorAll("[data-autosubmit-hide]").forEach((b) => { b.hidden = true; });
   });
 
+  // Sans accents ni majuscules : « epee » trouve « Épée »
+  const fold = (text) => String(text).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+  // Liste longue : on tape quelques lettres au lieu de faire défiler
+  document.querySelectorAll("select[data-combo]").forEach((select) => {
+    const options = Array.from(select.options).filter((o) => o.value !== "").map((o) => ({ value: o.value, label: o.textContent.trim(), key: fold(o.textContent) }));
+    const box = document.createElement("div"); box.className = "combo";
+    const input = document.createElement("input");
+    input.type = "text"; input.autocomplete = "off"; input.placeholder = select.dataset.combo;
+    input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list"); input.setAttribute("aria-expanded", "false");
+    input.setAttribute("aria-label", select.getAttribute("aria-label") || select.dataset.combo);
+    if (select.id) { input.id = select.id; select.removeAttribute("id"); }
+    const required = select.required; select.required = false;
+    const list = document.createElement("ul"); list.setAttribute("role", "listbox"); list.hidden = true;
+    select.hidden = true; select.before(box); box.append(input, list, select);
+    let shown = [], active = -1;
+    const check = () => input.setCustomValidity(required && !select.value ? "Choisissez une ligne de la liste." : "");
+    const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); };
+    const choose = (option) => {
+      select.value = option.value; input.value = option.label; check(); close();
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const open = () => {
+      const q = fold(input.value.trim());
+      shown = options.filter((o) => o.key.includes(q)).slice(0, 40); active = shown.length ? 0 : -1;
+      list.replaceChildren(...shown.map((o, i) => {
+        const li = document.createElement("li"); li.setAttribute("role", "option"); li.textContent = o.label;
+        if (i === active) li.className = "on";
+        li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(o); });
+        return li;
+      }));
+      if (!shown.length) { const li = document.createElement("li"); li.className = "none"; li.textContent = "Aucun résultat"; list.append(li); }
+      list.hidden = false; input.setAttribute("aria-expanded", "true");
+    };
+    const move = (step) => {
+      if (list.hidden) { open(); return; }
+      if (!shown.length) return;
+      active = (active + step + shown.length) % shown.length;
+      Array.from(list.children).forEach((li, i) => li.classList.toggle("on", i === active));
+      list.children[active].scrollIntoView({ block: "nearest" });
+    };
+    input.addEventListener("focus", open);
+    input.addEventListener("input", () => { select.value = ""; check(); open(); });
+    input.addEventListener("blur", () => { close(); if (!select.value) input.value = ""; });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+      else if (e.key === "Escape") close();
+      else if (e.key === "Enter" && !list.hidden && shown[active]) { e.preventDefault(); choose(shown[active]); }
+    });
+    const current = options.find((o) => o.value === select.value);
+    if (current) input.value = current.label;
+    check();
+  });
+
+  // Modifications non enregistrées : le bouton d'enregistrement le signale, la page prévient avant d'être quittée
+  document.querySelectorAll("form[data-guard]").forEach((form) => {
+    let dirty = false, sending = false;
+    const mark = () => {
+      if (dirty) return;
+      dirty = true;
+      form.querySelectorAll("button.gold, button:not([name])").forEach((b) => b.classList.add("pulse"));
+    };
+    form.addEventListener("input", mark);
+    form.addEventListener("change", mark);
+    form.addEventListener("submit", () => { sending = true; });
+    window.addEventListener("beforeunload", (e) => { if (dirty && !sending) { e.preventDefault(); e.returnValue = ""; } });
+  });
+
+  // Petit formulaire replié : le curseur va dans son premier champ à l'ouverture
+  document.querySelectorAll("details.mini").forEach((details) => {
+    details.addEventListener("toggle", () => {
+      const field = details.open && details.querySelector("input:not([type=hidden]), select:not([hidden])");
+      if (field) field.focus();
+    });
+  });
+
   // Filtre de liste
   document.querySelectorAll("[data-filter]").forEach((input) => {
     input.addEventListener("input", () => {
-      const q = input.value.trim().toLowerCase();
+      const q = fold(input.value.trim());
       let shown = 0;
       document.querySelectorAll("[data-search]").forEach((el) => {
-        el.hidden = q !== "" && !el.dataset.search.includes(q);
+        el.hidden = q !== "" && !fold(el.dataset.search).includes(q);
         if (!el.hidden) shown++;
       });
       document.querySelectorAll("[data-boss]").forEach((boss) => {

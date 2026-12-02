@@ -3,8 +3,10 @@ import secrets
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import DataError
@@ -85,6 +87,16 @@ def create_app(background: bool = True) -> FastAPI:
     async def bad_value(request: Request, exc: Exception):
         # Identifiant hors des bornes de la base (entier démesuré dans une adresse ou un formulaire).
         return render(request, "error.html", None, status_code=400, code=400, title="Valeur invalide", detail="")
+
+    @app.exception_handler(RequestValidationError)
+    async def missing_field(request: Request, exc: RequestValidationError):
+        # Champ vide ou mal formé : on revient au formulaire avec un message, jamais une page technique.
+        if request.url.path.startswith("/discord/"):
+            return PlainTextResponse("requête invalide", status_code=400)
+        flash(request, "Un champ est vide ou invalide : vérifiez le formulaire.", "err")
+        source = urlsplit(request.headers.get("referer", ""))
+        same_site = source.netloc == request.url.netloc and source.path.startswith("/") and not source.path.startswith("//")
+        return back(source.path + (f"?{source.query}" if source.query else "") if same_site else "/")
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):

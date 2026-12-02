@@ -145,6 +145,16 @@ def field_kind(key: str) -> str:
     return "text"
 
 
+def field_bounds(key: str) -> dict:
+    """Bornes d'un champ numérique, telles que le modèle les impose."""
+    bounds = {}
+    for constraint in Rules.model_fields[key].metadata:
+        for name in ("ge", "le"):
+            if getattr(constraint, name, None) is not None:
+                bounds["min" if name == "ge" else "max"] = getattr(constraint, name)
+    return bounds
+
+
 def rules_from_form(form) -> Rules:
     data = {}
     for field in FIELDS:

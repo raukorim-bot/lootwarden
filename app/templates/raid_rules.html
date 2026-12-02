@@ -4,7 +4,7 @@
 <div class="head"><div><h1>Règles de « {{ raid.title }} »</h1>
   <div class="sub">{% if raid.rules %}Ce raid a ses propres règles.{% else %}Ce raid suit les règles de la guilde.{% endif %}
     <a href="/raids/{{ raid.public_id }}">Retour au raid</a></div></div></div>
-<form method="post" action="/raids/{{ raid.public_id }}/regles" data-rules>
+<form method="post" action="/raids/{{ raid.public_id }}/regles" data-rules data-guard>
   {{ csrf_field() }}
   <div class="grid cols">
     <div class="panel">{% include "_rules_form.html" %}
