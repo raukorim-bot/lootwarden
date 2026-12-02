@@ -1,0 +1,8 @@
+<nav class="subnav">
+  <a href="/admin" class="{{ 'on' if path == '/admin' }}">Vue d'ensemble</a>
+  <a href="/reglages" class="{{ 'on' if path.startswith('/reglages') }}">Règles</a>
+  <a href="/admin/bonus" class="{{ 'on' if path.startswith('/admin/bonus') }}">Bonus</a>
+  <a href="/membres" class="{{ 'on' if path.startswith('/membres') }}">Membres</a>
+  <a href="/butin">Tables de butin</a>
+  <a href="/raids/nouveau">Créer un raid</a>
+</nav>

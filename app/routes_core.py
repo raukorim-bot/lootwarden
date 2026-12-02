@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session, selectinload
 from . import external, loot
 from .config import get_settings
 from .db import get_db
-from .deps import admin, back, current_user, flash, now_local, officer, optional_user, render
-from .models import CLASSES, ROLES, USER_ROLES, Award, Character, Instance, InstanceItem, Item, Raid, Signup, User
+from .deps import admin, audit, back, current_user, flash, now_local, officer, optional_user, render
+from .models import CLASSES, ROLES, USER_ROLES, Adjustment, Award, Character, Instance, InstanceItem, Item, Raid, Signup, User
 from .rules import FIELDS, Rules, field_kind, guild_rules, rules_from_form, save_guild_rules
 
 router = APIRouter()
@@ -30,7 +30,7 @@ def _login(request: Request, db: Session, identity: dict) -> User:
     user.avatar = identity.get("avatar", "")
     if identity["id"] in settings.admin_ids:
         user.role = "admin"
-    elif settings.officer_role_ids and user.role != "admin":
+    elif settings.officer_role_ids and user.role not in ("admin", "blocked"):
         user.role = "officer" if identity.get("roles", set()) & settings.officer_role_ids else "member"
     db.commit()
     request.session.clear()
@@ -193,6 +193,7 @@ def delete_character(request: Request, char_id: int, user: User = Depends(curren
     character = _own_character(db, user, char_id)
     used = db.scalar(select(func.count()).select_from(Signup).where(Signup.character_id == character.id))
     used += db.scalar(select(func.count()).select_from(Award).where(Award.character_id == character.id))
+    used += db.scalar(select(func.count()).select_from(Adjustment).where(Adjustment.character_id == character.id))
     if used:
         flash(request, "Ce personnage a un historique de raid : il ne peut plus être supprimé.", "err")
         return back("/personnages")
@@ -243,11 +244,12 @@ def loot_instance(request: Request, slug: str, user: User = Depends(current_user
 def add_instance(request: Request, name: str = Form(...), size: int = Form(40), source_ref: str = Form(""),
                  user: User = Depends(officer), db: Session = Depends(get_db)):
     name = name.strip()[:100]
-    slug = external.character_slug(external.fold(name).replace("'", ""))[:64]
+    slug = external.slugify(name)[:64]
     if not slug or db.scalar(select(Instance.id).where(Instance.slug == slug)):
         flash(request, "Nom vide ou instance déjà existante.", "err")
         return back("/butin")
     db.add(Instance(slug=slug, name=name, size=max(1, min(size, 100)), source_ref=source_ref.strip()[:64] or slug))
+    audit(db, user, "butin.instance", name)
     db.commit()
     flash(request, f"Instance « {name} » créée.")
     return back(f"/butin/{slug}")
@@ -278,6 +280,7 @@ def sync_loot(request: Request, slug: str, tasks: BackgroundTasks, user: User = 
               db: Session = Depends(get_db)):
     instance = _instance(db, slug)
     instance.sync_status = "Synchronisation en cours…"
+    audit(db, user, "butin.synchronisation", instance.name)
     db.commit()
     tasks.add_task(_sync_job, instance.id)
     flash(request, "Synchronisation lancée : rechargez la page dans quelques secondes.")
@@ -290,6 +293,7 @@ def import_loot(request: Request, slug: str, lines: str = Form(""), user: User =
     instance = _instance(db, slug)
     rows, errors = loot.parse_manual(lines)
     added = loot.upsert_loot(db, instance, rows, manual=True)
+    audit(db, user, "butin.import", f"{instance.name} : {len(rows)} objets lus, {added} ajoutés")
     db.commit()
     if errors:
         flash(request, "Lignes ignorées — " + " ; ".join(errors[:5]), "warn")
@@ -303,6 +307,7 @@ def remove_loot(request: Request, slug: str, row_id: int = Form(...), user: User
     instance = _instance(db, slug)
     row = db.get(InstanceItem, row_id)
     if row and row.instance_id == instance.id:
+        audit(db, user, "butin.retrait_table", f"{instance.name} : objet {row.item_id}")
         db.delete(row)
         db.commit()
         flash(request, "Objet retiré de la table.")
@@ -340,7 +345,10 @@ async def save_settings(request: Request, user: User = Depends(officer), db: Ses
         detail = exc.errors()[0] if isinstance(exc, ValidationError) else {"loc": ["?"], "msg": str(exc)}
         flash(request, f"Valeur refusée pour « {detail['loc'][0]} » : {detail['msg']}", "err")
         return back("/reglages")
+    before = guild_rules(db).model_dump()
+    changed = [f"{k} : {before[k]} -> {v}" for k, v in rules.model_dump().items() if before[k] != v]
     save_guild_rules(db, rules)
+    audit(db, user, "regles.guilde", " ; ".join(changed) or "aucun changement")
     db.commit()
     flash(request, "Règles de la guilde enregistrées. Les raids déjà verrouillés gardent les leurs.")
     return back("/reglages")
@@ -364,6 +372,7 @@ def set_role(request: Request, user_id: int, role: str = Form(...), user: User =
         flash(request, "Vous ne pouvez pas retirer votre propre rang d'administrateur.", "err")
         return back("/membres")
     target.role = role
+    audit(db, user, "membres.rang", f"{target.username} : {USER_ROLES[role]}")
     db.commit()
     flash(request, f"{target.username} : {USER_ROLES[role]}.")
     return back("/membres")

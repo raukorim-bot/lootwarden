@@ -19,7 +19,7 @@ ROLES = {"tank": "Tank", "heal": "Soigneur", "melee": "DPS mêlée", "ranged": "
 SIGNUP_STATUS = {"signed": "Inscrit", "confirmed": "Confirmé", "bench": "Banc", "declined": "Absent"}
 RAID_STATUS = {"open": "Ouvert", "locked": "Verrouillé", "done": "Terminé"}
 AWARD_KINDS = {"sr": "Réserve", "ms": "Spé principale", "os": "Spé secondaire", "free": "Libre"}
-USER_ROLES = {"member": "Membre", "officer": "Officier", "admin": "Administrateur"}
+USER_ROLES = {"member": "Membre", "officer": "Officier", "admin": "Administrateur", "blocked": "Bloqué"}
 
 
 class Base(DeclarativeBase):
@@ -112,6 +112,8 @@ class Raid(Base):
     note: Mapped[str] = mapped_column(Text, default="")
     # Règles propres au raid (None = règles de la guilde, figées au verrouillage).
     rules: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Vrai si un officier a donné à ce raid des règles différentes de celles de la guilde.
+    custom_rules: Mapped[bool] = mapped_column(Boolean, default=False)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     instance: Mapped[Instance] = relationship()
@@ -175,6 +177,32 @@ class Award(Base):
     raid: Mapped[Raid] = relationship(back_populates="awards")
     item: Mapped[Item] = relationship()
     character: Mapped[Character] = relationship()
+
+
+class Adjustment(Base):
+    """Correction manuelle : fixe le nombre de tentatives d'un personnage sur un objet à une date donnée."""
+
+    __tablename__ = "adjustments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    attempts: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    character: Mapped[Character] = relationship()
+    item: Mapped[Item] = relationship()
+
+
+class AuditLog(Base):
+    """Journal des actions d'administration."""
+
+    __tablename__ = "audit_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime)
+    username: Mapped[str] = mapped_column(String(100))
+    action: Mapped[str] = mapped_column(String(64))
+    detail: Mapped[str] = mapped_column(Text, default="")
 
 
 class Setting(Base):

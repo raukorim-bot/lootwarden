@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import get_db
-from .models import AWARD_KINDS, CLASSES, RAID_STATUS, ROLES, SIGNUP_STATUS, USER_ROLES, User
+from .models import AWARD_KINDS, CLASSES, RAID_STATUS, ROLES, SIGNUP_STATUS, USER_ROLES, AuditLog, User
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
@@ -87,6 +87,8 @@ def optional_user(request: Request, db: Session = Depends(get_db)) -> User | Non
 def current_user(user: User | None = Depends(optional_user)) -> User:
     if not user:
         raise NeedLogin()
+    if user.role == "blocked":
+        raise HTTPException(403, "Ce compte est bloqué.")
     return user
 
 
@@ -100,6 +102,11 @@ def admin(user: User = Depends(current_user)) -> User:
     if not user.is_admin:
         raise HTTPException(403, "Réservé aux administrateurs.")
     return user
+
+
+def audit(db: Session, user: User, action: str, detail: str = "") -> None:
+    """Consigne une action d'administration (validée avec la transaction en cours)."""
+    db.add(AuditLog(at=now_local(), username=user.username, action=action, detail=detail[:2000]))
 
 
 def flash(request: Request, message: str, kind: str = "ok") -> None:

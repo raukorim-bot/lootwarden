@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import loot, routes_core, routes_raids
+from . import loot, routes_admin, routes_core, routes_raids
 from .config import get_settings
 from .db import init_engine
 from .deps import NeedLogin, back, csrf_check, flash, render
@@ -48,6 +48,7 @@ def create_app(background: bool = True) -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
     app.include_router(routes_core.router)
     app.include_router(routes_raids.router)
+    app.include_router(routes_admin.router)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

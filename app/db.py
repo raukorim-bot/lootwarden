@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -27,6 +27,9 @@ def init_engine(url: str | None = None):
     else:
         kwargs["pool_pre_ping"] = True
     _engine = create_engine(url, **kwargs)
+    if url.startswith("sqlite"):
+        # SQLite n'applique les clés étrangères que sur demande : même comportement que Postgres.
+        event.listen(_engine, "connect", lambda conn, _: conn.execute("PRAGMA foreign_keys=ON"))
     _factory = sessionmaker(_engine, expire_on_commit=False)
     Base.metadata.create_all(_engine)
     with _factory() as db:

@@ -1,19 +1,46 @@
 {% extends "base.html" %}
 {% block title %}Membres{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Membres</h1><div class="sub">{{ users|length }} compte(s). Les rangs suivent les rôles Discord quand ils sont configurés.</div></div></div>
-<div class="panel"><div class="scroll"><table>
-  <thead><tr><th>Joueur</th><th>Personnages</th><th>Rang</th></tr></thead>
-  <tbody>
-  {% for u in users %}
-  <tr><td>{{ u.username }}</td>
-    <td>{% for c in u.characters %}{{ char(c) }}{% if c.is_main %}<span class="muted small"> (principal)</span>{% endif %}{{ ", " if not loop.last }}{% else %}<span class="muted">—</span>{% endfor %}</td>
-    <td>{% if user.is_admin %}
-      <form method="post" action="/membres/{{ u.id }}/role" class="inline">{{ csrf_field() }}
-        <select name="role">{% for key, label in USER_ROLES.items() %}<option value="{{ key }}" {{ 'selected' if u.role == key }}>{{ label }}</option>{% endfor %}</select>
-        <button class="btn small">OK</button></form>
-      {% else %}{{ USER_ROLES[u.role] }}{% endif %}</td></tr>
-  {% endfor %}
-  </tbody>
-</table></div></div>
+<div class="head"><div><h1>Membres</h1><div class="sub">{{ users|length }} compte(s). Quand les rôles Discord sont configurés, le rang d'officier est relu à chaque connexion.</div></div></div>
+{% include "_admin_nav.html" %}
+<div class="grid cols">
+  <div class="panel"><div class="scroll"><table>
+    <thead><tr><th>Joueur</th><th>Personnages</th><th>Rang</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+    <tr><td>{{ u.username }}{% if u.discord_id.startswith('guest-') %} <span class="tag">sans compte</span>{% endif %}</td>
+      <td>
+        {% for c in u.characters %}
+        <div class="member-char">{{ char(c) }}{% if c.is_main %}<span class="muted small"> (principal)</span>{% endif %}
+          {% if user.is_admin %}
+          <form method="post" action="/membres/personnage/{{ c.id }}/transferer" class="inline">{{ csrf_field() }}
+            <select name="user_id" title="Donner ce personnage à un autre compte">{% for t in users if t.id != u.id %}<option value="{{ t.id }}">{{ t.username }}</option>{% endfor %}</select>
+            <button class="btn small ghost">Transférer</button></form>
+          <form method="post" action="/membres/personnage/{{ c.id }}/supprimer" class="inline" data-confirm="Supprimer {{ c.name }} ?">{{ csrf_field() }}<button class="btn small ghost danger">✕</button></form>
+          {% endif %}
+        </div>
+        {% else %}<span class="muted">—</span>{% endfor %}
+      </td>
+      <td>{% if user.is_admin %}
+        <form method="post" action="/membres/{{ u.id }}/role" class="inline">{{ csrf_field() }}
+          <select name="role">{% for key, label in USER_ROLES.items() %}<option value="{{ key }}" {{ 'selected' if u.role == key }}>{{ label }}</option>{% endfor %}</select>
+          <button class="btn small">OK</button></form>
+        {% if not u.characters and u.id != user.id %}
+        <form method="post" action="/membres/{{ u.id }}/supprimer" class="inline" style="margin-top:6px" data-confirm="Supprimer le compte {{ u.username }} ?">{{ csrf_field() }}<button class="btn small ghost danger">Supprimer le compte</button></form>
+        {% endif %}
+        {% else %}{{ USER_ROLES[u.role] }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div></div>
+  <div class="panel">
+    <h2>Ajouter un joueur invité</h2>
+    <p class="muted small">Pour un raideur qui ne s'est pas encore connecté avec Discord. Son personnage pourra être transféré vers son compte le jour où il se connecte.</p>
+    <form method="post" action="/membres/invite">{{ csrf_field() }}
+      <div class="field"><label>Nom du personnage</label><input name="name" required maxlength="64" placeholder="Prénom-Nom"></div>
+      <div class="field"><label>Classe</label><select name="wow_class" required>{% for key, label in CLASSES.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Rôle</label><select name="role">{% for key, label in ROLES.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+      <button class="btn gold">Ajouter</button>
+    </form>
+  </div>
+</div>
 {% endblock %}

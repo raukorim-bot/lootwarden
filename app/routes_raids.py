@@ -2,7 +2,7 @@
 
 import secrets
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from pydantic import ValidationError
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, selectinload
 from . import gargul
 from .config import get_settings
 from .db import get_db
-from .deps import back, current_user, flash, now_local, officer, render, to_timestamp
+from .deps import audit, back, current_user, flash, now_local, officer, render, to_timestamp
 from .engine import character_bonuses, raid_bonuses
 from .models import (
     AWARD_KINDS,
@@ -58,6 +58,8 @@ def _raid(db: Session, pid: str) -> Raid:
 def _set_status(db: Session, raid: Raid, status: str) -> None:
     if status != "open" and raid.rules is None:
         raid.rules = guild_rules(db).model_dump()  # règles figées
+    if status == "open" and not raid.custom_rules:
+        raid.rules = None  # rouvert : le raid suit de nouveau les règles de la guilde
     if status == "done":
         for s in raid.signups:
             if s.present is None:
@@ -270,6 +272,7 @@ def set_status(request: Request, pid: str, status: str = Form(...), user: User =
     if status == "open" and raid.lock_at and now_local() >= raid.lock_at:
         raid.lock_at = None  # sinon le raid se reverrouillerait aussitôt
     _set_status(db, raid, status)
+    audit(db, user, "raid.statut", f"{raid.title} : {RAID_STATUS[status]}")
     db.commit()
     flash(request, f"Raid : {RAID_STATUS[status].lower()}.")
     return back(f"/raids/{pid}")
@@ -294,10 +297,43 @@ def raid_delete(request: Request, pid: str, user: User = Depends(officer), db: S
     if raid.awards:
         flash(request, "Ce raid a des attributions : retirez-les avant de le supprimer.", "err")
         return back(f"/raids/{pid}")
+    audit(db, user, "raid.suppression", raid.title)
     db.delete(raid)
     db.commit()
     flash(request, "Raid supprimé.")
     return back("/raids")
+
+
+@router.post("/{pid}/dupliquer")
+def raid_duplicate(request: Request, pid: str, days: int = Form(7), copy_roster: str = Form(""),
+                   copy_reserves: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Recrée le raid N jours plus tard, avec au choix le roster et les réserves."""
+    raid = _raid(db, pid)
+    delta = timedelta(days=max(1, min(days, 365)))
+    copy = Raid(public_id=secrets.token_urlsafe(6), instance_id=raid.instance_id, title=raid.title, note=raid.note,
+                starts_at=raid.starts_at + delta, lock_at=raid.lock_at + delta if raid.lock_at else None,
+                rules=raid.rules if raid.custom_rules else None, custom_rules=raid.custom_rules, created_by=user.id)
+    db.add(copy)
+    db.flush()
+    kept = set()
+    if copy_roster or copy_reserves:
+        for s in raid.signups:
+            if s.status != "declined":
+                db.add(Signup(raid_id=copy.id, character_id=s.character_id, role=s.role, status="signed"))
+                kept.add(s.character_id)
+    if copy_reserves:
+        won = {(a.character_id, a.item_id) for a in raid.awards}
+        hard = {h.item_id for h in raid.hard_reserves}
+        for r in raid.reserves:
+            # Un objet déjà obtenu n'est pas réservé de nouveau.
+            if r.character_id in kept and (r.character_id, r.item_id) not in won and r.item_id not in hard:
+                db.add(Reserve(raid_id=copy.id, character_id=r.character_id, item_id=r.item_id))
+    for h in raid.hard_reserves:
+        db.add(HardReserve(raid_id=copy.id, item_id=h.item_id, for_name=h.for_name, note=h.note))
+    audit(db, user, "raid.duplication", f"{raid.title} -> {copy.starts_at:%d/%m/%Y}")
+    db.commit()
+    flash(request, "Raid dupliqué : vérifiez la date et le roster.")
+    return back(f"/raids/{copy.public_id}")
 
 
 @router.post("/{pid}/reserve-ferme")
@@ -332,6 +368,8 @@ async def raid_rules_save(request: Request, pid: str, user: User = Depends(offic
     form = await request.form()
     if form.get("reset"):
         raid.rules = None if raid.status == "open" else guild_rules(db).model_dump()
+        raid.custom_rules = False
+        audit(db, user, "raid.regles", f"{raid.title} : retour aux règles de la guilde")
         flash(request, "Ce raid suit de nouveau les règles de la guilde.")
     else:
         try:
@@ -339,6 +377,8 @@ async def raid_rules_save(request: Request, pid: str, user: User = Depends(offic
         except (ValidationError, ValueError):
             flash(request, "Une valeur est hors limites : rien n'a été enregistré.", "err")
             return back(f"/raids/{pid}/regles")
+        raid.custom_rules = True
+        audit(db, user, "raid.regles", f"{raid.title} : règles propres")
         flash(request, "Règles propres à ce raid enregistrées.")
     db.commit()
     return back(f"/raids/{pid}")
@@ -420,6 +460,7 @@ def award(request: Request, pid: str, item_id: int = Form(...), character_id: in
         bonus = found.bonus
     db.add(Award(raid_id=raid.id, item_id=item_id, character_id=character.id, kind=kind, bonus=bonus,
                  roll=int(roll) if roll.strip().isdigit() else None, by_user_id=user.id))
+    audit(db, user, "butin.attribution", f"{raid.title} : objet {item_id} à {character.name} (bonus {bonus})")
     db.commit()
     flash(request, f"Attribué à {character.name}.")
     return back(f"/raids/{pid}/direct")
@@ -430,6 +471,7 @@ def remove_award(request: Request, pid: str, award_id: int, user: User = Depends
     raid = _raid(db, pid)
     entry = db.get(Award, award_id)
     if entry and entry.raid_id == raid.id:
+        audit(db, user, "butin.retrait", f"{raid.title} : objet {entry.item_id} repris à {entry.character.name}")
         db.delete(entry)
         db.commit()
         flash(request, "Attribution retirée.")

@@ -147,6 +147,15 @@
       </div>
     </form>
   </details>
+  <details><summary>Dupliquer ce raid</summary>
+    <form method="post" action="/raids/{{ raid.public_id }}/dupliquer" class="inline">{{ csrf_field() }}
+      <label style="margin:0">Dans <input name="days" type="number" min="1" max="365" value="7" style="width:80px"> jours</label>
+      <label class="check" style="margin:0"><input type="checkbox" name="copy_roster" value="1" checked> avec le roster</label>
+      <label class="check" style="margin:0"><input type="checkbox" name="copy_reserves" value="1" checked> et les réserves non servies</label>
+      <button class="btn">Dupliquer</button>
+    </form>
+    <p class="muted small" style="margin-top:8px">Les joueurs gardent leurs réserves d'une semaine à l'autre, sauf l'objet qu'ils viennent d'obtenir.</p>
+  </details>
   <details><summary>Modifier le raid</summary>
     <form method="post" action="/raids/{{ raid.public_id }}/modifier" style="max-width:560px">{{ csrf_field() }}
       <div class="field"><label>Titre</label><input name="title" value="{{ raid.title }}" maxlength="120"></div>

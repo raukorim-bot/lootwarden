@@ -137,6 +137,12 @@ def fold(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
 
 
+def slugify(text: str) -> str:
+    """Nom court pour une adresse : minuscules sans accent, chiffres et tirets."""
+    folded = fold(text.replace("œ", "oe").replace("Œ", "oe").replace("æ", "ae").replace("Æ", "ae"))
+    return re.sub(r"[^a-z0-9]+", "-", folded).strip("-")
+
+
 def parse_classes(value) -> str:
     """Rend les clés de classe (séparées par des virgules) lues dans une liste ou un texte libre."""
     if not value:

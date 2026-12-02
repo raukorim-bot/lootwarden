@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Administration{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Administration</h1><div class="sub">Tout ce que les officiers règlent, au même endroit.</div></div></div>
+{% include "_admin_nav.html" %}
+
+<div class="stats">
+  {% for label, value in stats.items() %}<div class="stat"><b>{{ value }}</b><span>{{ label }}</span></div>{% endfor %}
+</div>
+
+<div class="grid g3">
+  <a class="raid-card" href="/reglages"><h3>Règles de la guilde</h3><p class="muted small">Jetons, formule du bonus, plafond, remise à zéro, visibilité. Avec simulateur.</p></a>
+  <a class="raid-card" href="/admin/bonus"><h3>Bonus en cours</h3><p class="muted small">Qui a quel bonus sur quel objet, et correction à la main (reprise d'un ancien système, erreur).</p></a>
+  <a class="raid-card" href="/membres"><h3>Membres et personnages</h3><p class="muted small">Rangs, joueurs invités, transfert ou suppression d'un personnage, compte bloqué.</p></a>
+  <a class="raid-card" href="/butin"><h3>Tables de butin</h3><p class="muted small">Instances, synchronisation ForeverDB, saisie manuelle, retrait d'un objet.</p></a>
+  <a class="raid-card" href="/raids"><h3>Raids</h3><p class="muted small">Création, roster et présences, verrouillage, réserves fermes, règles propres, duplication, export Gargul, attribution en direct.</p></a>
+  <a class="raid-card" href="/historique"><h3>Historique du butin</h3><p class="muted small">Toutes les attributions, avec le jet et le bonus appliqué.</p></a>
+</div>
+
+<div class="grid g2" style="margin-top:20px">
+  <div class="panel">
+    <h2>État de la configuration</h2>
+    <table>
+      {% for label, ok, hint in checks %}
+      <tr><td>{{ label }}</td><td class="right"><span class="tag {{ 'open' if ok else 'locked' }}">{{ "Prêt" if ok else "À faire" }}</span></td></tr>
+      {% if not ok %}<tr><td colspan="2" class="muted small" style="padding-top:0">{{ hint }}</td></tr>{% endif %}
+      {% endfor %}
+    </table>
+    <p class="muted small" style="margin-top:12px">Ces réglages se font dans le fichier <code>.env</code> du serveur, puis en relançant le conteneur. Adresse publique déclarée : {{ settings.public_url }}.</p>
+  </div>
+  <div class="panel" id="diagnostic">
+    <h2>Tables de butin</h2>
+    <table>
+      {% for i in instances %}
+      <tr><td><a href="/butin/{{ i.slug }}">{{ i.name }}</a><div class="muted small">{{ i.sync_status or "Jamais synchronisée" }}</div></td>
+        <td class="right nowrap">{{ loot_counts.get(i.id, 0) }} objets</td></tr>
+      {% endfor %}
+    </table>
+    <form method="post" action="/admin/synchroniser" style="margin-top:12px">{{ csrf_field() }}<button class="btn">Tout synchroniser depuis ForeverDB</button></form>
+    {% if user.is_admin %}
+    <h2 style="margin-top:22px">Tester les connexions</h2>
+    <form method="post" action="/admin/test/armurerie" class="inline" style="margin-bottom:10px">{{ csrf_field() }}
+      <input name="name" placeholder="Prénom-Nom d'un personnage" required><button class="btn small">Tester l'armurerie</button></form>
+    <form method="post" action="/admin/test/foreverdb" class="inline">{{ csrf_field() }}
+      <input name="ref" placeholder="Référence d'instance" value="onyxias-lair" required><button class="btn small">Tester ForeverDB</button></form>
+    <p class="muted small" style="margin-top:8px">Ces tests n'enregistrent rien : ils disent seulement si la clé fonctionne et ce qui a été lu.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Journal des actions</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Qui</th><th>Action</th><th>Détail</th></tr></thead>
+    <tbody>
+    {% for j in journal %}
+    <tr><td class="muted small nowrap">{{ j.at|dt }}</td><td>{{ j.username }}</td><td><span class="tag">{{ j.action }}</span></td><td class="small">{{ j.detail }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">Aucune action pour l'instant.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

@@ -3,6 +3,7 @@
 {% block content %}
 <div class="head"><div><h1>Règles de la guilde</h1>
   <div class="sub">Elles s'appliquent à tout raid ouvert ; un raid verrouillé garde les règles qu'il avait à ce moment-là.</div></div></div>
+{% include "_admin_nav.html" %}
 <form method="post" action="/reglages" data-rules>
   {{ csrf_field() }}
   <div class="grid cols">

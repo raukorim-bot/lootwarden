@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/app.css?v=2">
+  <link rel="stylesheet" href="/static/css/app.css?v=3">
 </head>
 <body>
 <header class="top">
@@ -21,8 +21,7 @@
       <a href="/butin" class="{{ 'on' if path.startswith('/butin') }}">Butin</a>
       <a href="/historique" class="{{ 'on' if path.startswith('/historique') }}">Historique</a>
       {% if user.is_officer %}
-      <a href="/reglages" class="{{ 'on' if path.startswith('/reglages') }}">Règles</a>
-      <a href="/membres" class="{{ 'on' if path.startswith('/membres') }}">Membres</a>
+      <a href="/admin" class="{{ 'on' if path.startswith(('/admin', '/reglages', '/membres')) }}">Administration</a>
       {% endif %}
       {% endif %}
     </nav>

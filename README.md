@@ -14,6 +14,10 @@ avec bonus de chance cumulatif), compatible avec l'addon [Gargul](https://github
   Il monte à chaque raid où l'objet est réservé sans être obtenu, et retombe à zéro quand il est gagné.
 - **Export Gargul** en un clic, et page « Raid en direct » pour attribuer le butin avec le bonus exact.
 - **Historique** de toutes les attributions.
+- **Administration** réunie sur une page : règles, bonus en cours et corrections à la main (reprise d'un ancien
+  tableau), membres et rangs, joueurs invités sans compte Discord, transfert de personnage, compte bloqué,
+  duplication d'un raid d'une semaine sur l'autre, état de la configuration, tests des connexions et journal
+  des actions.
 
 Toutes les règles sont réglables par la guilde (page *Règles*, avec simulateur) et par raid. Un raid
 verrouillé garde les règles qu'il avait à ce moment-là.
@@ -56,6 +60,9 @@ python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 DEV_LOGIN=true SECRET_KEY=dev .venv/bin/uvicorn app.main:app --reload
 .venv/bin/pytest -q && .venv/bin/ruff check app tests
 ```
+
+La suite tourne sur SQLite en mémoire ; `TEST_DATABASE_URL=postgresql+psycopg://…` la rejoue sur un Postgres
+jetable (toutes les tables y sont effacées).
 
 `DEV_LOGIN=true` ajoute une connexion de test sans Discord : à ne jamais activer en production.
 

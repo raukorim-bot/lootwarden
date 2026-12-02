@@ -40,7 +40,12 @@ class Browser:
 @pytest.fixture
 def app():
     from app.main import create_app
-    dbmod.init_engine("sqlite:///:memory:")
+    from app.models import Base
+    # TEST_DATABASE_URL permet de rejouer la suite sur un vrai Postgres (base jetable : tout y est effacé).
+    url = os.environ.get("TEST_DATABASE_URL", "sqlite:///:memory:")
+    if not url.startswith("sqlite"):
+        Base.metadata.drop_all(dbmod.init_engine(url))
+    dbmod.init_engine(url)
     return create_app(background=False)
 
 
@@ -63,3 +68,84 @@ def browser(app, monkeypatch):
 def session(app):
     with dbmod.session_factory()() as s:
         yield s
+
+
+LOOT = chr(10).join(["1 ; Épée ; Onyxia ; 4", "2 ; Robe ; Onyxia ; 4 ; Torse ; Mage", "3 ; Anneau ; Onyxia", "4 ; Cape ; Onyxia"])
+
+
+class World:
+    """Une guilde de test : un administrateur, des joueurs, et des raccourcis pour dérouler des raids."""
+
+    def __init__(self, browser, session):
+        from sqlalchemy import select
+
+        from app import models
+        self.select, self.m, self.session, self.browser = select, models, session, browser
+        self.admin = browser()
+        self.admin.login("Chef", "admin")
+        self.admin.post("/butin/onyxias-lair/importer", {"lines": LOOT})
+        self.players = {}
+        for name, cls in (("Alice", "mage"), ("Bob", "warrior"), ("Cleo", "priest")):
+            self.add_player(name, cls)
+
+    def add_player(self, name, cls):
+        b = self.browser()
+        b.login(name)
+        b.post("/personnages", {"name": f"{name} Test", "wow_class": cls, "role": "melee"})
+        self.players[name] = b
+        return b
+
+    def char(self, name):
+        self.session.expire_all()
+        return self.session.scalar(self.select(self.m.Character).where(self.m.Character.name == f"{name} Test"))
+
+    def raid(self, pid):
+        self.session.expire_all()
+        return self.session.scalar(self.select(self.m.Raid).where(self.m.Raid.public_id == pid))
+
+    def new_raid(self, start, **extra):
+        self.admin.post("/raids/nouveau", {"instance_id": 1, "title": f"Ony {start}", "starts_at": start, **extra})
+        self.session.expire_all()
+        return self.session.scalars(self.select(self.m.Raid).order_by(self.m.Raid.id.desc())).first().public_id
+
+    def reserve(self, pid, name, items):
+        cid = self.char(name).id
+        self.players[name].post(f"/raids/{pid}/inscription", {"character_id": cid, "status": "signed"})
+        return self.players[name].post(f"/raids/{pid}/reserves", {"character_id": cid, "item_ids": items})
+
+    def set_rules(self, url="/reglages", **overrides):
+        from app.rules import Rules
+        values = Rules(**overrides).model_dump()
+        form = {k: ("on" if v is True else str(v)) for k, v in values.items() if v is not False}
+        return self.admin.post(url, form)
+
+    def finish(self, pid, winners=None, absent=(), bench=()):
+        """Verrouille, attribue, pointe les présences et termine le raid."""
+        self.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
+        for name, item in (winners or {}).items():
+            self.admin.post(f"/raids/{pid}/attribuer", {"item_id": item, "character_id": self.char(name).id, "kind": "sr"})
+        form = {}
+        for s in self.raid(pid).signups:
+            who = s.character.name.split()[0]
+            form[f"seen_{s.id}"] = "1"
+            form[f"status_{s.id}"] = "bench" if who in bench else s.status
+            if who not in absent and who not in bench:
+                form[f"present_{s.id}"] = "on"
+        self.admin.post(f"/raids/{pid}/roster", form)
+        self.admin.post(f"/raids/{pid}/statut", {"status": "done"})
+
+    def bonuses(self, pid):
+        """{prénom: {objet: bonus}} des réserves du raid, lus par le moteur."""
+        from app.engine import raid_bonuses
+        from app.rules import effective_rules
+        raid = self.raid(pid)
+        names = {r.character_id: r.character.name.split()[0] for r in raid.reserves}
+        out = {}
+        for (cid, item), b in raid_bonuses(self.session, raid, effective_rules(self.session, raid)).items():
+            out.setdefault(names[cid], {})[item] = b.bonus
+        return out
+
+
+@pytest.fixture
+def world(browser, session):
+    return World(browser, session)

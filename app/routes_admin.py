@@ -1,0 +1,226 @@
+"""Administration : vue d'ensemble, diagnostics des connexions, bonus, joueurs invités, journal."""
+
+import secrets
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, selectinload
+
+from . import external, loot
+from .config import get_settings
+from .db import get_db
+from .deps import admin, audit, back, flash, now_local, officer, render
+from .engine import standings
+from .models import (
+    CLASSES,
+    ROLES,
+    Adjustment,
+    AuditLog,
+    Award,
+    Character,
+    Instance,
+    InstanceItem,
+    Item,
+    Raid,
+    Signup,
+    User,
+)
+from .rules import bonus_for, guild_rules
+
+router = APIRouter()
+
+
+@router.get("/admin")
+def admin_home(request: Request, user: User = Depends(officer), db: Session = Depends(get_db)):
+    settings = get_settings()
+    count = lambda model, *where: db.scalar(select(func.count()).select_from(model).where(*where))  # noqa: E731
+    stats = {
+        "Joueurs": count(User), "Personnages": count(Character),
+        "Raids à venir": count(Raid, Raid.status != "done"), "Raids terminés": count(Raid, Raid.status == "done"),
+        "Objets attribués": count(Award),
+    }
+    checks = [
+        ("Connexion Discord", settings.discord_ready, "DISCORD_CLIENT_ID et DISCORD_CLIENT_SECRET"),
+        ("Serveur Discord de la guilde", bool(settings.discord_guild_id),
+         "DISCORD_GUILD_ID — sans lui, tout compte Discord peut se connecter"),
+        ("Rôles d'officier Discord", bool(settings.officer_role_ids),
+         "DISCORD_OFFICER_ROLE_IDS — sans eux, les rangs se donnent à la main"),
+        ("Administrateurs désignés", bool(settings.admin_ids), "ADMIN_DISCORD_IDS"),
+        ("Armurerie Battle.net", settings.blizzard_ready, "BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET"),
+        ("Tables de butin ForeverDB", bool(settings.foreverdb_api_key), "FOREVERDB_API_KEY"),
+        ("Cookies réservés au HTTPS", settings.cookie_secure, "COOKIE_SECURE=true en production"),
+        ("Connexion de test coupée", not settings.dev_login, "DEV_LOGIN=false en production"),
+    ]
+    instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
+    loot_counts = dict(db.execute(
+        select(InstanceItem.instance_id, func.count()).group_by(InstanceItem.instance_id)).tuples().all())
+    journal = db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(40)).all()
+    return render(request, "admin.html", user, stats=stats, checks=checks, instances=instances,
+                  loot_counts=loot_counts, journal=journal)
+
+
+@router.post("/admin/test/armurerie")
+def test_armory(request: Request, name: str = Form(...), user: User = Depends(admin)):
+    if not get_settings().blizzard_ready:
+        flash(request, "Armurerie : les clés Battle.net ne sont pas renseignées.", "err")
+        return back("/admin#diagnostic")
+    try:
+        found = external.blizzard_character(name)
+    except Exception as exc:
+        flash(request, f"Armurerie : échec — {exc or type(exc).__name__}", "err")
+        return back("/admin#diagnostic")
+    if not found:
+        flash(request, f"Armurerie : connexion réussie, mais « {name} » est introuvable.", "warn")
+    else:
+        label = CLASSES.get(found["wow_class"], "classe non reconnue")
+        flash(request, f"Armurerie : {found['name']}, {label}, niveau {found['level']}.")
+    return back("/admin#diagnostic")
+
+
+@router.post("/admin/test/foreverdb")
+def test_foreverdb(request: Request, ref: str = Form(...), user: User = Depends(admin)):
+    try:
+        rows = external.foreverdb_dungeon(ref.strip())
+    except Exception as exc:
+        flash(request, f"ForeverDB : échec — {exc or type(exc).__name__}", "err")
+        return back("/admin#diagnostic")
+    bosses = sorted({r["boss"] for r in rows if r["boss"]})
+    flash(request, f"ForeverDB : {len(rows)} objets lus pour « {ref} », {len(bosses)} boss. Rien n'a été enregistré.")
+    return back("/admin#diagnostic")
+
+
+@router.post("/admin/synchroniser")
+def sync_everything(request: Request, tasks: BackgroundTasks, user: User = Depends(officer),
+                    db: Session = Depends(get_db)):
+    if not get_settings().foreverdb_api_key:
+        flash(request, "Clé ForeverDB absente : rien à synchroniser.", "err")
+        return back("/admin")
+    audit(db, user, "butin.synchronisation", "toutes les instances")
+    db.commit()
+    tasks.add_task(loot.sync_all)
+    flash(request, "Synchronisation de toutes les instances lancée.")
+    return back("/admin")
+
+
+# ---------- Bonus : état et corrections ----------
+
+@router.get("/admin/bonus")
+def bonus_page(request: Request, instance: str = "", user: User = Depends(officer), db: Session = Depends(get_db)):
+    instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
+    current = next((i for i in instances if i.slug == instance), instances[0] if instances else None)
+    rows, items, adjustments = [], {}, []
+    if current:
+        items = {li.item_id: li.item for li in db.scalars(
+            select(InstanceItem).where(InstanceItem.instance_id == current.id).options(selectinload(InstanceItem.item)))}
+        rows = [(c, items[i], b) for c, i, b in standings(db, current, guild_rules(db)) if i in items]
+        adjustments = db.scalars(
+            select(Adjustment).where(Adjustment.item_id.in_(items or {0})).order_by(Adjustment.id.desc()).limit(50)
+            .options(selectinload(Adjustment.character), selectinload(Adjustment.item))).all()
+    characters = db.scalars(select(Character).order_by(Character.name)).all()
+    return render(request, "admin_bonus.html", user, instances=instances, current=current, rows=rows,
+                  items=sorted(items.values(), key=lambda i: i.name), adjustments=adjustments, characters=characters)
+
+
+@router.post("/admin/bonus")
+def bonus_adjust(request: Request, character_id: int = Form(...), item_id: int = Form(...), attempts: int = Form(...),
+                 note: str = Form(""), instance: str = Form(""), user: User = Depends(officer),
+                 db: Session = Depends(get_db)):
+    character, item = db.get(Character, character_id), db.get(Item, item_id)
+    if not character or not item or not 0 <= attempts <= 50:
+        flash(request, "Personnage, objet ou nombre de tentatives invalide (0 à 50).", "err")
+        return back(f"/admin/bonus?instance={instance}")
+    db.add(Adjustment(character_id=character.id, item_id=item.id, attempts=attempts, note=note.strip()[:200],
+                      created_at=now_local(), by_user_id=user.id))
+    bonus = bonus_for(attempts, guild_rules(db))
+    audit(db, user, "bonus.correction", f"{character.name} sur {item.name} : {attempts} tentative(s), bonus {bonus}")
+    db.commit()
+    flash(request, f"{character.name} : {attempts} tentative(s) sur {item.name}, soit un bonus de +{bonus}.")
+    return back(f"/admin/bonus?instance={instance}")
+
+
+@router.post("/admin/bonus/{adj_id}/supprimer")
+def bonus_adjust_delete(request: Request, adj_id: int, instance: str = Form(""), user: User = Depends(officer),
+                        db: Session = Depends(get_db)):
+    adj = db.get(Adjustment, adj_id)
+    if adj:
+        audit(db, user, "bonus.correction_retiree", f"{adj.character.name} sur {adj.item.name}")
+        db.delete(adj)
+        db.commit()
+        flash(request, "Correction retirée : le bonus revient à ce que donne l'historique.")
+    return back(f"/admin/bonus?instance={instance}")
+
+
+# ---------- Joueurs invités, transferts, suppression ----------
+
+@router.post("/membres/invite")
+def add_guest(request: Request, name: str = Form(...), wow_class: str = Form(...), role: str = Form("melee"),
+              user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Crée un personnage pour un joueur qui ne s'est pas encore connecté avec Discord."""
+    name = " ".join(name.split())[:64]
+    key = external.character_slug(name)
+    if not key or wow_class not in CLASSES:
+        flash(request, "Nom ou classe invalide.", "err")
+        return back("/membres")
+    if db.scalar(select(Character.id).where(Character.name_key == key)):
+        flash(request, "Ce personnage est déjà enregistré.", "err")
+        return back("/membres")
+    guest = User(discord_id=f"guest-{secrets.token_hex(6)}", username=f"{name} (invité)")
+    db.add(guest)
+    db.flush()
+    db.add(Character(user_id=guest.id, name=name, name_key=key, wow_class=wow_class,
+                     role=role if role in ROLES else "melee", is_main=True))
+    audit(db, user, "membres.invite", name)
+    db.commit()
+    flash(request, f"{name} ajouté comme invité : inscrivez-le depuis le roster d'un raid.")
+    return back("/membres")
+
+
+@router.post("/membres/personnage/{char_id}/transferer")
+def transfer_character(request: Request, char_id: int, user_id: int = Form(...), user: User = Depends(admin),
+                       db: Session = Depends(get_db)):
+    character, target = db.get(Character, char_id), db.get(User, user_id)
+    if not character or not target:
+        raise HTTPException(404)
+    source = character.user
+    character.user_id = target.id
+    character.is_main = not target.characters
+    audit(db, user, "membres.transfert", f"{character.name} : {source.username} -> {target.username}")
+    db.commit()
+    flash(request, f"{character.name} appartient maintenant à {target.username}.")
+    return back("/membres")
+
+
+@router.post("/membres/{user_id}/supprimer")
+def delete_user(request: Request, user_id: int, user: User = Depends(admin), db: Session = Depends(get_db)):
+    target = db.get(User, user_id)
+    if not target or target.id == user.id:
+        raise HTTPException(404)
+    if target.characters:
+        flash(request, "Ce compte a encore des personnages : transférez-les ou supprimez-les d'abord, "
+                       "ou passez le compte en « Bloqué ».", "err")
+        return back("/membres")
+    for model, column in ((Raid, Raid.created_by), (Award, Award.by_user_id), (Adjustment, Adjustment.by_user_id)):
+        db.execute(update(model).where(column == target.id).values({column.key: None}))
+    audit(db, user, "membres.suppression", target.username)
+    db.delete(target)
+    db.commit()
+    flash(request, "Compte supprimé.")
+    return back("/membres")
+
+
+@router.post("/membres/personnage/{char_id}/supprimer")
+def delete_member_character(request: Request, char_id: int, user: User = Depends(admin), db: Session = Depends(get_db)):
+    character = db.get(Character, char_id)
+    if not character:
+        raise HTTPException(404)
+    used = db.scalar(select(func.count()).select_from(Signup).where(Signup.character_id == character.id))
+    used += db.scalar(select(func.count()).select_from(Award).where(Award.character_id == character.id))
+    used += db.scalar(select(func.count()).select_from(Adjustment).where(Adjustment.character_id == character.id))
+    if used:
+        flash(request, f"{character.name} a un historique de raid : il ne peut plus être supprimé.", "err")
+        return back("/membres")
+    audit(db, user, "membres.personnage_supprime", character.name)
+    db.delete(character)
+    db.commit()
+    flash(request, "Personnage supprimé.")
+    return back("/membres")

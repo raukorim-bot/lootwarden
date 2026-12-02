@@ -68,7 +68,8 @@ def streak(outcomes: list[str], rules: Rules) -> int:
     """Rejoue l'historique d'un joueur sur un objet et rend son nombre de tentatives en cours.
 
     Issues possibles, de la plus ancienne à la plus récente :
-    won (objet obtenu), failed (réservé, présent, non servi), held (réservé mais ne compte pas),
+    set:N (correction manuelle : N tentatives), won (objet obtenu),
+    failed (réservé, présent, non servi), held (réservé mais ne compte pas),
     changed (présent sans réserver cet objet), absent.
     """
     n = 0
@@ -80,7 +81,9 @@ def streak(outcomes: list[str], rules: Rules) -> int:
                 n = 0
             continue
         misses = 0
-        if outcome == "won":
+        if outcome.startswith("set:"):
+            n = max(0, int(outcome[4:]))
+        elif outcome == "won":
             n = 0
         elif outcome == "failed":
             n += 1
