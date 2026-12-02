@@ -48,7 +48,7 @@ def create_app(background: bool = True) -> FastAPI:
     app = FastAPI(title=settings.site_name, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
                   dependencies=[Depends(csrf_check)])
     app.add_middleware(SessionMiddleware, secret_key=secret, session_cookie="srplus", same_site="lax",
-                       https_only=settings.cookie_secure, max_age=60 * 60 * 24 * 30)
+                       https_only=settings.cookie_secure, max_age=max(1, settings.session_days) * 86400)
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
     app.include_router(routes_core.router)
     app.include_router(routes_raids.router)
