@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Butin{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Tables de butin</h1>
+  <div class="sub">{% if foreverdb %}Mises à jour automatiquement depuis ForeverDB, complétées à la main au besoin.{% else %}Clé ForeverDB absente : tables saisies à la main pour l'instant.{% endif %}</div></div></div>
+<div class="grid g3">
+  {% for i in instances %}
+  <a class="raid-card" href="/butin/{{ i.slug }}">
+    <h3>{{ i.name }}</h3>
+    <div class="meta"><span>{{ i.size }} joueurs</span><span class="tag {{ 'gold' if counts.get(i.id) }}">{{ counts.get(i.id, 0) }} objets</span></div>
+    {% if i.sync_status %}<p class="muted small" style="margin:10px 0 0">{{ i.sync_status }}</p>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% if user.is_officer %}
+<div class="panel" style="margin-top:24px;max-width:560px">
+  <h2>Ajouter une instance</h2>
+  <form method="post" action="/butin">{{ csrf_field() }}
+    <div class="field"><label>Nom</label><input name="name" required maxlength="100"></div>
+    <div class="field"><label>Taille du raid</label><input name="size" type="number" min="1" max="100" value="20"></div>
+    <div class="field"><label>Référence ForeverDB</label><input name="source_ref" maxlength="64" placeholder="identifiant ou nom court de l'instance">
+      <div class="help">Facultatif : sert à la synchronisation automatique.</div></div>
+    <button class="btn gold">Ajouter</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

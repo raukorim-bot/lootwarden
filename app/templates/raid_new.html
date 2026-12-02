@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Nouveau raid{% endblock %}
+{% block content %}
+<div class="head"><h1>Créer un raid</h1></div>
+<div class="panel" style="max-width:640px">
+  <form method="post" action="/raids/nouveau">{{ csrf_field() }}
+    <div class="field"><label for="instance_id">Instance</label>
+      <select id="instance_id" name="instance_id" required>{% for i in instances %}<option value="{{ i.id }}">{{ i.name }} ({{ i.size }} joueurs)</option>{% endfor %}</select>
+      <div class="help">Une instance manque ? Ajoutez-la dans <a href="/butin">Butin</a>.</div></div>
+    <div class="field"><label for="title">Titre</label><input id="title" name="title" maxlength="120" placeholder="Laisser vide pour reprendre le nom de l'instance"></div>
+    <div class="field"><label for="starts_at">Début du raid</label><input id="starts_at" type="datetime-local" name="starts_at" required></div>
+    <div class="field"><label for="lock_at">Verrouillage des réserves</label><input id="lock_at" type="datetime-local" name="lock_at">
+      <div class="help">Facultatif. Passé cette heure, les joueurs ne peuvent plus changer leurs réserves.</div></div>
+    <div class="field"><label for="note">Consignes</label><textarea id="note" name="note" maxlength="2000" style="font-family:inherit"></textarea></div>
+    <button class="btn gold">Créer le raid</button>
+    <p class="help muted small" style="margin-top:12px">Le raid suit les règles de la guilde ; vous pourrez lui donner des règles propres ensuite.</p>
+  </form>
+</div>
+{% endblock %}

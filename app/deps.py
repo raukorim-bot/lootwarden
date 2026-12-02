@@ -1,0 +1,119 @@
+import secrets
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
+from markupsafe import Markup, escape
+from sqlalchemy.orm import Session
+
+from .config import get_settings
+from .db import get_db
+from .models import AWARD_KINDS, CLASSES, RAID_STATUS, ROLES, SIGNUP_STATUS, USER_ROLES, User
+
+templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+
+_DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
+
+
+def _dt(value: datetime | None) -> str:
+    if not value:
+        return ""
+    return f"{_DAYS[value.weekday()]} {value:%d/%m/%Y} à {value:%H:%M}"
+
+
+templates.env.filters["dt"] = _dt
+
+
+def _item_link(item) -> Markup:
+    icon = ""
+    if item.icon.startswith("https://"):
+        icon = Markup('<img src="{}" alt="" loading="lazy">').format(item.icon)
+    return Markup('<a class="item q{}" href="https://foreverdb.net/item/{}" target="_blank" rel="noopener">{}{}</a>').format(
+        item.quality, item.id, icon, item.name)
+
+
+def _char(c) -> Markup:
+    return Markup('<span class="char c-{}" title="{}">{}</span>').format(c.wow_class, CLASSES.get(c.wow_class, ""), c.name)
+
+
+@pass_context
+def _csrf_field(ctx) -> Markup:
+    return Markup('<input type="hidden" name="csrf" value="{}">').format(escape(ctx.get("csrf", "")))
+
+
+templates.env.globals.update(item_link=_item_link, char=_char, csrf_field=_csrf_field)
+templates.env.globals.update(
+    CLASSES=CLASSES, ROLES=ROLES, SIGNUP_STATUS=SIGNUP_STATUS, RAID_STATUS=RAID_STATUS,
+    AWARD_KINDS=AWARD_KINDS, USER_ROLES=USER_ROLES,
+)
+
+
+class NeedLogin(Exception):
+    pass
+
+
+def now_local() -> datetime:
+    """Heure locale de la guilde, sans fuseau (les dates sont stockées ainsi)."""
+    return datetime.now(ZoneInfo(get_settings().timezone)).replace(tzinfo=None, microsecond=0)
+
+
+def to_timestamp(value: datetime) -> int:
+    return int(value.replace(tzinfo=ZoneInfo(get_settings().timezone)).timestamp())
+
+
+def csrf_token(request: Request) -> str:
+    if "csrf" not in request.session:
+        request.session["csrf"] = secrets.token_urlsafe(24)
+    return request.session["csrf"]
+
+
+async def csrf_check(request: Request) -> None:
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        form = await request.form()
+        sent = str(form.get("csrf") or "")
+        if not sent or not secrets.compare_digest(sent, request.session.get("csrf", "")):
+            raise HTTPException(403, "Jeton de formulaire invalide : rechargez la page.")
+
+
+def optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
+    uid = request.session.get("uid")
+    return db.get(User, uid) if uid else None
+
+
+def current_user(user: User | None = Depends(optional_user)) -> User:
+    if not user:
+        raise NeedLogin()
+    return user
+
+
+def officer(user: User = Depends(current_user)) -> User:
+    if not user.is_officer:
+        raise HTTPException(403, "Réservé aux officiers.")
+    return user
+
+
+def admin(user: User = Depends(current_user)) -> User:
+    if not user.is_admin:
+        raise HTTPException(403, "Réservé aux administrateurs.")
+    return user
+
+
+def flash(request: Request, message: str, kind: str = "ok") -> None:
+    request.session.setdefault("flash", []).append([kind, message])
+
+
+def render(request: Request, name: str, user: User | None = None, status_code: int = 200, **ctx):
+    settings = get_settings()
+    ctx.update(
+        user=user, settings=settings, csrf=csrf_token(request),
+        flashes=request.session.pop("flash", []), path=request.url.path,
+    )
+    return templates.TemplateResponse(request, name, ctx, status_code=status_code)
+
+
+def back(url: str) -> RedirectResponse:
+    return RedirectResponse(url, status_code=303)

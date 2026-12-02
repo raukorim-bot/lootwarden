@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}En direct · {{ raid.title }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Raid en direct</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}">retour au raid</a></div></div>
+  {% if raid.status == 'open' %}<span class="tag open">Réserves encore ouvertes : pensez à verrouiller</span>{% endif %}</div>
+<div class="grid cols">
+  <div>
+    {% if item %}
+    <div class="panel" data-live data-mode="{{ rules.bonus_mode }}">
+      <h2>{{ item_link(item) }}</h2>
+      {% if item.id in hard %}<p><span class="tag hard">Réserve ferme{% if hard[item.id].for_name %} : {{ hard[item.id].for_name }}{% endif %}</span></p>{% endif %}
+      {% if rows %}
+      <p class="muted small">{% if rules.bonus_mode == 'add' %}Saisissez le /roll 1-100 de chacun : le bonus est ajouté.{% else %}Chaque joueur lance dans sa plage (bonus +40 : /roll 41-140) ; saisissez le résultat tel quel.{% endif %}
+        {% if rules.duplicate_effect == 'two_rolls' %} Deux jetons = deux jets, saisissez le meilleur.{% endif %}</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Joueur</th><th>Tentatives</th><th>Bonus</th><th>Jet</th><th>Total</th><th></th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+        <tr data-bonus="{{ r.bonus }}">
+          <td>{{ char(r.character) }}{% if r.tokens > 1 %} <span class="tag">×{{ r.tokens }}</span>{% endif %}{% if not r.here %} <span class="tag">absent</span>{% endif %}</td>
+          <td>{{ r.attempts }}</td>
+          <td>{% if r.bonus %}<span class="tag bonus">+{{ r.bonus }}</span>{% else %}—{% endif %}</td>
+          <td><input class="roll" form="aw{{ r.character.id }}" name="roll" type="number" min="1" max="1000" style="width:90px" inputmode="numeric"></td>
+          <td class="total">—</td>
+          <td class="right"><form id="aw{{ r.character.id }}" method="post" action="/raids/{{ raid.public_id }}/attribuer" class="inline">{{ csrf_field() }}
+            <input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="character_id" value="{{ r.character.id }}">
+            <input type="hidden" name="kind" value="sr"><button class="btn small gold">Attribuer</button></form></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}<p class="muted">Personne n'a réservé cet objet : jet libre.</p>{% endif %}
+      <details style="margin-top:16px" {{ 'open' if not rows }}><summary>Attribuer à un autre joueur</summary>
+        <form method="post" action="/raids/{{ raid.public_id }}/attribuer" class="inline">{{ csrf_field() }}
+          <input type="hidden" name="item_id" value="{{ item.id }}">
+          <select name="character_id" required>{% for c in roster %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+          <select name="kind">{% for key, label in AWARD_KINDS.items() if key != 'sr' %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+          <input name="roll" type="number" min="1" max="1000" placeholder="Jet" style="width:90px">
+          <button class="btn small">Attribuer</button>
+        </form>
+      </details>
+    </div>
+    {% endif %}
+    <div class="panel">
+      <div class="head" style="margin-bottom:8px"><h2 style="margin:0">Quel objet est tombé ?</h2>
+        <input type="search" data-filter placeholder="Filtrer…" autofocus></div>
+      {% for boss, lrows in groups %}
+      <div class="boss" data-boss><h3>{{ boss }}</h3>
+        {% for li in lrows %}
+        <div class="loot-row" data-search="{{ (li.item.name ~ ' ' ~ boss)|lower }}">
+          <a class="grow item q{{ li.item.quality }}" href="?objet={{ li.item_id }}">{{ li.item.name }}</a>
+          {% if li.item_id in hard %}<span class="tag hard">Ferme</span>{% endif %}
+          {% if reserved_counts[li.item_id] %}<span class="tag gold">{{ reserved_counts[li.item_id] }} réserve(s)</span>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<p class="muted">Table de butin vide.</p>{% endfor %}
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Attributions du raid</h2>
+    {% for a in awards %}
+    <div class="loot-row">
+      <div class="grow">{{ item_link(a.item) }}<br>{{ char(a.character) }} <span class="muted small">{{ AWARD_KINDS[a.kind] }}{% if a.roll %} · jet {{ a.roll }}{% endif %}</span>
+        {% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</div>
+      <form method="post" action="/raids/{{ raid.public_id }}/attribution/{{ a.id }}/retirer" class="inline" data-confirm="Retirer cette attribution ?">{{ csrf_field() }}<button class="btn small ghost danger">✕</button></form>
+    </div>
+    {% else %}<p class="muted">Rien d'attribué pour l'instant.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

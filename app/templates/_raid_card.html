@@ -1,0 +1,12 @@
+<a class="raid-card" href="/raids/{{ r.public_id }}">
+  <div class="when">{{ r.starts_at|dt }}</div>
+  <h3>{{ r.title }}</h3>
+  {% set n = r.signups|selectattr('status', 'in', ['signed', 'confirmed'])|list|length %}
+  <div class="meta">
+    <span class="tag {{ r.status }}">{{ RAID_STATUS[r.status] }}</span>
+    <span>{{ r.instance.name }}</span>
+    <span>{{ n }}/{{ r.instance.size }} inscrits</span>
+    {% if my_chars is defined and r.signups|selectattr('character_id', 'in', my_chars)|list %}<span class="tag gold">Inscrit</span>{% endif %}
+  </div>
+  <div class="bar"><i style="width: {{ [100, (100 * n / r.instance.size)|int]|min }}%"></i></div>
+</a>

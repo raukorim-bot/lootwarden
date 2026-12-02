@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>{{ settings.guild_name }}</h1>
+  <p>Raids, rosters et réserves SR+ pour World of Warcraft: Forever. Plusieurs jetons par raid, un bonus de chance
+    qui grandit à chaque tentative, et un export prêt pour Gargul.</p>
+  {% if settings.discord_ready %}
+  <a class="btn discord" href="/auth/login">Se connecter avec Discord</a>
+  {% else %}
+  <p class="muted">La connexion Discord n'est pas encore configurée.</p>
+  {% endif %}
+  {% if settings.dev_login %}
+  <form method="post" action="/auth/dev" class="inline" style="justify-content:center;margin-top:22px">
+    {{ csrf_field() }}
+    <input name="name" placeholder="Nom de test" required>
+    <select name="role">{% for key, label in USER_ROLES.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+    <button class="btn">Connexion de test</button>
+  </form>
+  <p class="small muted" style="margin-top:8px">Mode développement (DEV_LOGIN) : à désactiver en production.</p>
+  {% endif %}
+</section>
+<div class="grid g3">
+  <div class="panel feature"><h3>Plusieurs jetons</h3><p class="muted">Chaque joueur pose ses réserves sur la table de butin du raid, doublons compris si la guilde les autorise.</p></div>
+  <div class="panel feature"><h3>Bonus exponentiel</h3><p class="muted">Réserver le même objet sans l'obtenir fait grandir le bonus, selon une formule que la guilde règle elle-même.</p></div>
+  <div class="panel feature"><h3>Compatible Gargul</h3><p class="muted">Un clic produit la chaîne à coller dans l'addon ; les attributions alimentent l'historique.</p></div>
+</div>
+{% endblock %}

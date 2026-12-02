@@ -1,0 +1,98 @@
+"""Tables de butin : synchronisation ForeverDB (tâche de fond) et import manuel."""
+
+import logging
+import threading
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import external
+from .config import get_settings
+from .db import session_factory
+from .models import Instance, InstanceItem, Item
+
+log = logging.getLogger("srplus.loot")
+
+
+def upsert_loot(db: Session, instance: Instance, rows: list[dict], manual: bool) -> int:
+    """Ajoute ou met à jour des objets. Rend le nombre de lignes de butin ajoutées."""
+    existing = {(li.item_id, li.boss) for li in instance.loot}
+    added = 0
+    for row in rows:
+        item = db.get(Item, row["id"])
+        if not item:
+            item = Item(id=row["id"], name=row["name"])
+            db.add(item)
+        item.name = row["name"]
+        item.quality = row.get("quality", item.quality if item.quality is not None else 4)
+        for attr in ("slot", "icon", "classes"):
+            if row.get(attr):
+                setattr(item, attr, row[attr])
+        key = (row["id"], row.get("boss", ""))
+        if key not in existing:
+            db.add(InstanceItem(instance_id=instance.id, item_id=row["id"], boss=row.get("boss", ""),
+                                chance=row.get("chance"), manual=manual))
+            existing.add(key)
+            added += 1
+    return added
+
+
+def parse_manual(text: str) -> tuple[list[dict], list[str]]:
+    """Une ligne par objet : identifiant ; nom ; boss ; qualité (0-5) ; emplacement ; classes."""
+    rows, errors = [], []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        parts = [p.strip() for p in line.replace("\t", ";").split(";")]
+        if len(parts) < 2 or not parts[0].isdigit() or not parts[1]:
+            errors.append(f"ligne {number} : attendu « identifiant ; nom ; boss ; qualité ; emplacement ; classes »")
+            continue
+        parts += [""] * (6 - len(parts))
+        rows.append({
+            "id": int(parts[0]), "name": parts[1], "boss": parts[2],
+            "quality": int(parts[3]) if parts[3].isdigit() and int(parts[3]) <= 5 else 4,
+            "slot": parts[4], "classes": external.parse_classes(parts[5]),
+        })
+    return rows, errors
+
+
+def sync_instance(db: Session, instance: Instance) -> str:
+    """Synchronise une instance depuis ForeverDB. Rend le message d'état (aussi stocké)."""
+    try:
+        rows = external.foreverdb_dungeon(instance.source_ref or instance.slug)
+        added = upsert_loot(db, instance, rows, manual=False)
+        instance.sync_status = f"OK : {len(rows)} objets lus, {added} ajoutés."
+        instance.synced_at = datetime.utcnow()
+    except external.ExternalError as exc:
+        instance.sync_status = f"Échec : {exc}"
+    except Exception as exc:  # réseau, JSON : on garde la table en place
+        log.exception("synchronisation %s", instance.slug)
+        instance.sync_status = f"Échec : {type(exc).__name__}"
+    db.commit()
+    return instance.sync_status
+
+
+def sync_all() -> None:
+    with session_factory()() as db:
+        for instance in db.scalars(select(Instance)).all():
+            sync_instance(db, instance)
+
+
+def start_background_sync(stop: threading.Event) -> threading.Thread | None:
+    settings = get_settings()
+    if settings.loot_sync_hours <= 0 or not settings.foreverdb_api_key:
+        return None
+
+    def loop():
+        while not stop.wait(5):
+            try:
+                sync_all()
+            except Exception:
+                log.exception("synchronisation du butin")
+            if stop.wait(settings.loot_sync_hours * 3600):
+                break
+
+    thread = threading.Thread(target=loop, name="loot-sync", daemon=True)
+    thread.start()
+    return thread

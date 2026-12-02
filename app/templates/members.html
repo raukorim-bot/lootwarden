@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Membres{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Membres</h1><div class="sub">{{ users|length }} compte(s). Les rangs suivent les rôles Discord quand ils sont configurés.</div></div></div>
+<div class="panel"><div class="scroll"><table>
+  <thead><tr><th>Joueur</th><th>Personnages</th><th>Rang</th></tr></thead>
+  <tbody>
+  {% for u in users %}
+  <tr><td>{{ u.username }}</td>
+    <td>{% for c in u.characters %}{{ char(c) }}{% if c.is_main %}<span class="muted small"> (principal)</span>{% endif %}{{ ", " if not loop.last }}{% else %}<span class="muted">—</span>{% endfor %}</td>
+    <td>{% if user.is_admin %}
+      <form method="post" action="/membres/{{ u.id }}/role" class="inline">{{ csrf_field() }}
+        <select name="role">{% for key, label in USER_ROLES.items() %}<option value="{{ key }}" {{ 'selected' if u.role == key }}>{{ label }}</option>{% endfor %}</select>
+        <button class="btn small">OK</button></form>
+      {% else %}{{ USER_ROLES[u.role] }}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}

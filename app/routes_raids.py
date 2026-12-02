@@ -1,0 +1,436 @@
+"""Raids : création, roster, réserves, export Gargul, attribution en direct."""
+
+import secrets
+from collections import Counter, defaultdict
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from . import gargul
+from .config import get_settings
+from .db import get_db
+from .deps import back, current_user, flash, now_local, officer, render, to_timestamp
+from .engine import character_bonuses, raid_bonuses
+from .models import (
+    AWARD_KINDS,
+    RAID_STATUS,
+    ROLES,
+    SIGNUP_STATUS,
+    Award,
+    Character,
+    HardReserve,
+    Instance,
+    InstanceItem,
+    Raid,
+    Reserve,
+    Signup,
+    User,
+)
+from .routes_core import loot_by_boss, rules_form_context
+from .rules import Rules, effective_rules, guild_rules, rules_from_form
+
+router = APIRouter(prefix="/raids")
+
+
+def _raid(db: Session, pid: str) -> Raid:
+    raid = db.scalar(
+        select(Raid).where(Raid.public_id == pid).options(
+            selectinload(Raid.instance),
+            selectinload(Raid.signups).selectinload(Signup.character).selectinload(Character.user),
+            selectinload(Raid.reserves).selectinload(Reserve.item),
+            selectinload(Raid.reserves).selectinload(Reserve.character),
+            selectinload(Raid.awards).selectinload(Award.item),
+            selectinload(Raid.awards).selectinload(Award.character),
+            selectinload(Raid.hard_reserves).selectinload(HardReserve.item),
+        )
+    )
+    if not raid:
+        raise HTTPException(404, "Raid introuvable.")
+    if raid.status == "open" and raid.lock_at and now_local() >= raid.lock_at:
+        _set_status(db, raid, "locked")
+        db.commit()
+    return raid
+
+
+def _set_status(db: Session, raid: Raid, status: str) -> None:
+    if status != "open" and raid.rules is None:
+        raid.rules = guild_rules(db).model_dump()  # règles figées
+    if status == "done":
+        for s in raid.signups:
+            if s.present is None:
+                s.present = s.status in ("signed", "confirmed")
+    raid.status = status
+
+
+def _parse_dt(value: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+@router.get("")
+def raid_list(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    raids = db.scalars(
+        select(Raid).order_by(Raid.starts_at.desc()).limit(100)
+        .options(selectinload(Raid.instance), selectinload(Raid.signups))
+    ).all()
+    upcoming = sorted((r for r in raids if r.status != "done"), key=lambda r: r.starts_at)
+    done = [r for r in raids if r.status == "done"]
+    return render(request, "raid_list.html", user, upcoming=upcoming, done=done)
+
+
+@router.get("/nouveau")
+def raid_new(request: Request, user: User = Depends(officer), db: Session = Depends(get_db)):
+    instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
+    return render(request, "raid_new.html", user, instances=instances)
+
+
+@router.post("/nouveau")
+def raid_create(request: Request, instance_id: int = Form(...), title: str = Form(""), starts_at: str = Form(...),
+                lock_at: str = Form(""), note: str = Form(""), user: User = Depends(officer),
+                db: Session = Depends(get_db)):
+    instance = db.get(Instance, instance_id)
+    start = _parse_dt(starts_at)
+    if not instance or not start:
+        flash(request, "Instance ou date invalide.", "err")
+        return back("/raids/nouveau")
+    raid = Raid(public_id=secrets.token_urlsafe(6), instance_id=instance.id, title=title.strip()[:120] or instance.name,
+                starts_at=start, lock_at=_parse_dt(lock_at), note=note.strip()[:2000], created_by=user.id)
+    db.add(raid)
+    db.commit()
+    flash(request, "Raid créé.")
+    return back(f"/raids/{raid.public_id}")
+
+
+@router.get("/{pid}")
+def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    rules = effective_rules(db, raid)
+    my_ids = {c.id for c in user.characters}
+    my_signups = [s for s in raid.signups if s.character_id in my_ids]
+    active = next((s for s in my_signups if s.character_id == perso), None)
+    if not active and user.is_officer and perso:
+        active = next((s for s in raid.signups if s.character_id == perso), None)
+    active = active or next((s for s in my_signups if s.status != "declined"), None)
+
+    bonuses = raid_bonuses(db, raid, rules)
+    see_all = (user.is_officer or rules.visibility == "public"
+               or (rules.visibility == "hidden_until_lock" and raid.status != "open"))
+    by_item: dict[int, list[dict]] = defaultdict(list)
+    for (char_id, item_id), b in bonuses.items():
+        if see_all or char_id in my_ids:
+            character = next(r.character for r in raid.reserves if r.character_id == char_id)
+            by_item[item_id].append({"character": character, "tokens": b.tokens, "bonus": b.bonus, "attempts": b.attempts})
+    for rows in by_item.values():
+        rows.sort(key=lambda r: (-r["bonus"], r["character"].name))
+
+    my_reserves, my_bonus = [], {}
+    if active:
+        my_reserves = [r.item_id for r in raid.reserves if r.character_id == active.character_id]
+        my_bonus = {i: b.bonus for i, b in character_bonuses(db, raid, active.character, rules).items()}
+    roster = {key: [s for s in raid.signups if s.role == key and s.status != "declined"] for key in ROLES}
+    declined = [s for s in raid.signups if s.status == "declined"]
+    signed_ids = {s.character_id for s in raid.signups}
+    others = []
+    if user.is_officer:
+        others = db.scalars(select(Character).where(Character.id.notin_(signed_ids or {0})).order_by(Character.name)).all()
+    groups = loot_by_boss(db, raid.instance)
+    return render(
+        request, "raid_detail.html", user, raid=raid, rules=rules, groups=groups, roster=roster, declined=declined,
+        my_signups=my_signups, active=active, my_reserves=my_reserves, my_bonus=my_bonus, by_item=by_item,
+        see_all=see_all, hard={h.item_id: h for h in raid.hard_reserves}, others=others,
+        can_reserve=raid.status == "open" or user.is_officer,
+        items={li.item_id: li.item for _, rows in groups for li in rows},
+        free_chars=[c for c in user.characters if c.id not in signed_ids],
+        picker_items={str(i): {"name": it.name, "q": it.quality, "bonus": my_bonus.get(i, 0)}
+                      for _, rows in groups for li in rows for i, it in [(li.item_id, li.item)]},
+        present_count=sum(1 for s in raid.signups if s.status in ("signed", "confirmed")),
+    )
+
+
+def _editable_character(db: Session, user: User, char_id: int) -> Character:
+    character = db.get(Character, char_id)
+    if not character or (character.user_id != user.id and not user.is_officer):
+        raise HTTPException(404)
+    return character
+
+
+@router.post("/{pid}/inscription")
+def signup(request: Request, pid: str, character_id: int = Form(...), role: str = Form(""), status: str = Form("signed"),
+           note: str = Form(""), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    character = _editable_character(db, user, character_id)
+    if raid.status == "done" and not user.is_officer:
+        flash(request, "Ce raid est terminé.", "err")
+        return back(f"/raids/{pid}")
+    rules = effective_rules(db, raid)
+    if rules.one_char_per_user:
+        for other in list(raid.signups):
+            if other.character.user_id == character.user_id and other.character_id != character.id:
+                for r in [r for r in raid.reserves if r.character_id == other.character_id]:
+                    db.delete(r)
+                db.delete(other)
+    entry = next((s for s in raid.signups if s.character_id == character.id), None)
+    if not entry:
+        entry = Signup(raid_id=raid.id, character_id=character.id)
+        db.add(entry)
+    entry.role = role if role in ROLES else character.role
+    entry.status = status if status in ("signed", "declined") else "signed"
+    entry.note = note.strip()[:200]
+    db.commit()
+    flash(request, f"{character.name} : {SIGNUP_STATUS[entry.status].lower()}.")
+    return back(f"/raids/{pid}?perso={character.id}")
+
+
+@router.post("/{pid}/reserves")
+def save_reserves(request: Request, pid: str, character_id: int = Form(...), item_ids: list[int] = Form(default=[]),
+                  user: User = Depends(current_user), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    character = _editable_character(db, user, character_id)
+    url = f"/raids/{pid}?perso={character.id}#reserves"
+    if raid.status != "open" and not user.is_officer:
+        flash(request, "Les réserves sont verrouillées.", "err")
+        return back(url)
+    if not any(s.character_id == character.id and s.status != "declined" for s in raid.signups):
+        flash(request, "Inscrivez d'abord ce personnage au raid.", "err")
+        return back(url)
+    rules = effective_rules(db, raid)
+    loot_items = {li.item_id: li.item for li in db.scalars(
+        select(InstanceItem).where(InstanceItem.instance_id == raid.instance_id).options(selectinload(InstanceItem.item)))}
+    hard = {h.item_id for h in raid.hard_reserves}
+    counts = Counter(item_ids)
+    error = None
+    if len(item_ids) > rules.tokens_per_raid:
+        error = f"{rules.tokens_per_raid} jeton(s) au plus par raid."
+    for item_id, count in counts.items():
+        item = loot_items.get(item_id)
+        if not item:
+            error = "Objet absent de la table de butin de ce raid."
+        elif item_id in hard:
+            error = f"{item.name} est en réserve ferme."
+        elif count > rules.max_same_item:
+            error = f"{item.name} : {rules.max_same_item} jeton(s) au plus sur un même objet."
+        elif rules.class_restriction and item.class_keys and character.wow_class not in item.class_keys:
+            error = f"{item.name} est réservé à d'autres classes."
+        elif rules.max_chars_per_item:
+            holders = {r.character_id for r in raid.reserves if r.item_id == item_id and r.character_id != character.id}
+            if len(holders) >= rules.max_chars_per_item:
+                error = f"{item.name} a déjà atteint son nombre maximal de réservations."
+        if error:
+            break
+    if error:
+        flash(request, error, "err")
+        return back(url)
+    for r in [r for r in raid.reserves if r.character_id == character.id]:
+        db.delete(r)
+    for item_id in item_ids:
+        db.add(Reserve(raid_id=raid.id, character_id=character.id, item_id=item_id))
+    db.commit()
+    flash(request, f"Réserves de {character.name} enregistrées ({len(item_ids)}/{rules.tokens_per_raid}).")
+    return back(url)
+
+
+@router.post("/{pid}/roster")
+async def update_roster(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    form = await request.form()
+    for s in list(raid.signups):
+        if form.get(f"remove_{s.id}"):
+            for r in [r for r in raid.reserves if r.character_id == s.character_id]:
+                db.delete(r)
+            db.delete(s)
+            continue
+        if form.get(f"status_{s.id}") in SIGNUP_STATUS:
+            s.status = form[f"status_{s.id}"]
+        if form.get(f"role_{s.id}") in ROLES:
+            s.role = form[f"role_{s.id}"]
+        if form.get(f"seen_{s.id}"):
+            s.present = form.get(f"present_{s.id}") == "on"
+    add_id = form.get("add_character")
+    if add_id and str(add_id).isdigit():
+        character = db.get(Character, int(add_id))
+        if character and not any(s.character_id == character.id for s in raid.signups):
+            db.add(Signup(raid_id=raid.id, character_id=character.id, role=character.role, status="confirmed"))
+    db.commit()
+    flash(request, "Roster mis à jour.")
+    return back(f"/raids/{pid}#roster")
+
+
+@router.post("/{pid}/statut")
+def set_status(request: Request, pid: str, status: str = Form(...), user: User = Depends(officer),
+               db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    if status not in RAID_STATUS:
+        raise HTTPException(400)
+    if status == "open" and raid.lock_at and now_local() >= raid.lock_at:
+        raid.lock_at = None  # sinon le raid se reverrouillerait aussitôt
+    _set_status(db, raid, status)
+    db.commit()
+    flash(request, f"Raid : {RAID_STATUS[status].lower()}.")
+    return back(f"/raids/{pid}")
+
+
+@router.post("/{pid}/modifier")
+def raid_edit(request: Request, pid: str, title: str = Form(""), starts_at: str = Form(""), lock_at: str = Form(""),
+              note: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    raid.title = title.strip()[:120] or raid.title
+    raid.starts_at = _parse_dt(starts_at) or raid.starts_at
+    raid.lock_at = _parse_dt(lock_at)
+    raid.note = note.strip()[:2000]
+    db.commit()
+    flash(request, "Raid mis à jour.")
+    return back(f"/raids/{pid}")
+
+
+@router.post("/{pid}/supprimer")
+def raid_delete(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    if raid.awards:
+        flash(request, "Ce raid a des attributions : retirez-les avant de le supprimer.", "err")
+        return back(f"/raids/{pid}")
+    db.delete(raid)
+    db.commit()
+    flash(request, "Raid supprimé.")
+    return back("/raids")
+
+
+@router.post("/{pid}/reserve-ferme")
+def hard_reserve(request: Request, pid: str, item_id: int = Form(...), for_name: str = Form(""), note: str = Form(""),
+                 remove: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    existing = next((h for h in raid.hard_reserves if h.item_id == item_id), None)
+    if remove:
+        if existing:
+            db.delete(existing)
+    elif not existing:
+        if not db.scalar(select(InstanceItem.id).where(InstanceItem.instance_id == raid.instance_id,
+                                                       InstanceItem.item_id == item_id)):
+            raise HTTPException(400, "Objet hors de la table de butin.")
+        db.add(HardReserve(raid_id=raid.id, item_id=item_id, for_name=for_name.strip()[:64], note=note.strip()[:200]))
+        for r in [r for r in raid.reserves if r.item_id == item_id]:
+            db.delete(r)
+    db.commit()
+    flash(request, "Réserves fermes mises à jour.")
+    return back(f"/raids/{pid}#butin")
+
+
+@router.get("/{pid}/regles")
+def raid_rules(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    return render(request, "raid_rules.html", user, raid=raid, **rules_form_context(effective_rules(db, raid)))
+
+
+@router.post("/{pid}/regles")
+async def raid_rules_save(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    form = await request.form()
+    if form.get("reset"):
+        raid.rules = None if raid.status == "open" else guild_rules(db).model_dump()
+        flash(request, "Ce raid suit de nouveau les règles de la guilde.")
+    else:
+        try:
+            raid.rules = rules_from_form(form).model_dump()
+        except (ValidationError, ValueError):
+            flash(request, "Une valeur est hors limites : rien n'a été enregistré.", "err")
+            return back(f"/raids/{pid}/regles")
+        flash(request, "Règles propres à ce raid enregistrées.")
+    db.commit()
+    return back(f"/raids/{pid}")
+
+
+def _gargul_string(db: Session, raid: Raid, rules: Rules) -> tuple[str, dict]:
+    bonuses = raid_bonuses(db, raid, rules)
+    players: dict[int, gargul.Player] = {}
+    active = {s.character_id for s in raid.signups if s.status != "declined"}
+    for r in sorted(raid.reserves, key=lambda r: r.id):
+        if r.character_id not in active:
+            continue
+        p = players.setdefault(r.character_id, gargul.Player(r.character.name, r.character.wow_class, []))
+        p.items.append(r.item_id)
+        p.bonuses[r.item_id] = bonuses[(r.character_id, r.item_id)].bonus
+        p.item_names[r.item_id] = r.item.name
+    payload = gargul.build_payload(
+        raid_id=raid.public_id, url=f"{get_settings().public_url.rstrip('/')}/raids/{raid.public_id}",
+        starts_at=to_timestamp(raid.starts_at), created_at=to_timestamp(now_local()),
+        hidden=rules.visibility != "public", players=sorted(players.values(), key=lambda p: p.name),
+        hard_reserves=[{"id": h.item_id, "for": h.for_name, "note": h.note} for h in raid.hard_reserves],
+        consumed_on_use=rules.gargul_consumed_on_use,
+    )
+    return gargul.encode(payload), payload
+
+
+@router.get("/{pid}/gargul")
+def gargul_export(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    rules = effective_rules(db, raid)
+    data, payload = _gargul_string(db, raid, rules)
+    split = [p for p in payload["softreserves"] if "SR+" in p["note"]
+             and p["name"] not in {b["name"] for b in payload["bonusrolls"]}]
+    return render(request, "raid_gargul.html", user, raid=raid, data=data, payload=payload, split=split, rules=rules,
+                  tokens=sum(len(p["items"]) for p in payload["softreserves"]))
+
+
+@router.get("/{pid}/direct")
+def live(request: Request, pid: str, objet: int = 0, user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    rules = effective_rules(db, raid)
+    groups = loot_by_boss(db, raid.instance)
+    items = {li.item_id: li.item for _, rows in groups for li in rows}
+    bonuses = raid_bonuses(db, raid, rules)
+    reserved_counts = Counter(item_id for (_, item_id) in bonuses)
+    rows = []
+    if objet in items:
+        names = {r.character_id: r.character for r in raid.reserves}
+        status = {s.character_id: s for s in raid.signups}
+        for (char_id, item_id), b in bonuses.items():
+            if item_id == objet:
+                s = status.get(char_id)
+                rows.append({"character": names[char_id], "bonus": b.bonus, "attempts": b.attempts, "tokens": b.tokens,
+                             "here": bool(s and s.status in ("signed", "confirmed") and s.present is not False)})
+        rows.sort(key=lambda r: (-r["bonus"], r["character"].name))
+    roster = sorted((s.character for s in raid.signups if s.status != "declined"), key=lambda c: c.name)
+    awards = sorted(raid.awards, key=lambda a: a.created_at, reverse=True)
+    return render(request, "raid_live.html", user, raid=raid, rules=rules, groups=groups, item=items.get(objet),
+                  rows=rows, roster=roster, awards=awards, reserved_counts=reserved_counts,
+                  hard={h.item_id: h for h in raid.hard_reserves})
+
+
+@router.post("/{pid}/attribuer")
+def award(request: Request, pid: str, item_id: int = Form(...), character_id: int = Form(...), kind: str = Form("sr"),
+          roll: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    character = db.get(Character, character_id)
+    if not character or kind not in AWARD_KINDS:
+        raise HTTPException(400)
+    if not db.scalar(select(InstanceItem.id).where(InstanceItem.instance_id == raid.instance_id,
+                                                   InstanceItem.item_id == item_id)):
+        raise HTTPException(400, "Objet hors de la table de butin.")
+    bonus = 0
+    if kind == "sr":
+        found = raid_bonuses(db, raid, effective_rules(db, raid)).get((character.id, item_id))
+        if not found:
+            flash(request, f"{character.name} n'a pas réservé cet objet.", "err")
+            return back(f"/raids/{pid}/direct?objet={item_id}")
+        bonus = found.bonus
+    db.add(Award(raid_id=raid.id, item_id=item_id, character_id=character.id, kind=kind, bonus=bonus,
+                 roll=int(roll) if roll.strip().isdigit() else None, by_user_id=user.id))
+    db.commit()
+    flash(request, f"Attribué à {character.name}.")
+    return back(f"/raids/{pid}/direct")
+
+
+@router.post("/{pid}/attribution/{award_id}/retirer")
+def remove_award(request: Request, pid: str, award_id: int, user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    entry = db.get(Award, award_id)
+    if entry and entry.raid_id == raid.id:
+        db.delete(entry)
+        db.commit()
+        flash(request, "Attribution retirée.")
+    return back(f"/raids/{pid}/direct")

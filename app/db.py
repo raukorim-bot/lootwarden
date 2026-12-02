@@ -1,0 +1,48 @@
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from .config import get_settings
+from .models import Base, Instance
+
+_engine = None
+_factory = None
+
+# Raids de WoW: Forever à l'ouverture du 9 décembre 2026 (tables de butin à synchroniser ou saisir).
+SEED_INSTANCES = [
+    ("onyxias-lair", "Repaire d'Onyxia", 40),
+    ("hyjal-summit", "Sommet d'Hyjal", 20),
+    ("barrow-deeps", "Barrow Deeps", 10),
+]
+
+
+def init_engine(url: str | None = None):
+    global _engine, _factory
+    url = url or get_settings().database_url
+    kwargs = {}
+    if url.startswith("sqlite"):
+        kwargs["connect_args"] = {"check_same_thread": False}
+        if ":memory:" in url:
+            kwargs["poolclass"] = StaticPool
+    else:
+        kwargs["pool_pre_ping"] = True
+    _engine = create_engine(url, **kwargs)
+    _factory = sessionmaker(_engine, expire_on_commit=False)
+    Base.metadata.create_all(_engine)
+    with _factory() as db:
+        if not db.scalar(select(Instance.id).limit(1)):
+            for slug, name, size in SEED_INSTANCES:
+                db.add(Instance(slug=slug, name=name, size=size, source_ref=slug))
+            db.commit()
+    return _engine
+
+
+def session_factory() -> sessionmaker[Session]:
+    if _factory is None:
+        init_engine()
+    return _factory
+
+
+def get_db():
+    with session_factory()() as db:
+        yield db

@@ -1,0 +1,183 @@
+from datetime import datetime
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# Clés de classe : celles que Gargul attend (anglais, minuscules).
+CLASSES = {
+    "warrior": "Guerrier",
+    "paladin": "Paladin",
+    "hunter": "Chasseur",
+    "rogue": "Voleur",
+    "priest": "Prêtre",
+    "shaman": "Chaman",
+    "mage": "Mage",
+    "warlock": "Démoniste",
+    "druid": "Druide",
+}
+ROLES = {"tank": "Tank", "heal": "Soigneur", "melee": "DPS mêlée", "ranged": "DPS distance"}
+SIGNUP_STATUS = {"signed": "Inscrit", "confirmed": "Confirmé", "bench": "Banc", "declined": "Absent"}
+RAID_STATUS = {"open": "Ouvert", "locked": "Verrouillé", "done": "Terminé"}
+AWARD_KINDS = {"sr": "Réserve", "ms": "Spé principale", "os": "Spé secondaire", "free": "Libre"}
+USER_ROLES = {"member": "Membre", "officer": "Officier", "admin": "Administrateur"}
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    discord_id: Mapped[str] = mapped_column(String(32), unique=True)
+    username: Mapped[str] = mapped_column(String(100))
+    avatar: Mapped[str] = mapped_column(String(300), default="")
+    role: Mapped[str] = mapped_column(String(16), default="member")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    characters: Mapped[list["Character"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+
+    @property
+    def is_officer(self) -> bool:
+        return self.role in ("officer", "admin")
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
+
+
+class Character(Base):
+    __tablename__ = "characters"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    name: Mapped[str] = mapped_column(String(64))
+    name_key: Mapped[str] = mapped_column(String(64), unique=True)
+    wow_class: Mapped[str] = mapped_column(String(16))
+    role: Mapped[str] = mapped_column(String(16), default="melee")
+    level: Mapped[int] = mapped_column(Integer, default=0)
+    item_level: Mapped[int] = mapped_column(Integer, default=0)
+    is_main: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    user: Mapped[User] = relationship(back_populates="characters")
+
+
+class Instance(Base):
+    __tablename__ = "instances"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer, default=40)
+    source_ref: Mapped[str] = mapped_column(String(64), default="")
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    sync_status: Mapped[str] = mapped_column(Text, default="")
+    loot: Mapped[list["InstanceItem"]] = relationship(back_populates="instance", cascade="all, delete-orphan")
+
+
+class Item(Base):
+    __tablename__ = "items"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(200))
+    quality: Mapped[int] = mapped_column(Integer, default=4)
+    slot: Mapped[str] = mapped_column(String(64), default="")
+    icon: Mapped[str] = mapped_column(String(300), default="")
+    classes: Mapped[str] = mapped_column(String(200), default="")
+
+    @property
+    def class_keys(self) -> set[str]:
+        return {c for c in self.classes.split(",") if c}
+
+
+class InstanceItem(Base):
+    __tablename__ = "instance_items"
+    __table_args__ = (UniqueConstraint("instance_id", "item_id", "boss"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    instance_id: Mapped[int] = mapped_column(ForeignKey("instances.id"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    boss: Mapped[str] = mapped_column(String(100), default="")
+    chance: Mapped[float | None] = mapped_column(Float, nullable=True)
+    manual: Mapped[bool] = mapped_column(Boolean, default=False)
+    instance: Mapped[Instance] = relationship(back_populates="loot")
+    item: Mapped[Item] = relationship()
+
+
+class Raid(Base):
+    __tablename__ = "raids"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    public_id: Mapped[str] = mapped_column(String(16), unique=True)
+    instance_id: Mapped[int] = mapped_column(ForeignKey("instances.id"))
+    title: Mapped[str] = mapped_column(String(120))
+    starts_at: Mapped[datetime] = mapped_column(DateTime)
+    lock_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="open")
+    note: Mapped[str] = mapped_column(Text, default="")
+    # Règles propres au raid (None = règles de la guilde, figées au verrouillage).
+    rules: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    instance: Mapped[Instance] = relationship()
+    signups: Mapped[list["Signup"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
+    reserves: Mapped[list["Reserve"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
+    awards: Mapped[list["Award"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
+    hard_reserves: Mapped[list["HardReserve"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
+
+
+class Signup(Base):
+    __tablename__ = "signups"
+    __table_args__ = (UniqueConstraint("raid_id", "character_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id"))
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id"))
+    role: Mapped[str] = mapped_column(String(16), default="melee")
+    status: Mapped[str] = mapped_column(String(16), default="signed")
+    present: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    raid: Mapped[Raid] = relationship(back_populates="signups")
+    character: Mapped[Character] = relationship()
+
+
+class Reserve(Base):
+    """Un jeton posé sur un objet. Deux jetons sur le même objet = deux lignes."""
+
+    __tablename__ = "reserves"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id"))
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    raid: Mapped[Raid] = relationship(back_populates="reserves")
+    character: Mapped[Character] = relationship()
+    item: Mapped[Item] = relationship()
+
+
+class HardReserve(Base):
+    __tablename__ = "hard_reserves"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    for_name: Mapped[str] = mapped_column(String(64), default="")
+    note: Mapped[str] = mapped_column(String(200), default="")
+    raid: Mapped[Raid] = relationship(back_populates="hard_reserves")
+    item: Mapped[Item] = relationship()
+
+
+class Award(Base):
+    __tablename__ = "awards"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id"))
+    kind: Mapped[str] = mapped_column(String(8), default="sr")
+    roll: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bonus: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    raid: Mapped[Raid] = relationship(back_populates="awards")
+    item: Mapped[Item] = relationship()
+    character: Mapped[Character] = relationship()
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)

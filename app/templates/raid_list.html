@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Raids{% endblock %}
+{% block content %}
+<div class="head"><h1>Raids</h1>{% if user.is_officer %}<a class="btn gold" href="/raids/nouveau">Créer un raid</a>{% endif %}</div>
+<h2>À venir</h2>
+<div class="grid g3" style="margin-bottom:28px">
+  {% for r in upcoming %}{% include "_raid_card.html" %}{% else %}<div class="panel"><p class="muted">Aucun raid prévu.</p></div>{% endfor %}
+</div>
+{% if done %}
+<h2>Terminés</h2>
+<div class="grid g3">{% for r in done %}{% include "_raid_card.html" %}{% endfor %}</div>
+{% endif %}
+{% endblock %}

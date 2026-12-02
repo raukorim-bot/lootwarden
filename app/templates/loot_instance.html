@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ instance.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ instance.name }}</h1>
+  <div class="sub">{{ instance.size }} joueurs · <a href="/butin">toutes les instances</a>{% if instance.sync_status %} · {{ instance.sync_status }}{% endif %}</div></div>
+  <input type="search" data-filter placeholder="Filtrer…"></div>
+<div class="panel">
+  {% for boss, rows in groups %}
+  <div class="boss" data-boss><h3>{{ boss }}</h3>
+    {% for li in rows %}
+    <div class="loot-row" data-search="{{ (li.item.name ~ ' ' ~ boss)|lower }}">
+      <div class="grow">{{ item_link(li.item) }} {% if li.item.slot %}<span class="muted small">{{ li.item.slot }}</span>{% endif %}
+        {% for k in li.item.class_keys|sort %}<span class="small c-{{ k }}">{{ CLASSES[k] }}</span> {% endfor %}</div>
+      {% if li.chance %}<span class="muted small">{{ li.chance }} %</span>{% endif %}
+      {% if li.manual %}<span class="tag">saisi</span>{% endif %}
+      {% if user.is_officer %}<form method="post" action="/butin/{{ instance.slug }}/retirer" class="inline" data-confirm="Retirer {{ li.item.name }} de la table ?">{{ csrf_field() }}<input type="hidden" name="row_id" value="{{ li.id }}"><button class="btn small ghost danger">✕</button></form>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}<p class="muted">Cette table est vide.</p>{% endfor %}
+</div>
+{% if user.is_officer %}
+<div class="grid g2">
+  <div class="panel">
+    <h2>Synchronisation ForeverDB</h2>
+    <form method="post" action="/butin/{{ instance.slug }}/reference">{{ csrf_field() }}
+      <div class="field"><label>Nom</label><input name="name" value="{{ instance.name }}" maxlength="100"></div>
+      <div class="field"><label>Taille</label><input name="size" type="number" min="1" max="100" value="{{ instance.size }}"></div>
+      <div class="field"><label>Référence ForeverDB</label><input name="source_ref" value="{{ instance.source_ref }}" maxlength="64">
+        <div class="help">Identifiant de l'instance dans l'API ForeverDB (<code>/dungeons/…</code>).</div></div>
+      <button class="btn">Enregistrer</button>
+    </form>
+    <form method="post" action="/butin/{{ instance.slug }}/synchroniser" style="margin-top:12px">{{ csrf_field() }}
+      <button class="btn gold" {{ 'disabled' if not foreverdb }}>Synchroniser maintenant</button>
+      {% if not foreverdb %}<span class="muted small">Clé FOREVERDB_API_KEY absente.</span>{% endif %}
+    </form>
+  </div>
+  <div class="panel">
+    <h2>Saisie manuelle</h2>
+    <form method="post" action="/butin/{{ instance.slug }}/importer">{{ csrf_field() }}
+      <textarea name="lines" placeholder="18814 ; Collier du Seigneur du Feu ; Ragnaros ; 4 ; Cou ; "></textarea>
+      <div class="help muted small" style="margin:6px 0 12px">Une ligne par objet : identifiant ; nom ; boss ; qualité (0 à 5) ; emplacement ; classes. Seuls les deux premiers champs sont obligatoires. Un copier-coller depuis un tableur fonctionne aussi.</div>
+      <button class="btn gold">Importer</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

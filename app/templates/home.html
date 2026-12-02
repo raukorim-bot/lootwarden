@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="head">
+  <div><h1>Bonjour, {{ user.username }}</h1><div class="sub">Les prochains raids de {{ settings.guild_name }}.</div></div>
+  {% if user.is_officer %}<a class="btn gold" href="/raids/nouveau">Créer un raid</a>{% endif %}
+</div>
+{% if not user.characters %}
+<div class="flash warn">Vous n'avez pas encore de personnage : <a href="/personnages">ajoutez-en un</a> pour vous inscrire aux raids.</div>
+{% endif %}
+<div class="grid g3">
+  {% for r in raids %}{% include "_raid_card.html" %}{% else %}
+  <div class="panel"><p class="muted">Aucun raid prévu pour l'instant.</p></div>
+  {% endfor %}
+</div>
+{% if recent %}
+<div class="panel" style="margin-top:24px">
+  <h2>Dernières attributions</h2>
+  <table>
+    {% for a in recent %}
+    <tr><td>{{ item_link(a.item) }}</td><td>{{ char(a.character) }}</td>
+      <td>{% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</td>
+      <td class="muted small right"><a href="/raids/{{ a.raid.public_id }}">{{ a.raid.title }}</a></td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+{% endblock %}

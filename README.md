@@ -1,0 +1,69 @@
+# Raid SR+
+
+Application web de guilde pour **World of Warcraft: Forever** : raids, rosters et réserves SR+ (soft reserve
+avec bonus de chance cumulatif), compatible avec l'addon [Gargul](https://github.com/papa-smurf/Gargul).
+
+## Ce que fait l'application
+
+- **Connexion Discord** ; les rangs (membre, officier, administrateur) suivent les rôles du serveur Discord.
+- **Personnages** cherchés dans l'armurerie (API Battle.net), ou saisis à la main.
+- **Raids et rosters** : inscriptions, rôles, banc, présences.
+- **Tables de butin** synchronisées en tâche de fond depuis [ForeverDB](https://foreverdb.net), complétées à la main.
+- **Réserves à plusieurs jetons**, doublons sur un même objet si la guilde les autorise, réserves fermes.
+- **Bonus de chance** par personnage et par objet : exponentiel, linéaire ou par paliers, avec plafond.
+  Il monte à chaque raid où l'objet est réservé sans être obtenu, et retombe à zéro quand il est gagné.
+- **Export Gargul** en un clic, et page « Raid en direct » pour attribuer le butin avec le bonus exact.
+- **Historique** de toutes les attributions.
+
+Toutes les règles sont réglables par la guilde (page *Règles*, avec simulateur) et par raid. Un raid
+verrouillé garde les règles qu'il avait à ce moment-là.
+
+## Le SR+ en deux mots
+
+Chaque joueur pose ses jetons sur des objets avant le raid. Quand un objet tombe, seuls ceux qui l'ont
+réservé lancent les dés. Avec le « + », un joueur qui réserve le même objet raid après raid sans l'obtenir
+gagne un bonus sur son jet. Formule par défaut : `bonus = 5 × 2^(n−1)`, plafonné à 80
+(5, 10, 20, 40, 80 après 1 à 5 raids).
+
+### Compatibilité Gargul
+
+Gargul ne connaît qu'un bonus **par joueur**, pas par objet. L'export remplit donc ce bonus quand toutes les
+réserves du joueur portent la même valeur, et écrit toujours le détail par objet dans la note de la réserve.
+La page « Raid en direct » reste la référence quand un joueur a des bonus différents selon l'objet.
+
+## Installation (Docker)
+
+```sh
+cp .env.example .env      # puis remplir SECRET_KEY, POSTGRES_PASSWORD et les clés ci-dessous
+docker compose up -d --build
+```
+
+L'application écoute sur `127.0.0.1:8097` (réglable par `APP_BIND` et `APP_PORT`). Un exemple de
+configuration nginx est fourni dans [`deploy/`](deploy/nginx-raid.raukorim.fr.conf).
+
+| Service | Où créer les clés | Variables |
+|---|---|---|
+| Discord | <https://discord.com/developers/applications> — redirection `PUBLIC_URL/auth/callback` | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`, `DISCORD_OFFICER_ROLE_IDS`, `ADMIN_DISCORD_IDS` |
+| Battle.net | <https://develop.battle.net> | `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET` |
+| ForeverDB | <https://foreverdb.net/developers> | `FOREVERDB_API_KEY` |
+
+Sans clé Battle.net ou ForeverDB, l'application fonctionne en saisie manuelle (personnages et butin).
+
+## Développement
+
+```sh
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+DEV_LOGIN=true SECRET_KEY=dev .venv/bin/uvicorn app.main:app --reload
+.venv/bin/pytest -q && .venv/bin/ruff check app tests
+```
+
+`DEV_LOGIN=true` ajoute une connexion de test sans Discord : à ne jamais activer en production.
+
+## Limites connues
+
+- L'API Battle.net de WoW: Forever n'est pas documentée par Blizzard, et la forme exacte des réponses de
+  l'API ForeverDB non plus : ces deux lectures sont écrites de façon tolérante mais n'ont pas encore été
+  confrontées à de vraies clés.
+- Le schéma de la base est créé au démarrage ; il n'y a pas encore de migrations.
+
+Données d'objets : [Data from ForeverDB.net](https://foreverdb.net).
