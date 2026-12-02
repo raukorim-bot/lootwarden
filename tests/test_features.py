@@ -407,6 +407,15 @@ def test_discord_login_roles_guild_and_blocked(browser, session, monkeypatch):
     assert "Bienvenue, Mem" in r.text
     assert "pas membre du serveur" in connect("out")[1].text
     assert "Connexion interrompue" in connect("mem", forged_state="faux")[1].text
+    # Messages : rang annoncé, première visite signalée une seule fois, refus et pannes expliqués.
+    assert "Connexion réussie. Bienvenue, Boss — rang : Administrateur." in connect("boss")[1].text
+    assert "Première visite" in r.text and "Première visite" not in connect("mem")[1].text
+    assert "Vous êtes déconnecté." in connect("off")[0].post("/auth/logout", {}).text
+    assert "Le compte Discord « Out » n&#39;est pas membre" in connect("out")[1].text
+    denied = browser()
+    denied.http.get("/auth/login", follow_redirects=False)
+    assert "Vous avez refusé l&#39;autorisation" in denied.get("/auth/callback?error=access_denied&state=x").text
+    assert "Discord a interrompu la connexion" in denied.get("/auth/callback?error=server_error").text
     roles = dict(session.execute(select(User.username, User.role)).tuples().all())
     assert roles == {"Boss": "admin", "Off": "officer", "Mem": "member"}
     assert b_mem.get("/admin").status_code == 403
@@ -415,7 +424,8 @@ def test_discord_login_roles_guild_and_blocked(browser, session, monkeypatch):
     mem.role = "blocked"
     session.commit()
     assert b_mem.get("/raids").status_code == 403
-    assert connect("mem")[0].get("/raids").status_code == 403
+    blocked, answer = connect("mem")
+    assert "bloqué par un officier" in answer.text and "Se connecter avec Discord" in blocked.get("/raids").text
     # Déconnexion.
     boss, _ = connect("boss")
     boss.post("/auth/logout", {})

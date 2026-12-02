@@ -1,5 +1,6 @@
 """Connexion, accueil, personnages, tables de butin, historique, réglages, membres."""
 
+import logging
 import secrets
 import time
 from datetime import datetime
@@ -19,6 +20,8 @@ from .rules import FIELDS, Rules, field_kind, guild_rules, rules_from_form, save
 
 router = APIRouter()
 MAX_CHARACTERS = 12
+
+log = logging.getLogger("srplus.auth")
 
 
 # ---------- Connexion ----------
@@ -90,26 +93,47 @@ def login(request: Request):
 
 
 @router.get("/auth/callback")
-def callback(request: Request, code: str = "", state: str = "", db: Session = Depends(get_db)):
+def callback(request: Request, code: str = "", state: str = "", error: str = "", db: Session = Depends(get_db)):
     expected = request.session.pop("oauth_state", "")
     settings = get_settings()
     if not settings.discord_ready or not (settings.discord_guild_id or settings.discord_open_login):
         raise HTTPException(404)
     if not verif.is_browser(request):
         raise HTTPException(403, "Vérification du navigateur manquante.")
+    if error:
+        refused = error == "access_denied"
+        flash(request, "Vous avez refusé l'autorisation sur Discord : la connexion n'a pas eu lieu." if refused
+              else "Discord a interrompu la connexion. Réessayez ; si cela persiste, prévenez un officier.", "err")
+        return back("/")
     if not code or not state or not secrets.compare_digest(state, expected):
-        flash(request, "Connexion interrompue, réessayez.", "err")
+        flash(request, "Connexion interrompue (la page de connexion a expiré ou a été ouverte deux fois). Réessayez.",
+              "err")
         return back("/")
     try:
         identity = external.discord_identity(code)
-    except Exception:
-        flash(request, "Discord n'a pas répondu, réessayez.", "err")
+    except external.ExternalError:
+        # Le plus souvent : clé secrète fausse, ou adresse de retour absente des « Redirects » de l'application.
+        log.warning("Discord a refusé l'échange du code de connexion")
+        flash(request, "Discord a refusé la connexion : la configuration du site est à vérifier. Prévenez un officier.",
+              "err")
+        return back("/")
+    except Exception as exc:
+        log.warning("Discord injoignable : %s", type(exc).__name__)
+        flash(request, "Discord ne répond pas pour l'instant. Réessayez dans quelques minutes.", "err")
         return back("/")
     if not identity["in_guild"]:
-        flash(request, "Ce compte Discord n'est pas membre du serveur de la guilde.", "err")
+        flash(request, f"Le compte Discord « {identity['username']} » n'est pas membre du serveur de la guilde. "
+                       "Rejoignez le serveur, ou changez de compte Discord, puis réessayez.", "err")
+        return back("/")
+    known = db.scalar(select(User).where(User.discord_id == identity["id"]))
+    if known and known.role == "blocked":
+        flash(request, "Ce compte a été bloqué par un officier : la connexion est refusée.", "err")
         return back("/")
     user = _login(request, db, identity)
-    flash(request, f"Bienvenue, {user.username}.")
+    flash(request, f"Connexion réussie. Bienvenue, {user.username} — rang : {USER_ROLES[user.role]}.")
+    if not known:
+        flash(request, "Première visite : ajoutez votre personnage dans « Personnages » pour vous inscrire aux raids.",
+              "warn")
     return back("/")
 
 
@@ -124,12 +148,14 @@ def dev_login(request: Request, name: str = Form(...), role: str = Form("member"
     if role in USER_ROLES:
         user.role = role
         db.commit()
+    flash(request, f"Connexion de test réussie : {user.username}, rang {USER_ROLES[user.role]}.")
     return back("/")
 
 
 @router.post("/auth/logout")
 def logout(request: Request):
     request.session.clear()
+    flash(request, "Vous êtes déconnecté.")
     return back("/")
 
 

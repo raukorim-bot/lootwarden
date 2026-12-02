@@ -89,6 +89,7 @@ def optional_user(request: Request, db: Session = Depends(get_db)) -> User | Non
     # Passé le délai, on redemande Discord : c'est là que les rangs et l'appartenance au serveur sont relus.
     if time.time() - request.session.get("login_at", 0) > get_settings().session_days * 86400:
         request.session.clear()
+        flash(request, "Votre session a expiré : reconnectez-vous avec Discord.", "warn")
         return None
     return db.get(User, uid)
 
