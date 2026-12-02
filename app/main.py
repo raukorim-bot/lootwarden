@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -15,22 +16,24 @@ from .config import get_settings
 from .db import init_engine
 from .deps import NeedLogin, back, csrf_check, flash, render
 
-CSP = (
-    "default-src 'self'; img-src 'self' data: https:; "
-    "script-src 'self' https://foreverdb.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://foreverdb.net; "
-    "frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://discord.com"
-)
+
+def content_security_policy(tooltips: bool) -> str:
+    third_party = " https://foreverdb.net" if tooltips else ""
+    return (
+        "default-src 'self'; img-src 'self' data: https:; object-src 'none'; "
+        f"script-src 'self'{third_party}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        f"font-src 'self' https://fonts.gstatic.com; connect-src 'self'{third_party}; "
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    )
 
 
 def create_app(background: bool = True) -> FastAPI:
     settings = get_settings()
     logging.basicConfig(level=logging.INFO)
-    secret = settings.secret_key
-    if not secret:
-        if not settings.dev_login:
-            raise RuntimeError("SECRET_KEY est vide : renseignez-le dans le .env.")
-        secret = secrets.token_urlsafe(32)
+    if errors := settings.startup_errors():
+        raise RuntimeError("Configuration refusée — " + " ".join(errors))
+    secret = settings.secret_key or secrets.token_urlsafe(32)
+    csp = content_security_policy(settings.foreverdb_tooltips)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -53,9 +56,15 @@ def create_app(background: bool = True) -> FastAPI:
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         response = await call_next(request)
-        response.headers.setdefault("Content-Security-Policy", CSP)
+        response.headers.setdefault("Content-Security-Policy", csp)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if settings.cookie_secure:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        if not request.url.path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "no-store")  # pages personnelles : jamais en cache partagé
         return response
 
     @app.get("/healthz", include_in_schema=False)
@@ -66,6 +75,12 @@ def create_app(background: bool = True) -> FastAPI:
     async def need_login(request: Request, exc: NeedLogin):
         flash(request, "Connectez-vous pour accéder à cette page.", "warn")
         return back("/")
+
+    @app.exception_handler(DataError)
+    @app.exception_handler(OverflowError)
+    async def bad_value(request: Request, exc: Exception):
+        # Identifiant hors des bornes de la base (entier démesuré dans une adresse ou un formulaire).
+        return render(request, "error.html", None, status_code=400, code=400, title="Valeur invalide", detail="")
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):

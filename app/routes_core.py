@@ -1,6 +1,7 @@
 """Connexion, accueil, personnages, tables de butin, historique, réglages, membres."""
 
 import secrets
+import time
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
@@ -16,6 +17,7 @@ from .models import CLASSES, ROLES, USER_ROLES, Adjustment, Award, Character, In
 from .rules import FIELDS, Rules, field_kind, guild_rules, rules_from_form, save_guild_rules
 
 router = APIRouter()
+MAX_CHARACTERS = 12
 
 
 # ---------- Connexion ----------
@@ -35,13 +37,18 @@ def _login(request: Request, db: Session, identity: dict) -> User:
     db.commit()
     request.session.clear()
     request.session["uid"] = user.id
+    request.session["login_at"] = int(time.time())
     return user
 
 
 @router.get("/auth/login")
 def login(request: Request):
-    if not get_settings().discord_ready:
+    settings = get_settings()
+    if not settings.discord_ready:
         flash(request, "La connexion Discord n'est pas encore configurée.", "err")
+        return back("/")
+    if not settings.discord_guild_id and not settings.discord_open_login:
+        flash(request, "Le serveur Discord de la guilde n'est pas configuré : connexion fermée.", "err")
         return back("/")
     state = secrets.token_urlsafe(16)
     request.session["oauth_state"] = state
@@ -51,6 +58,9 @@ def login(request: Request):
 @router.get("/auth/callback")
 def callback(request: Request, code: str = "", state: str = "", db: Session = Depends(get_db)):
     expected = request.session.pop("oauth_state", "")
+    settings = get_settings()
+    if not settings.discord_ready or not (settings.discord_guild_id or settings.discord_open_login):
+        raise HTTPException(404)
     if not code or not state or not secrets.compare_digest(state, expected):
         flash(request, "Connexion interrompue, réessayez.", "err")
         return back("/")
@@ -114,8 +124,11 @@ def characters(request: Request, user: User = Depends(current_user)):
 def add_character(request: Request, name: str = Form(...), wow_class: str = Form(""), role: str = Form("melee"),
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
     name = " ".join(name.split())[:64]
-    if not name:
+    if not external.character_slug(name):
         flash(request, "Indiquez le nom du personnage.", "err")
+        return back("/personnages")
+    if len(user.characters) >= MAX_CHARACTERS and not user.is_officer:
+        flash(request, f"{MAX_CHARACTERS} personnages au plus par joueur.", "err")
         return back("/personnages")
     found = None
     try:
@@ -316,13 +329,21 @@ def remove_loot(request: Request, slug: str, row_id: int = Form(...), user: User
 
 # ---------- Historique ----------
 
+def escape_like(text: str) -> str:
+    """Neutralise les jokers de LIKE dans une saisie."""
+    for char in ("\\", "%", "_"):
+        text = text.replace(char, "\\" + char)
+    return text
+
+
 @router.get("/historique")
 def history(request: Request, q: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
     query = (select(Award).join(Award.item).join(Award.character).order_by(Award.created_at.desc()).limit(300)
              .options(selectinload(Award.item), selectinload(Award.character), selectinload(Award.raid)))
     if q.strip():
-        like = f"%{q.strip().lower()}%"
-        query = query.where(func.lower(Item.name).like(like) | func.lower(Character.name).like(like))
+        like = "%" + escape_like(q.strip().lower()[:80]) + "%"
+        query = query.where(func.lower(Item.name).like(like, escape="\\")
+                            | func.lower(Character.name).like(like, escape="\\"))
     return render(request, "history.html", user, awards=db.scalars(query).all(), q=q)
 
 

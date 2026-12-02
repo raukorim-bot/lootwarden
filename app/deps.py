@@ -1,4 +1,5 @@
 import secrets
+import time
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -81,7 +82,13 @@ async def csrf_check(request: Request) -> None:
 
 def optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
     uid = request.session.get("uid")
-    return db.get(User, uid) if uid else None
+    if not uid:
+        return None
+    # Passé le délai, on redemande Discord : c'est là que les rangs et l'appartenance au serveur sont relus.
+    if time.time() - request.session.get("login_at", 0) > get_settings().session_days * 86400:
+        request.session.clear()
+        return None
+    return db.get(User, uid)
 
 
 def current_user(user: User | None = Depends(optional_user)) -> User:

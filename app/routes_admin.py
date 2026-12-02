@@ -1,6 +1,7 @@
 """Administration : vue d'ensemble, diagnostics des connexions, bonus, joueurs invités, journal."""
 
 import secrets
+from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select, update
@@ -104,6 +105,10 @@ def sync_everything(request: Request, tasks: BackgroundTasks, user: User = Depen
 
 # ---------- Bonus : état et corrections ----------
 
+def _bonus_url(instance: str) -> str:
+    return "/admin/bonus?instance=" + quote(external.slugify(instance)[:64])
+
+
 @router.get("/admin/bonus")
 def bonus_page(request: Request, instance: str = "", user: User = Depends(officer), db: Session = Depends(get_db)):
     instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
@@ -128,14 +133,14 @@ def bonus_adjust(request: Request, character_id: int = Form(...), item_id: int =
     character, item = db.get(Character, character_id), db.get(Item, item_id)
     if not character or not item or not 0 <= attempts <= 50:
         flash(request, "Personnage, objet ou nombre de tentatives invalide (0 à 50).", "err")
-        return back(f"/admin/bonus?instance={instance}")
+        return back(_bonus_url(instance))
     db.add(Adjustment(character_id=character.id, item_id=item.id, attempts=attempts, note=note.strip()[:200],
                       created_at=now_local(), by_user_id=user.id))
     bonus = bonus_for(attempts, guild_rules(db))
     audit(db, user, "bonus.correction", f"{character.name} sur {item.name} : {attempts} tentative(s), bonus {bonus}")
     db.commit()
     flash(request, f"{character.name} : {attempts} tentative(s) sur {item.name}, soit un bonus de +{bonus}.")
-    return back(f"/admin/bonus?instance={instance}")
+    return back(_bonus_url(instance))
 
 
 @router.post("/admin/bonus/{adj_id}/supprimer")
@@ -147,7 +152,7 @@ def bonus_adjust_delete(request: Request, adj_id: int, instance: str = Form(""),
         db.delete(adj)
         db.commit()
         flash(request, "Correction retirée : le bonus revient à ce que donne l'historique.")
-    return back(f"/admin/bonus?instance={instance}")
+    return back(_bonus_url(instance))
 
 
 # ---------- Joueurs invités, transferts, suppression ----------

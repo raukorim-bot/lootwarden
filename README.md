@@ -66,6 +66,21 @@ jetable (toutes les tables y sont effacées).
 
 `DEV_LOGIN=true` ajoute une connexion de test sans Discord : à ne jamais activer en production.
 
+## Sécurité
+
+- **Démarrage refusé** si la configuration est dangereuse : `DEV_LOGIN=true` avec une adresse publique,
+  `SECRET_KEY` de moins de 32 caractères, ou cookie non sécurisé sur une adresse publique.
+- **Connexion fermée par défaut** : sans `DISCORD_GUILD_ID`, personne ne peut se connecter
+  (`DISCORD_OPEN_LOGIN=true` pour l'ouvrir à tout compte Discord).
+- **Session de 7 jours** (`SESSION_DAYS`) : passé ce délai, Discord est redemandé et les rangs sont relus.
+  Pour couper un accès tout de suite, passer le compte en « Bloqué ».
+- Chaque formulaire porte un jeton anti-CSRF ; les pages ne sont jamais mises en cache ; aucun script tiers
+  n'est chargé par défaut (`FOREVERDB_TOOLTIPS=true` active les infobulles de foreverdb.net, un script
+  exécuté dans les pages du site).
+- Le conteneur tourne sans privilège, en lecture seule ; la base n'est pas exposée hors du réseau Docker.
+- L'armurerie ne prouve pas qu'un personnage appartient au joueur qui le déclare : en cas de litige, un
+  administrateur transfère le personnage.
+
 ## Limites connues
 
 - L'API Battle.net de WoW: Forever n'est pas documentée par Blizzard, et la forme exacte des réponses de

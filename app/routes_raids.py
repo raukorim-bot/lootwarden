@@ -182,7 +182,10 @@ def signup(request: Request, pid: str, character_id: int = Form(...), role: str 
         entry = Signup(raid_id=raid.id, character_id=character.id)
         db.add(entry)
     entry.role = role if role in ROLES else character.role
-    entry.status = status if status in ("signed", "declined") else "signed"
+    wanted = status if status in ("signed", "declined") else "signed"
+    # Un joueur peut se déclarer absent, mais pas défaire un « banc » ou un « confirmé » posé par un officier.
+    if user.is_officer or wanted == "declined" or entry.status not in ("bench", "confirmed"):
+        entry.status = wanted
     entry.note = note.strip()[:200]
     db.commit()
     flash(request, f"{character.name} : {SIGNUP_STATUS[entry.status].lower()}.")
@@ -459,7 +462,8 @@ def award(request: Request, pid: str, item_id: int = Form(...), character_id: in
             return back(f"/raids/{pid}/direct?objet={item_id}")
         bonus = found.bonus
     db.add(Award(raid_id=raid.id, item_id=item_id, character_id=character.id, kind=kind, bonus=bonus,
-                 roll=int(roll) if roll.strip().isdigit() else None, by_user_id=user.id))
+                 roll=int(roll) if roll.strip().isdigit() and len(roll.strip()) <= 5 else None,
+                 by_user_id=user.id))
     audit(db, user, "butin.attribution", f"{raid.title} : objet {item_id} à {character.name} (bonus {bonus})")
     db.commit()
     flash(request, f"Attribué à {character.name}.")

@@ -8,7 +8,7 @@ saisie manuelle.
 import re
 import time
 import unicodedata
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -80,7 +80,8 @@ _blizzard_token: tuple[str, float] | None = None
 
 def character_slug(name: str) -> str:
     """« Jean Dupont » ou « Jean-Dupont » -> « jean-dupont » (prénom-nom, minuscules)."""
-    return "-".join(p for p in re.split(r"[\s\-]+", name.strip().lower()) if p)
+    # Lettres et chiffres seulement : le nom part dans une adresse (armurerie), rien d'autre ne doit s'y glisser.
+    return "-".join(p for p in re.split(r"[^\w]+", name.strip().lower().replace("_", " ")) if p)
 
 
 def _blizzard_access_token(http: httpx.Client) -> str:
@@ -104,7 +105,8 @@ def blizzard_character(name: str) -> dict | None:
         return None
     with _client() as http:
         headers = {"Authorization": f"Bearer {_blizzard_access_token(http)}"}
-        url = f"https://{s.blizzard_region}.api.blizzard.com/profile/wow/character/{character_slug(name)}"
+        slug = quote(character_slug(name), safe="-")
+        url = f"https://{s.blizzard_region}.api.blizzard.com/profile/wow/character/{slug}"
         r = http.get(url, params={"namespace": s.blizzard_namespace, "locale": s.blizzard_locale}, headers=headers)
         if r.status_code == 404:
             return None
@@ -211,6 +213,8 @@ def foreverdb_dungeon(ref: str) -> list[dict]:
     s = get_settings()
     if not s.foreverdb_api_key:
         raise ExternalError("Clé ForeverDB absente (FOREVERDB_API_KEY).")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ref):
+        raise ExternalError("Référence d'instance invalide (lettres, chiffres et tirets seulement).")
     with _client() as http:
         r = http.get(f"{s.foreverdb_base_url.rstrip('/')}/dungeons/{ref}", headers={"X-API-Key": s.foreverdb_api_key})
     if r.status_code == 404:
