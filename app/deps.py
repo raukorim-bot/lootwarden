@@ -73,6 +73,8 @@ def csrf_token(request: Request) -> str:
 
 
 async def csrf_check(request: Request) -> None:
+    if request.url.path == "/verif":
+        return  # aucun état modifié ; l'en-tête X-Verif y impose déjà une requête préliminaire (CORS)
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
         form = await request.form()
         sent = str(form.get("csrf") or "")

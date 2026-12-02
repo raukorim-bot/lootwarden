@@ -18,9 +18,15 @@ get_settings.cache_clear()
 class Browser:
     """Client de test qui gère le jeton de formulaire."""
 
-    def __init__(self, app):
+    def __init__(self, app, verified=True):
         self.http = TestClient(app, follow_redirects=True)
         self.http.__enter__()
+        if verified:
+            self.verify()
+
+    def verify(self):
+        """Ce que fait `verif.js` dans un vrai navigateur."""
+        return self.http.post("/verif", headers={"X-Verif": "1"})
 
     def token(self) -> str:
         return re.search(r'name="csrf" value="([^"]+)"', self.http.get("/").text).group(1)
@@ -54,8 +60,8 @@ def browser(app, monkeypatch):
     monkeypatch.setattr("app.main.init_engine", lambda url=None: None)  # garder la base créée par la fixture
     made = []
 
-    def make():
-        b = Browser(app)
+    def make(verified=True):
+        b = Browser(app, verified)
         made.append(b)
         return b
 

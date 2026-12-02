@@ -4,12 +4,13 @@ import secrets
 import time
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, Response
+from fastapi.responses import PlainTextResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import external, loot
+from . import external, loot, verif
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, current_user, flash, now_local, officer, optional_user, render
@@ -41,9 +42,36 @@ def _login(request: Request, db: Session, identity: dict) -> User:
     return user
 
 
+def _ask_browser_check(request: Request, then: str):
+    """Renvoie à l'accueil, où `verif.js` obtient le jeton puis reprend l'action demandée."""
+    request.session["verif_next"] = then
+    return back("/")
+
+
+@router.post("/verif", status_code=204, include_in_schema=False)
+def browser_token(request: Request) -> Response:
+    response = Response(status_code=204)
+    if request.headers.get("x-verif") != "1":
+        return response
+    response.set_cookie(
+        verif.COOKIE, verif.new_token(), max_age=verif.MAX_AGE, path="/", samesite="lax",
+        # Lisible par `verif.js`, qui y lit l'âge du jeton pour le renouveler ; il ne protège aucun compte.
+        httponly=False, secure=get_settings().cookie_secure,
+    )
+    return response
+
+
+@router.get("/robots.txt", include_in_schema=False)
+def robots():
+    lines = ["User-agent: *", "Allow: /$", "Allow: /static/", "Disallow: /"]
+    return PlainTextResponse(chr(10).join(lines) + chr(10), headers={"Cache-Control": "public, max-age=86400"})
+
+
 @router.get("/auth/login")
 def login(request: Request):
     settings = get_settings()
+    if not verif.is_browser(request):
+        return _ask_browser_check(request, "/auth/login")
     if not settings.discord_ready:
         flash(request, "La connexion Discord n'est pas encore configurée.", "err")
         return back("/")
@@ -61,6 +89,8 @@ def callback(request: Request, code: str = "", state: str = "", db: Session = De
     settings = get_settings()
     if not settings.discord_ready or not (settings.discord_guild_id or settings.discord_open_login):
         raise HTTPException(404)
+    if not verif.is_browser(request):
+        raise HTTPException(403, "Vérification du navigateur manquante.")
     if not code or not state or not secrets.compare_digest(state, expected):
         flash(request, "Connexion interrompue, réessayez.", "err")
         return back("/")
@@ -81,6 +111,8 @@ def callback(request: Request, code: str = "", state: str = "", db: Session = De
 def dev_login(request: Request, name: str = Form(...), role: str = Form("member"), db: Session = Depends(get_db)):
     if not get_settings().dev_login:
         raise HTTPException(404)
+    if not verif.is_browser(request):
+        raise HTTPException(403, "Vérification du navigateur manquante.")
     name = name.strip()[:40] or "Testeur"
     user = _login(request, db, {"id": f"dev-{name.lower()}", "username": name})
     if role in USER_ROLES:
@@ -100,7 +132,7 @@ def logout(request: Request):
 @router.get("/")
 def home(request: Request, user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
     if not user:
-        return render(request, "landing.html")
+        return render(request, "landing.html", verif_next=request.session.pop("verif_next", ""))
     upcoming = db.scalars(
         select(Raid).where(Raid.status != "done").order_by(Raid.starts_at)
         .options(selectinload(Raid.instance), selectinload(Raid.signups))

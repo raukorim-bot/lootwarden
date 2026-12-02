@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     dev_login: bool = False
     # Jours avant de redemander la connexion Discord (rangs et appartenance au serveur relus à ce moment-là).
     session_days: int = 7
+    # Cookie de sécurité posé par JavaScript, exigé pour entamer une connexion (écarte les robots simples).
+    antibot: bool = True
 
     database_url: str = "sqlite:///./srplus.db"
 

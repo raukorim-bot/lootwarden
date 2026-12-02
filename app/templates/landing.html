@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
+{% if verif_next %}
+<div class="flash warn" data-verif-attente>Vérification du navigateur en cours…
+  <noscript>Ce site a besoin de JavaScript pour vous connecter : activez-le, puis rechargez la page.</noscript></div>
+{% endif %}
 <section class="hero">
   <h1>{{ settings.guild_name }}</h1>
   <p>Raids, rosters et réserves SR+ pour World of Warcraft: Forever. Plusieurs jetons par raid, un bonus de chance

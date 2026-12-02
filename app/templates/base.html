@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ settings.site_name }}{% endblock %} · {{ settings.guild_name }}</title>
   <meta name="description" content="Raids, rosters et réserves SR+ de la guilde {{ settings.guild_name }} sur World of Warcraft: Forever.">
+  {% if verif_next %}<meta name="sr-verif" content="{{ verif_next }}">{% endif %}
+  {% if user %}<meta name="robots" content="noindex">{% endif %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -47,6 +49,7 @@
   </div>
 </footer>
 <script src="/static/js/app.js?v=1" defer></script>
+{% if settings.antibot %}<script src="/static/js/verif.js?v=1" defer></script>{% endif %}
 {% if settings.foreverdb_tooltips %}<script src="https://foreverdb.net/embed/tooltips.js" async></script>{% endif %}
 </body>
 </html>

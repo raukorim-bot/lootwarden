@@ -74,6 +74,9 @@ jetable (toutes les tables y sont effacées).
   (`DISCORD_OPEN_LOGIN=true` pour l'ouvrir à tout compte Discord).
 - **Session de 7 jours** (`SESSION_DAYS`) : passé ce délai, Discord est redemandé et les rangs sont relus.
   Pour couper un accès tout de suite, passer le compte en « Bloqué ».
+- **Anti-robots** : un script de la page demande un cookie de sécurité signé (`sr_verif`, 30 jours), exigé
+  pour entamer une connexion. Un programme qui n'exécute pas le JavaScript ne passe pas (`ANTIBOT=false`
+  pour couper). Le `robots.txt` n'ouvre que la page d'accueil aux moteurs.
 - Chaque formulaire porte un jeton anti-CSRF ; les pages ne sont jamais mises en cache ; aucun script tiers
   n'est chargé par défaut (`FOREVERDB_TOOLTIPS=true` active les infobulles de foreverdb.net, un script
   exécuté dans les pages du site).
