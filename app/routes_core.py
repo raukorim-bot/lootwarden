@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import external, loot, verif
+from . import external, loot, services, verif
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, current_user, flash, now_local, officer, optional_user, render
@@ -19,7 +19,6 @@ from .models import CLASSES, ROLES, USER_ROLES, Adjustment, Award, Character, In
 from .rules import FIELDS, Rules, field_kind, guild_rules, rules_from_form, save_guild_rules
 
 router = APIRouter()
-MAX_CHARACTERS = 12
 
 log = logging.getLogger("srplus.auth")
 
@@ -27,18 +26,7 @@ log = logging.getLogger("srplus.auth")
 # ---------- Connexion ----------
 
 def _login(request: Request, db: Session, identity: dict) -> User:
-    settings = get_settings()
-    user = db.scalar(select(User).where(User.discord_id == identity["id"]))
-    if not user:
-        user = User(discord_id=identity["id"], username=identity["username"])
-        db.add(user)
-    user.username = identity["username"][:100]
-    user.avatar = identity.get("avatar", "")
-    if identity["id"] in settings.admin_ids:
-        user.role = "admin"
-    elif settings.officer_role_ids and user.role not in ("admin", "blocked"):
-        user.role = "officer" if identity.get("roles", set()) & settings.officer_role_ids else "member"
-    db.commit()
+    user = services.upsert_user(db, {"avatar": "", "roles": set(), **identity})
     request.session.clear()
     request.session["uid"] = user.id
     request.session["login_at"] = int(time.time())
@@ -187,40 +175,10 @@ def characters(request: Request, user: User = Depends(current_user)):
 @router.post("/personnages")
 def add_character(request: Request, name: str = Form(...), wow_class: str = Form(""), role: str = Form("melee"),
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
-    name = " ".join(name.split())[:64]
-    if not external.character_slug(name):
-        flash(request, "Indiquez le nom du personnage.", "err")
-        return back("/personnages")
-    if len(user.characters) >= MAX_CHARACTERS and not user.is_officer:
-        flash(request, f"{MAX_CHARACTERS} personnages au plus par joueur.", "err")
-        return back("/personnages")
-    found = None
-    try:
-        found = external.blizzard_character(name)
-    except Exception:
-        flash(request, "L'armurerie ne répond pas : personnage enregistré à la main.", "warn")
-    if found:
-        name = found["name"]
-        wow_class = found["wow_class"] or wow_class
-    if wow_class not in CLASSES:
-        message = ("Personnage introuvable dans l'armurerie (il doit être niveau 10 et s'être déconnecté). "
-                   "Choisissez sa classe pour l'ajouter à la main.") if get_settings().blizzard_ready else \
-            "Choisissez la classe du personnage."
-        flash(request, message, "err")
-        return back("/personnages")
-    key = external.character_slug(name)
-    if db.scalar(select(Character.id).where(Character.name_key == key)):
-        flash(request, "Ce personnage est déjà enregistré.", "err")
-        return back("/personnages")
-    character = Character(
-        user_id=user.id, name=name, name_key=key, wow_class=wow_class, role=role if role in ROLES else "melee",
-        is_main=not user.characters, source="blizzard" if found else "manual",
-        level=found["level"] if found else 0, item_level=found["item_level"] if found else 0,
-        synced_at=datetime.utcnow() if found else None,
-    )
-    db.add(character)
-    db.commit()
-    flash(request, f"{name} ajouté" + (" depuis l'armurerie." if found else "."))
+    result = services.create_character(db, user, name, wow_class, role)
+    for warning in result.warnings:
+        flash(request, warning, "warn")
+    flash(request, result.message, "ok" if result.ok else "err")
     return back("/personnages")
 
 

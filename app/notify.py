@@ -20,11 +20,20 @@ ALLOWED_PREFIXES = ("https://discord.com/api/webhooks/", "https://discordapp.com
 MAX_LENGTH = 1900
 
 
-def enabled() -> bool:
+def webhook_enabled() -> bool:
     return get_settings().discord_webhook_url.startswith(ALLOWED_PREFIXES)
 
 
+def enabled() -> bool:
+    """Vrai si un salon reçoit les annonces : par webhook, ou par le bot."""
+    from . import discord_bot
+    return webhook_enabled() or discord_bot.can_announce()
+
+
 def _post(payload: dict) -> bool:
+    if not webhook_enabled():
+        from . import discord_bot
+        return discord_bot.can_announce() and discord_bot.post_channel(payload)
     try:
         r = httpx.post(get_settings().discord_webhook_url, json=payload, timeout=10)
         if r.status_code >= 300:
@@ -46,6 +55,31 @@ def dispatch(message: dict) -> None:
     """Envoie sans bloquer la requête en cours. Ne fait rien si le webhook n'est pas configuré."""
     if enabled():
         threading.Thread(target=_post, args=(message,), daemon=True).start()
+
+
+def raid_announced(raid: Raid) -> None:
+    """Raid créé : annonce à boutons si le bot est là, simple message par webhook sinon."""
+    from . import discord_bot
+    if discord_bot.can_announce():
+        discord_bot.later(discord_bot.publish, raid.id)
+    else:
+        dispatch(raid_created(raid))
+
+
+def raid_touched(raid: Raid) -> None:
+    """Inscription, réserve ou statut changé : l'annonce du bot est remise à jour."""
+    from . import discord_bot
+    if discord_bot.can_announce() and raid.id:
+        discord_bot.later(discord_bot.publish, raid.id)
+
+
+def send_reminder(raid: Raid) -> None:
+    """Rappel avant la fermeture des réserves : en privé par le bot, sinon avec mentions dans le salon."""
+    from . import discord_bot
+    if discord_bot.ready():
+        discord_bot.later(discord_bot.remind, raid.id)
+    else:
+        dispatch(raid_reminder(raid))
 
 
 def raid_url(raid: Raid) -> str:
@@ -124,7 +158,8 @@ def raid_done(raid: Raid) -> dict:
 def send_due_reminders(db: Session, now) -> int:
     """Un rappel, une seule fois par raid, dans les heures qui précèdent la fermeture des réserves."""
     hours = get_settings().reminder_hours
-    if hours <= 0 or not enabled():
+    from . import discord_bot
+    if hours <= 0 or not (enabled() or discord_bot.ready()):
         return 0
     sent = 0
     raids = db.scalars(
@@ -137,13 +172,14 @@ def send_due_reminders(db: Session, now) -> int:
         if deadline - timedelta(hours=hours) <= now < deadline:
             raid.reminded_at = now  # marqué avant l'envoi : au pire un rappel manque, jamais deux
             db.commit()
-            dispatch(raid_reminder(raid))
+            send_reminder(raid)
             sent += 1
     return sent
 
 
 def start_reminder_loop(stop: threading.Event) -> threading.Thread | None:
-    if not enabled() or get_settings().reminder_hours <= 0:
+    from . import discord_bot
+    if not (enabled() or discord_bot.ready()) or get_settings().reminder_hours <= 0:
         return None
     from .db import session_factory
     from .deps import now_local

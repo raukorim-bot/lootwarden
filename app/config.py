@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     discord_webhook_url: str = ""
     # Heures avant la fermeture des réserves où part le rappel, une fois par raid (0 = pas de rappel).
     reminder_hours: float = 24
+    # Bot Discord : jeton du bot, clé publique de l'application (signature des interactions), salon des annonces.
+    discord_bot_token: str = ""
+    discord_public_key: str = ""
+    discord_channel_id: str = ""
 
     blizzard_client_id: str = ""
     blizzard_client_secret: str = ""

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from . import gargul, notify
+from . import discord_bot, gargul, notify, services
 from .config import get_settings
 from .db import get_db
 from .deps import audit, back, current_user, flash, now_local, officer, render, to_timestamp
@@ -36,40 +36,13 @@ router = APIRouter(prefix="/raids")
 
 
 def _raid(db: Session, pid: str) -> Raid:
-    raid = db.scalar(
-        select(Raid).where(Raid.public_id == pid).options(
-            selectinload(Raid.instance),
-            selectinload(Raid.signups).selectinload(Signup.character).selectinload(Character.user),
-            selectinload(Raid.reserves).selectinload(Reserve.item),
-            selectinload(Raid.reserves).selectinload(Reserve.character),
-            selectinload(Raid.awards).selectinload(Award.item),
-            selectinload(Raid.awards).selectinload(Award.character),
-            selectinload(Raid.hard_reserves).selectinload(HardReserve.item),
-        )
-    )
+    raid = services.load_raid(db, pid)
     if not raid:
         raise HTTPException(404, "Raid introuvable.")
-    if raid.status == "open" and raid.lock_at and now_local() >= raid.lock_at:
-        _set_status(db, raid, "locked")
-        db.commit()
     return raid
 
 
-def _set_status(db: Session, raid: Raid, status: str) -> None:
-    if status != "open" and raid.rules is None:
-        raid.rules = guild_rules(db).model_dump()  # règles figées
-    if status == "open" and not raid.custom_rules:
-        raid.rules = None  # rouvert : le raid suit de nouveau les règles de la guilde
-    if status == "done":
-        for s in raid.signups:
-            if s.present is None:
-                s.present = s.status in ("signed", "confirmed")
-    changed = raid.status != status
-    raid.status = status
-    if changed and status == "locked":
-        notify.dispatch(notify.raid_locked(raid))
-    elif changed and status == "done":
-        notify.dispatch(notify.raid_done(raid))
+_set_status = services.set_status
 
 
 def _parse_dt(value: str) -> datetime | None:
@@ -109,7 +82,7 @@ def raid_create(request: Request, instance_id: int = Form(...), title: str = For
                 starts_at=start, lock_at=_parse_dt(lock_at), note=note.strip()[:2000], created_by=user.id)
     db.add(raid)
     db.commit()
-    notify.dispatch(notify.raid_created(raid))
+    notify.raid_announced(raid)
     flash(request, "Raid créé.")
     return back(f"/raids/{raid.public_id}")
 
@@ -173,29 +146,9 @@ def signup(request: Request, pid: str, character_id: int = Form(...), role: str 
            note: str = Form(""), user: User = Depends(current_user), db: Session = Depends(get_db)):
     raid = _raid(db, pid)
     character = _editable_character(db, user, character_id)
-    if raid.status == "done" and not user.is_officer:
-        flash(request, "Ce raid est terminé.", "err")
-        return back(f"/raids/{pid}")
-    rules = effective_rules(db, raid)
-    if rules.one_char_per_user:
-        for other in list(raid.signups):
-            if other.character.user_id == character.user_id and other.character_id != character.id:
-                for r in [r for r in raid.reserves if r.character_id == other.character_id]:
-                    db.delete(r)
-                db.delete(other)
-    entry = next((s for s in raid.signups if s.character_id == character.id), None)
-    if not entry:
-        entry = Signup(raid_id=raid.id, character_id=character.id)
-        db.add(entry)
-    entry.role = role if role in ROLES else character.role
-    wanted = status if status in ("signed", "declined") else "signed"
-    # Un joueur peut se déclarer absent, mais pas défaire un « banc » ou un « confirmé » posé par un officier.
-    if user.is_officer or wanted == "declined" or entry.status not in ("bench", "confirmed"):
-        entry.status = wanted
-    entry.note = note.strip()[:200]
-    db.commit()
-    flash(request, f"{character.name} : {SIGNUP_STATUS[entry.status].lower()}.")
-    return back(f"/raids/{pid}?perso={character.id}")
+    result = services.sign_up(db, raid, character, user, role=role, status=status, note=note)
+    flash(request, result.message, "ok" if result.ok else "err")
+    return back(f"/raids/{pid}?perso={character.id}" if result.ok else f"/raids/{pid}")
 
 
 @router.post("/{pid}/reserves")
@@ -203,47 +156,9 @@ def save_reserves(request: Request, pid: str, character_id: int = Form(...), ite
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
     raid = _raid(db, pid)
     character = _editable_character(db, user, character_id)
-    url = f"/raids/{pid}?perso={character.id}#reserves"
-    if raid.status != "open" and not user.is_officer:
-        flash(request, "Les réserves sont verrouillées.", "err")
-        return back(url)
-    if not any(s.character_id == character.id and s.status != "declined" for s in raid.signups):
-        flash(request, "Inscrivez d'abord ce personnage au raid.", "err")
-        return back(url)
-    rules = effective_rules(db, raid)
-    loot_items = {li.item_id: li.item for li in db.scalars(
-        select(InstanceItem).where(InstanceItem.instance_id == raid.instance_id).options(selectinload(InstanceItem.item)))}
-    hard = {h.item_id for h in raid.hard_reserves}
-    counts = Counter(item_ids)
-    error = None
-    if len(item_ids) > rules.tokens_per_raid:
-        error = f"{rules.tokens_per_raid} jeton(s) au plus par raid."
-    for item_id, count in counts.items():
-        item = loot_items.get(item_id)
-        if not item:
-            error = "Objet absent de la table de butin de ce raid."
-        elif item_id in hard:
-            error = f"{item.name} est en réserve ferme."
-        elif count > rules.max_same_item:
-            error = f"{item.name} : {rules.max_same_item} jeton(s) au plus sur un même objet."
-        elif rules.class_restriction and item.class_keys and character.wow_class not in item.class_keys:
-            error = f"{item.name} est réservé à d'autres classes."
-        elif rules.max_chars_per_item:
-            holders = {r.character_id for r in raid.reserves if r.item_id == item_id and r.character_id != character.id}
-            if len(holders) >= rules.max_chars_per_item:
-                error = f"{item.name} a déjà atteint son nombre maximal de réservations."
-        if error:
-            break
-    if error:
-        flash(request, error, "err")
-        return back(url)
-    for r in [r for r in raid.reserves if r.character_id == character.id]:
-        db.delete(r)
-    for item_id in item_ids:
-        db.add(Reserve(raid_id=raid.id, character_id=character.id, item_id=item_id))
-    db.commit()
-    flash(request, f"Réserves de {character.name} enregistrées ({len(item_ids)}/{rules.tokens_per_raid}).")
-    return back(url)
+    result = services.save_reserves(db, raid, character, user, item_ids)
+    flash(request, result.message, "ok" if result.ok else "err")
+    return back(f"/raids/{pid}?perso={character.id}#reserves")
 
 
 @router.post("/{pid}/roster")
@@ -268,6 +183,7 @@ async def update_roster(request: Request, pid: str, user: User = Depends(officer
         if character and not any(s.character_id == character.id for s in raid.signups):
             db.add(Signup(raid_id=raid.id, character_id=character.id, role=character.role, status="confirmed"))
     db.commit()
+    notify.raid_touched(raid)
     flash(request, "Roster mis à jour.")
     return back(f"/raids/{pid}#roster")
 
@@ -280,9 +196,11 @@ def set_status(request: Request, pid: str, status: str = Form(...), user: User =
         raise HTTPException(400)
     if status == "open" and raid.lock_at and now_local() >= raid.lock_at:
         raid.lock_at = None  # sinon le raid se reverrouillerait aussitôt
-    _set_status(db, raid, status)
+    changed = _set_status(db, raid, status)
     audit(db, user, "raid.statut", f"{raid.title} : {RAID_STATUS[status]}")
     db.commit()
+    if changed:
+        services.status_changed(raid)
     flash(request, f"Raid : {RAID_STATUS[status].lower()}.")
     return back(f"/raids/{pid}")
 
@@ -296,6 +214,7 @@ def raid_edit(request: Request, pid: str, title: str = Form(""), starts_at: str 
     raid.lock_at = _parse_dt(lock_at)
     raid.note = note.strip()[:2000]
     db.commit()
+    notify.raid_touched(raid)
     flash(request, "Raid mis à jour.")
     return back(f"/raids/{pid}")
 
@@ -307,8 +226,11 @@ def raid_delete(request: Request, pid: str, user: User = Depends(officer), db: S
         flash(request, "Ce raid a des attributions : retirez-les avant de le supprimer.", "err")
         return back(f"/raids/{pid}")
     audit(db, user, "raid.suppression", raid.title)
+    posted = (raid.discord_channel_id, raid.discord_message_id)
     db.delete(raid)
     db.commit()
+    if all(posted) and discord_bot.ready():
+        discord_bot.later(discord_bot.unpublish, *posted)
     flash(request, "Raid supprimé.")
     return back("/raids")
 
@@ -325,7 +247,7 @@ def raid_remind(request: Request, pid: str, user: User = Depends(officer), db: S
         raid.reminded_at = now_local()
         audit(db, user, "raid.rappel", raid.title)
         db.commit()
-        notify.dispatch(notify.raid_reminder(raid))
+        notify.send_reminder(raid)
         flash(request, "Rappel envoyé sur Discord.")
     return back(f"/raids/{pid}")
 
@@ -358,7 +280,7 @@ def raid_duplicate(request: Request, pid: str, days: int = Form(7), copy_roster:
         db.add(HardReserve(raid_id=copy.id, item_id=h.item_id, for_name=h.for_name, note=h.note))
     audit(db, user, "raid.duplication", f"{raid.title} -> {copy.starts_at:%d/%m/%Y}")
     db.commit()
-    notify.dispatch(notify.raid_created(copy))
+    notify.raid_announced(copy)
     flash(request, "Raid dupliqué : vérifiez la date et le roster.")
     return back(f"/raids/{copy.public_id}")
 
@@ -379,6 +301,7 @@ def hard_reserve(request: Request, pid: str, item_id: int = Form(...), for_name:
         for r in [r for r in raid.reserves if r.item_id == item_id]:
             db.delete(r)
     db.commit()
+    notify.raid_touched(raid)
     flash(request, "Réserves fermes mises à jour.")
     return back(f"/raids/{pid}#butin")
 

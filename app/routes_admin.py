@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Re
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from . import external, loot, notify
+from . import discord_bot, external, loot, notify
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, flash, now_local, officer, render
@@ -49,7 +49,10 @@ def admin_home(request: Request, user: User = Depends(officer), db: Session = De
         ("Administrateurs désignés", bool(settings.admin_ids), "ADMIN_DISCORD_IDS"),
         ("Armurerie Battle.net", settings.blizzard_ready, "BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET"),
         ("Tables de butin ForeverDB", bool(settings.foreverdb_api_key), "FOREVERDB_API_KEY"),
-        ("Annonces Discord", notify.enabled(), "DISCORD_WEBHOOK_URL — adresse du webhook du salon d'annonces"),
+        ("Annonces Discord", notify.enabled(),
+         "DISCORD_WEBHOOK_URL (simple message), ou le bot avec DISCORD_CHANNEL_ID (annonce à boutons)"),
+        ("Bot Discord (commandes et boutons)", discord_bot.ready(),
+         "DISCORD_BOT_TOKEN et DISCORD_PUBLIC_KEY, puis l'adresse des interactions à déclarer chez Discord"),
         ("Cookies réservés au HTTPS", settings.cookie_secure, "COOKIE_SECURE=true en production"),
         ("Connexion de test coupée", not settings.dev_login, "DEV_LOGIN=false en production"),
     ]
@@ -87,6 +90,16 @@ def test_webhook(request: Request, user: User = Depends(admin)):
         flash(request, "Discord : message de test envoyé.")
     else:
         flash(request, "Discord : le webhook a refusé le message (adresse révoquée ou salon supprimé ?).", "err")
+    return back("/admin#diagnostic")
+
+
+@router.post("/admin/discord/commandes")
+def register_bot_commands(request: Request, user: User = Depends(admin), db: Session = Depends(get_db)):
+    ok, message = discord_bot.register_commands()
+    if ok:
+        audit(db, user, "discord.commandes", message)
+        db.commit()
+    flash(request, f"Bot Discord : {message}", "ok" if ok else "err")
     return back("/admin#diagnostic")
 
 

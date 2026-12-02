@@ -11,7 +11,7 @@ from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import loot, notify, routes_admin, routes_core, routes_raids
+from . import discord_bot, loot, notify, routes_admin, routes_core, routes_discord, routes_raids
 from .config import get_settings
 from .db import init_engine
 from .deps import NeedLogin, back, csrf_check, flash, render
@@ -42,6 +42,8 @@ def create_app(background: bool = True) -> FastAPI:
         if background:
             loot.start_background_sync(stop)
             notify.start_reminder_loop(stop)
+            if discord_bot.ready():
+                discord_bot.later(discord_bot.register_commands)
         yield
         stop.set()
 
@@ -53,6 +55,7 @@ def create_app(background: bool = True) -> FastAPI:
     app.include_router(routes_core.router)
     app.include_router(routes_raids.router)
     app.include_router(routes_admin.router)
+    app.include_router(routes_discord.router)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

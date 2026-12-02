@@ -45,6 +45,10 @@
       <input name="ref" placeholder="Référence d'instance" value="onyxias-lair" required><button class="btn small">Tester ForeverDB</button></form>
     <form method="post" action="/admin/test/discord" class="inline" style="margin-top:10px">{{ csrf_field() }}
       <button class="btn small">Envoyer un message de test sur Discord</button></form>
+    <form method="post" action="/admin/discord/commandes" class="inline" style="margin-top:10px">{{ csrf_field() }}
+      <button class="btn small">Enregistrer les commandes du bot</button></form>
+    <p class="muted small" style="margin-top:8px">Adresse des interactions à déclarer dans l'application Discord
+      (« Interactions Endpoint URL ») : <code>{{ settings.public_url.rstrip('/') }}/discord/interactions</code></p>
     <p class="muted small" style="margin-top:8px">Ces tests n'enregistrent rien : ils disent seulement si la clé fonctionne et ce qui a été lu.</p>
     {% endif %}
   </div>

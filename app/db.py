@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -32,12 +32,34 @@ def init_engine(url: str | None = None):
         event.listen(_engine, "connect", lambda conn, _: conn.execute("PRAGMA foreign_keys=ON"))
     _factory = sessionmaker(_engine, expire_on_commit=False)
     Base.metadata.create_all(_engine)
+    add_missing_columns(_engine)
     with _factory() as db:
         if not db.scalar(select(Instance.id).limit(1)):
             for slug, name, size in SEED_INSTANCES:
                 db.add(Instance(slug=slug, name=name, size=size, source_ref=slug))
             db.commit()
     return _engine
+
+
+def add_missing_columns(engine) -> list[str]:
+    """Ajoute aux tables existantes les colonnes facultatives apparues depuis leur création.
+
+    `create_all` ne touche pas une table déjà là. Seules les colonnes qui acceptent le vide sont ajoutées :
+    c'est sans risque pour les lignes existantes, et cela évite une commande à passer à la main à chaque version.
+    """
+    added = []
+    inspector = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not inspector.has_table(table.name):
+                continue
+            present = {c["name"] for c in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if column.name not in present and column.nullable:
+                    kind = column.type.compile(engine.dialect)
+                    conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}'))
+                    added.append(f"{table.name}.{column.name}")
+    return added
 
 
 def session_factory() -> sessionmaker[Session]:

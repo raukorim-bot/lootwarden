@@ -136,6 +136,7 @@ le conteneur. La page *Administration* indique ce qui est prêt et ce qui manque
 | Discord (connexion) | <https://discord.com/developers/applications> — redirection `PUBLIC_URL/auth/callback` | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`, `DISCORD_OFFICER_ROLE_IDS`, `ADMIN_DISCORD_IDS` |
 | Discord (annonces) | Paramètres du salon, Intégrations, Webhooks | `DISCORD_WEBHOOK_URL`, `REMINDER_HOURS` |
 | Battle.net | <https://develop.battle.net> | `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET` |
+| Discord (bot) | même application, onglets Bot et General Information | `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`, `DISCORD_CHANNEL_ID` |
 | ForeverDB | <https://foreverdb.net/developers> | `FOREVERDB_API_KEY` |
 
 Seul Discord est indispensable. Sans clé Battle.net ou ForeverDB, l'application fonctionne en saisie
@@ -145,7 +146,38 @@ manuelle (personnages et butin).
 
 Avec un webhook, le site annonce dans un salon : le raid créé, un rappel avant la fermeture des réserves
 (une seule fois par raid, en mentionnant les inscrits qui n'ont rien réservé), le verrouillage, et le butin
-du raid terminé. Un officier peut renvoyer le rappel depuis la page du raid. Aucun bot à héberger.
+du raid terminé. Un officier peut renvoyer le rappel depuis la page du raid. C'est la version simple ;
+le bot ci-dessous la remplace quand il est configuré.
+
+### Le bot : s'inscrire et réserver depuis Discord
+
+Avec un bot, l'annonce d'un raid devient un message à boutons, tenu à jour à chaque inscription :
+**S'inscrire**, **Absent**, **Réserver**, **Mes réserves**. Les réponses du bot ne sont visibles que du joueur.
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `/raids` | les prochains raids, et où le joueur est inscrit |
+| `/inscription`, `/absent` | s'inscrire (personnage et rôle au choix) ou se déclarer absent |
+| `/reserve objet:` | poser un jeton : on tape quelques lettres, Discord propose les objets avec le boss et le bonus |
+| `/mes-reserves` | voir ses jetons et en retirer |
+| `/bonus` | ses bonus de chance en cours |
+| `/personnage nom:` | ajouter un personnage (cherché dans l'armurerie) |
+
+Les règles sont les mêmes que sur le site, puisque c'est le même code : une réserve posée dans Discord
+apparaît aussitôt sur le site, et inversement. Le rappel avant la fermeture part en message privé.
+
+Mise en place, dans l'application Discord déjà créée pour la connexion :
+
+1. Onglet **Bot** : « Reset Token », à mettre dans `DISCORD_BOT_TOKEN`.
+2. Onglet **General Information** : « Public Key », à mettre dans `DISCORD_PUBLIC_KEY`.
+3. `DISCORD_CHANNEL_ID` : l'identifiant du salon des annonces. Relancer le conteneur.
+4. **Interactions Endpoint URL** (même onglet) : `PUBLIC_URL/discord/interactions`. Discord vérifie l'adresse
+   au moment d'enregistrer : le site doit déjà tourner avec la clé publique.
+5. Inviter le bot sur le serveur (onglet **OAuth2**, « URL Generator » : cocher `bot` et
+   `applications.commands`, permissions « Voir le salon », « Envoyer des messages », « Intégrer des liens »).
+   Il faut le droit « Gérer le serveur ».
+
+Aucun programme de plus à faire tourner : Discord envoie chaque clic au site, qui vérifie sa signature.
 
 ## Sécurité
 
