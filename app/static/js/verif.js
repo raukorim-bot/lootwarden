@@ -14,7 +14,7 @@
   var RENEW_S = 7 * 86400;
   var MARK = 'sr-verif-suite';
   var REFUSED = 'Votre navigateur refuse le cookie de sécurité de ce site (sr_verif), qui sert à écarter les ' +
-    'robots. Autorisez les cookies de ce site, puis rechargez la page.';
+    'robots (détail en bas de page, « Cookies et données »). Autorisez les cookies de ce site, puis rechargez la page.';
 
   function issued() {
     var m = document.cookie.match(/(?:^|;\s*)sr_verif=(\d+)\./);

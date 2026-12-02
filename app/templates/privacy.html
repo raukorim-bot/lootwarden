@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Cookies et données personnelles{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Cookies et données personnelles</h1>
+  <div class="sub">Ce que ce site dépose sur votre appareil, ce qu'il garde sur vous, et comment le faire effacer.</div></div></div>
+
+<div class="panel" id="cookies">
+  <h2>Cookies</h2>
+  <p>Ce site dépose deux cookies. Tous deux sont <strong>strictement nécessaires</strong> à son fonctionnement et à sa
+    sécurité : ils sont à ce titre dispensés de recueil du consentement (article 82 de la loi Informatique et
+    Libertés), et c'est pourquoi aucun bandeau ne vous est présenté. Aucun cookie de mesure d'audience, de
+    publicité ou de réseau social n'est utilisé.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Nom</th><th>À quoi il sert</th><th>Ce qu'il contient</th><th>Durée</th></tr></thead>
+    <tbody>
+      <tr><td><code>sr_verif</code></td>
+        <td><strong>Cookie de sécurité.</strong> Il prouve que la page est lue par un navigateur et non par un
+          programme automatique. Sans lui, la connexion ne peut pas être entamée : c'est ce qui protège le site des
+          robots.</td>
+        <td>La date à laquelle il a été émis et une signature du serveur. Rien qui vous identifie : il est le même
+          pour tous les visiteurs émis à la même seconde, et il n'est relié à aucun compte.</td>
+        <td>30 jours, renouvelé au fil des visites</td></tr>
+      <tr><td><code>srplus</code></td>
+        <td><strong>Cookie de session.</strong> Il vous garde connecté d'une page à l'autre et protège les
+          formulaires contre les envois forgés par un autre site.</td>
+        <td>L'identifiant de votre compte sur ce site, la date de connexion et un jeton de formulaire, signés par
+          le serveur.</td>
+        <td>{{ settings.session_days }} jours</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted small" style="margin-top:12px">Vous pouvez refuser ou effacer ces cookies dans les réglages de votre
+    navigateur ; il ne sera alors plus possible de se connecter.</p>
+</div>
+
+<div class="panel" id="donnees">
+  <h2>Données enregistrées</h2>
+  <p>Le site ne garde que ce qui sert à organiser les raids de la guilde {{ settings.guild_name }} :</p>
+  <ul>
+    <li><strong>Votre compte Discord</strong> : identifiant, pseudonyme et avatar, transmis par Discord quand vous
+      vous connectez, ainsi que votre appartenance au serveur de la guilde et vos rôles, lus à ce moment-là pour
+      fixer votre rang. Ni votre adresse e-mail ni votre mot de passe ne sont demandés à Discord.</li>
+    <li><strong>Vos personnages</strong> : nom, classe, rôle, et ce que l'armurerie publique du jeu en dit.</li>
+    <li><strong>Votre activité de raid</strong> : inscriptions, présences, réserves, objets obtenus et bonus.</li>
+    <li><strong>Le journal des actions</strong> des officiers (qui a modifié quoi, et quand).</li>
+  </ul>
+  <p>Ces données sont visibles des membres connectés de la guilde. Elles ne sont ni vendues ni transmises à des
+    tiers, et sont conservées tant que votre compte existe. Le fondement de ce traitement est l'intérêt légitime de
+    la guilde à organiser ses raids.</p>
+  {% if settings.discord_webhook_url %}
+  <p>Les annonces de raid sont publiées dans un salon du serveur Discord de la guilde ; votre personnage peut y être
+    nommé, et vous pouvez y être mentionné si vous êtes inscrit à un raid sans avoir posé de réserve.</p>
+  {% endif %}
+</div>
+
+<div class="panel" id="tiers">
+  <h2>Services extérieurs</h2>
+  <ul>
+    <li><strong>Discord</strong> : la connexion passe par Discord, qui applique sa propre politique de confidentialité.</li>
+    <li><strong>Google Fonts</strong> : les polices d'écriture sont chargées depuis les serveurs de Google, qui
+      reçoivent à cette occasion votre adresse IP. Aucun cookie n'est déposé.</li>
+    <li><strong>Battle.net et ForeverDB</strong> : interrogés par le serveur pour les personnages et les tables de
+      butin. Votre navigateur ne les contacte pas{% if settings.foreverdb_tooltips %}, à l'exception des infobulles
+      d'objets, chargées depuis foreverdb.net{% endif %}.</li>
+  </ul>
+</div>
+
+<div class="panel" id="droits">
+  <h2>Vos droits</h2>
+  <p>Vous pouvez demander à consulter, corriger ou effacer les données qui vous concernent, ou vous opposer à leur
+    traitement (règlement général sur la protection des données). Vous supprimez vous-même vos personnages depuis
+    la page « Personnages » ; pour la suppression du compte, adressez-vous
+    {% if settings.legal_contact %}à : <strong>{{ settings.legal_contact }}</strong>.{% else %}aux officiers de la
+    guilde, sur son serveur Discord.{% endif %}
+    En cas de désaccord, vous pouvez saisir la CNIL (<a href="https://www.cnil.fr" target="_blank" rel="noopener">cnil.fr</a>).</p>
+  <table>
+    <tr><td>Responsable du site</td><td>{{ settings.legal_owner or "Guilde " ~ settings.guild_name }}</td></tr>
+    {% if settings.legal_host %}<tr><td>Hébergement</td><td>{{ settings.legal_host }}</td></tr>{% endif %}
+  </table>
+</div>
+{% endblock %}

@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     session_days: int = 7
     # Cookie de sécurité posé par JavaScript, exigé pour entamer une connexion (écarte les robots simples).
     antibot: bool = True
+    # Page « Cookies et données » : à qui demander l'effacement d'un compte, qui répond du site, qui l'héberge.
+    legal_contact: str = ""
+    legal_owner: str = ""
+    legal_host: str = ""
 
     database_url: str = "sqlite:///./srplus.db"
 

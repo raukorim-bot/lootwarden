@@ -13,6 +13,8 @@
   {% else %}
   <p class="muted">La connexion Discord n'est pas encore configurée.</p>
   {% endif %}
+  <p class="small muted" style="margin-top:14px">La connexion dépose un cookie de sécurité et un cookie de session,
+    nécessaires au fonctionnement du site. <a href="/confidentialite">En savoir plus</a>.</p>
   {% if settings.dev_login %}
   <form method="post" action="/auth/dev" class="inline" style="justify-content:center;margin-top:22px">
     {{ csrf_field() }}

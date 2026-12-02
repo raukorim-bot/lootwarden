@@ -44,12 +44,15 @@
 </main>
 <footer>
   <div class="wrap">
-    <span>{{ settings.site_name }} — gestion des raids et des réserves SR+.</span>
-    <span><a href="https://foreverdb.net" target="_blank" rel="noopener">Data from ForeverDB.net</a></span>
+    <span>{{ settings.site_name }} — gestion des raids et des réserves SR+. Un outil libre créé par la guilde
+      <a href="https://lerefuge.raukorim.fr" target="_blank" rel="noopener">Le Refuge</a>
+      (<a href="https://github.com/raukorim-bot/raid-srplus" target="_blank" rel="noopener">code source</a>).</span>
+    <span><a href="/confidentialite">Cookies et données</a> ·
+      <a href="https://foreverdb.net" target="_blank" rel="noopener">Data from ForeverDB.net</a></span>
   </div>
 </footer>
 <script src="/static/js/app.js?v=1" defer></script>
-{% if settings.antibot %}<script src="/static/js/verif.js?v=1" defer></script>{% endif %}
+{% if settings.antibot %}<script src="/static/js/verif.js?v=2" defer></script>{% endif %}
 {% if settings.foreverdb_tooltips %}<script src="https://foreverdb.net/embed/tooltips.js" async></script>{% endif %}
 </body>
 </html>

@@ -63,8 +63,14 @@ def browser_token(request: Request) -> Response:
 
 @router.get("/robots.txt", include_in_schema=False)
 def robots():
-    lines = ["User-agent: *", "Allow: /$", "Allow: /static/", "Disallow: /"]
+    lines = ["User-agent: *", "Allow: /$", "Allow: /confidentialite$", "Allow: /static/", "Disallow: /"]
     return PlainTextResponse(chr(10).join(lines) + chr(10), headers={"Cache-Control": "public, max-age=86400"})
+
+
+@router.get("/confidentialite")
+def privacy(request: Request, user: User | None = Depends(optional_user)):
+    """Information sur les cookies et les données : lisible sans compte."""
+    return render(request, "privacy.html", user)
 
 
 @router.get("/auth/login")

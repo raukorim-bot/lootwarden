@@ -67,7 +67,8 @@ def test_pages_carry_the_script_and_robots_txt_only_opens_the_home_page(browser,
     assert '<script src="/static/js/verif.js' in anonymous.get("/").text
     assert "sr_verif" in anonymous.get("/static/js/verif.js").text
     robots = anonymous.get("/robots.txt")
-    assert robots.text.splitlines() == ["User-agent: *", "Allow: /$", "Allow: /static/", "Disallow: /"]
+    assert robots.text.splitlines() == ["User-agent: *", "Allow: /$", "Allow: /confidentialite$", "Allow: /static/",
+                                       "Disallow: /"]
     assert '<meta name="robots" content="noindex">' in world.admin.get("/raids").text
     assert '<meta name="robots"' not in anonymous.get("/").text
 
