@@ -43,6 +43,8 @@
       <input name="name" placeholder="Prénom-Nom d'un personnage" required><button class="btn small">Tester l'armurerie</button></form>
     <form method="post" action="/admin/test/foreverdb" class="inline">{{ csrf_field() }}
       <input name="ref" placeholder="Référence d'instance" value="onyxias-lair" required><button class="btn small">Tester ForeverDB</button></form>
+    <form method="post" action="/admin/test/discord" class="inline" style="margin-top:10px">{{ csrf_field() }}
+      <button class="btn small">Envoyer un message de test sur Discord</button></form>
     <p class="muted small" style="margin-top:8px">Ces tests n'enregistrent rien : ils disent seulement si la clé fonctionne et ce qui a été lu.</p>
     {% endif %}
   </div>

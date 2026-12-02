@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Re
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from . import external, loot
+from . import external, loot, notify
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, flash, now_local, officer, render
@@ -49,6 +49,7 @@ def admin_home(request: Request, user: User = Depends(officer), db: Session = De
         ("Administrateurs désignés", bool(settings.admin_ids), "ADMIN_DISCORD_IDS"),
         ("Armurerie Battle.net", settings.blizzard_ready, "BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET"),
         ("Tables de butin ForeverDB", bool(settings.foreverdb_api_key), "FOREVERDB_API_KEY"),
+        ("Annonces Discord", notify.enabled(), "DISCORD_WEBHOOK_URL — adresse du webhook du salon d'annonces"),
         ("Cookies réservés au HTTPS", settings.cookie_secure, "COOKIE_SECURE=true en production"),
         ("Connexion de test coupée", not settings.dev_login, "DEV_LOGIN=false en production"),
     ]
@@ -75,6 +76,17 @@ def test_armory(request: Request, name: str = Form(...), user: User = Depends(ad
     else:
         label = CLASSES.get(found["wow_class"], "classe non reconnue")
         flash(request, f"Armurerie : {found['name']}, {label}, niveau {found['level']}.")
+    return back("/admin#diagnostic")
+
+
+@router.post("/admin/test/discord")
+def test_webhook(request: Request, user: User = Depends(admin)):
+    if not notify.enabled():
+        flash(request, "Discord : DISCORD_WEBHOOK_URL est vide ou n'est pas une adresse de webhook Discord.", "err")
+    elif notify._post(notify.payload(f"✅ Les annonces de {get_settings().site_name} arrivent bien dans ce salon.")):
+        flash(request, "Discord : message de test envoyé.")
+    else:
+        flash(request, "Discord : le webhook a refusé le message (adresse révoquée ou salon supprimé ?).", "err")
     return back("/admin#diagnostic")
 
 

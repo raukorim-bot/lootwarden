@@ -14,6 +14,8 @@ avec bonus de chance cumulatif), compatible avec l'addon [Gargul](https://github
   Il monte à chaque raid où l'objet est réservé sans être obtenu, et retombe à zéro quand il est gagné.
 - **Export Gargul** en un clic, et page « Raid en direct » pour attribuer le butin avec le bonus exact.
 - **Historique** de toutes les attributions.
+- **Annonces Discord** par webhook : raid créé, rappel avant la fermeture des réserves (les inscrits sans
+  réserve sont mentionnés, une seule fois par raid), réserves verrouillées, butin du raid terminé.
 - **Administration** réunie sur une page : règles, bonus en cours et corrections à la main (reprise d'un ancien
   tableau), membres et rangs, joueurs invités sans compte Discord, transfert de personnage, compte bloqué,
   duplication d'un raid d'une semaine sur l'autre, état de la configuration, tests des connexions et journal

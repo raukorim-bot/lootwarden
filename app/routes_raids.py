@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from . import gargul
+from . import gargul, notify
 from .config import get_settings
 from .db import get_db
 from .deps import audit, back, current_user, flash, now_local, officer, render, to_timestamp
@@ -64,7 +64,12 @@ def _set_status(db: Session, raid: Raid, status: str) -> None:
         for s in raid.signups:
             if s.present is None:
                 s.present = s.status in ("signed", "confirmed")
+    changed = raid.status != status
     raid.status = status
+    if changed and status == "locked":
+        notify.dispatch(notify.raid_locked(raid))
+    elif changed and status == "done":
+        notify.dispatch(notify.raid_done(raid))
 
 
 def _parse_dt(value: str) -> datetime | None:
@@ -104,6 +109,7 @@ def raid_create(request: Request, instance_id: int = Form(...), title: str = For
                 starts_at=start, lock_at=_parse_dt(lock_at), note=note.strip()[:2000], created_by=user.id)
     db.add(raid)
     db.commit()
+    notify.dispatch(notify.raid_created(raid))
     flash(request, "Raid créé.")
     return back(f"/raids/{raid.public_id}")
 
@@ -307,6 +313,23 @@ def raid_delete(request: Request, pid: str, user: User = Depends(officer), db: S
     return back("/raids")
 
 
+@router.post("/{pid}/rappel")
+def raid_remind(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Rappel Discord envoyé à la main par un officier."""
+    raid = _raid(db, pid)
+    if not notify.enabled():
+        flash(request, "Le webhook Discord n'est pas configuré (DISCORD_WEBHOOK_URL).", "err")
+    elif raid.status != "open":
+        flash(request, "Les réserves de ce raid ne sont plus ouvertes.", "err")
+    else:
+        raid.reminded_at = now_local()
+        audit(db, user, "raid.rappel", raid.title)
+        db.commit()
+        notify.dispatch(notify.raid_reminder(raid))
+        flash(request, "Rappel envoyé sur Discord.")
+    return back(f"/raids/{pid}")
+
+
 @router.post("/{pid}/dupliquer")
 def raid_duplicate(request: Request, pid: str, days: int = Form(7), copy_roster: str = Form(""),
                    copy_reserves: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
@@ -335,6 +358,7 @@ def raid_duplicate(request: Request, pid: str, days: int = Form(7), copy_roster:
         db.add(HardReserve(raid_id=copy.id, item_id=h.item_id, for_name=h.for_name, note=h.note))
     audit(db, user, "raid.duplication", f"{raid.title} -> {copy.starts_at:%d/%m/%Y}")
     db.commit()
+    notify.dispatch(notify.raid_created(copy))
     flash(request, "Raid dupliqué : vérifiez la date et le roster.")
     return back(f"/raids/{copy.public_id}")
 

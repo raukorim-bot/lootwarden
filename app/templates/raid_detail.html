@@ -123,6 +123,7 @@
     {% for key, label in {'open': 'Rouvrir les réserves', 'locked': 'Verrouiller les réserves', 'done': 'Terminer le raid'}.items() if key != raid.status %}
     <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<button class="btn" name="status" value="{{ key }}">{{ label }}</button></form>
     {% endfor %}
+    {% if raid.status == 'open' %}<form method="post" action="/raids/{{ raid.public_id }}/rappel" class="inline" data-confirm="Envoyer un rappel sur Discord aux inscrits sans réserve ?">{{ csrf_field() }}<button class="btn">Rappel Discord</button></form>{% endif %}
     <form method="post" action="/raids/{{ raid.public_id }}/supprimer" class="inline" data-confirm="Supprimer ce raid, ses inscriptions et ses réserves ?">{{ csrf_field() }}<button class="btn danger">Supprimer</button></form>
   </div>
   <p class="muted small">« Terminer » fige les présences : c'est ce qui fait monter le bonus des réserves non servies.</p>

@@ -11,7 +11,7 @@ from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import loot, routes_admin, routes_core, routes_raids
+from . import loot, notify, routes_admin, routes_core, routes_raids
 from .config import get_settings
 from .db import init_engine
 from .deps import NeedLogin, back, csrf_check, flash, render
@@ -41,6 +41,7 @@ def create_app(background: bool = True) -> FastAPI:
         stop = threading.Event()
         if background:
             loot.start_background_sync(stop)
+            notify.start_reminder_loop(stop)
         yield
         stop.set()
 

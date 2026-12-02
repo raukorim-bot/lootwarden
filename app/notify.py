@@ -1,0 +1,161 @@
+"""Annonces dans un salon Discord par webhook : un message par événement, jamais de rafale.
+
+Un webhook suffit pour annoncer (raid créé, rappel avant le verrouillage, réserves verrouillées, butin du
+raid) : pas de bot à héberger ni de jeton à garder. Sans DISCORD_WEBHOOK_URL, rien n'est envoyé.
+"""
+
+import logging
+import threading
+from datetime import timedelta
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from .config import get_settings
+from .models import Raid, Signup
+
+log = logging.getLogger("srplus.notify")
+ALLOWED_PREFIXES = ("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")
+MAX_LENGTH = 1900
+
+
+def enabled() -> bool:
+    return get_settings().discord_webhook_url.startswith(ALLOWED_PREFIXES)
+
+
+def _post(payload: dict) -> bool:
+    try:
+        r = httpx.post(get_settings().discord_webhook_url, json=payload, timeout=10)
+        if r.status_code >= 300:
+            log.warning("webhook Discord : réponse %s", r.status_code)
+        return r.status_code < 300
+    except httpx.HTTPError as exc:
+        log.warning("webhook Discord injoignable : %s", type(exc).__name__)
+        return False
+
+
+def payload(content: str, mention_ids: list[str] | None = None) -> dict:
+    if len(content) > MAX_LENGTH:
+        content = content[:MAX_LENGTH].rsplit("\n", 1)[0] + "\n…"
+    # Seuls les joueurs explicitement visés sont notifiés : ni @everyone, ni rôle, quel que soit le texte.
+    return {"content": content, "allowed_mentions": {"parse": [], "users": (mention_ids or [])[:100]}}
+
+
+def dispatch(message: dict) -> None:
+    """Envoie sans bloquer la requête en cours. Ne fait rien si le webhook n'est pas configuré."""
+    if enabled():
+        threading.Thread(target=_post, args=(message,), daemon=True).start()
+
+
+def raid_url(raid: Raid) -> str:
+    return f"{get_settings().public_url.rstrip('/')}/raids/{raid.public_id}"
+
+
+def _when(value) -> str:
+    days = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+    return f"{days[value.weekday()]} {value:%d/%m} à {value:%H:%M}"
+
+
+def _clean(text: str) -> str:
+    """Neutralise la mise en forme et les mentions dans un nom saisi par un joueur."""
+    return "".join(c for c in text if c not in "*_`~|@<>\\").strip()
+
+
+def _missing(raid: Raid) -> list[Signup]:
+    """Inscrits sans aucune réserve."""
+    reserved = {r.character_id for r in raid.reserves}
+    return [s for s in raid.signups if s.status in ("signed", "confirmed") and s.character_id not in reserved]
+
+
+def _mentions(signups: list[Signup]) -> tuple[str, list[str]]:
+    """Mentionne les joueurs qui ont un vrai compte Discord, nomme les autres."""
+    parts, ids = [], []
+    for s in signups:
+        discord_id = s.character.user.discord_id
+        if discord_id.isdigit():
+            parts.append(f"<@{discord_id}>")
+            ids.append(discord_id)
+        else:
+            parts.append(_clean(s.character.name))
+    return ", ".join(parts), ids
+
+
+def raid_created(raid: Raid) -> dict:
+    lines = [f"📅 **Nouveau raid : {_clean(raid.title)}** — {_clean(raid.instance.name)}, {_when(raid.starts_at)}."]
+    if raid.lock_at:
+        lines.append(f"Réserves ouvertes jusqu'au {_when(raid.lock_at)}.")
+    lines.append(f"Inscription et réserves : {raid_url(raid)}")
+    return payload("\n".join(lines))
+
+
+def raid_reminder(raid: Raid) -> dict:
+    deadline = raid.lock_at or raid.starts_at
+    lines = [f"⏰ **{_clean(raid.title)}** : les réserves ferment {_when(deadline)}."]
+    names, ids = _mentions(_missing(raid))
+    if names:
+        lines.append(f"Il manque celles de : {names}")
+    lines.append(raid_url(raid))
+    return payload("\n".join(lines), ids)
+
+
+def raid_locked(raid: Raid) -> dict:
+    present = [s for s in raid.signups if s.status in ("signed", "confirmed")]
+    lines = [f"🔒 **{_clean(raid.title)}** : réserves verrouillées. {len(present)} inscrit(s), "
+             f"{len(raid.reserves)} jeton(s) posé(s)."]
+    missing = ", ".join(_clean(s.character.name) for s in _missing(raid))
+    if missing:
+        lines.append(f"Sans réserve : {missing}")
+    lines.append(raid_url(raid))
+    return payload("\n".join(lines))
+
+
+def raid_done(raid: Raid) -> dict:
+    lines = [f"🏆 **{_clean(raid.title)}** terminé."]
+    for a in sorted(raid.awards, key=lambda a: a.id):
+        bonus = f" (bonus +{a.bonus})" if a.bonus else ""
+        lines.append(f"• {_clean(a.item.name)} → {_clean(a.character.name)}{bonus}")
+    if not raid.awards:
+        lines.append("Aucun objet attribué.")
+    lines.append(f"Historique : {get_settings().public_url.rstrip('/')}/historique")
+    return payload("\n".join(lines))
+
+
+def send_due_reminders(db: Session, now) -> int:
+    """Un rappel, une seule fois par raid, dans les heures qui précèdent la fermeture des réserves."""
+    hours = get_settings().reminder_hours
+    if hours <= 0 or not enabled():
+        return 0
+    sent = 0
+    raids = db.scalars(
+        select(Raid).where(Raid.status == "open", Raid.reminded_at.is_(None))
+        .options(selectinload(Raid.signups).selectinload(Signup.character), selectinload(Raid.reserves),
+                 selectinload(Raid.instance))
+    ).all()
+    for raid in raids:
+        deadline = raid.lock_at or raid.starts_at
+        if deadline - timedelta(hours=hours) <= now < deadline:
+            raid.reminded_at = now  # marqué avant l'envoi : au pire un rappel manque, jamais deux
+            db.commit()
+            dispatch(raid_reminder(raid))
+            sent += 1
+    return sent
+
+
+def start_reminder_loop(stop: threading.Event) -> threading.Thread | None:
+    if not enabled() or get_settings().reminder_hours <= 0:
+        return None
+    from .db import session_factory
+    from .deps import now_local
+
+    def loop():
+        while not stop.wait(300):
+            try:
+                with session_factory()() as db:
+                    send_due_reminders(db, now_local())
+            except Exception:
+                log.exception("rappels Discord")
+
+    thread = threading.Thread(target=loop, name="discord-reminders", daemon=True)
+    thread.start()
+    return thread

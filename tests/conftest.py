@@ -1,7 +1,8 @@
 import os
 
 os.environ.update(DATABASE_URL="sqlite:///:memory:", DEV_LOGIN="true", SECRET_KEY="test", COOKIE_SECURE="false",
-                  DISCORD_CLIENT_ID="", BLIZZARD_CLIENT_ID="", FOREVERDB_API_KEY="", DISCORD_OFFICER_ROLE_IDS="")
+                  DISCORD_CLIENT_ID="", BLIZZARD_CLIENT_ID="", FOREVERDB_API_KEY="", DISCORD_OFFICER_ROLE_IDS="",
+                  DISCORD_WEBHOOK_URL="")
 
 import re
 

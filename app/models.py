@@ -114,6 +114,8 @@ class Raid(Base):
     rules: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Vrai si un officier a donné à ce raid des règles différentes de celles de la guilde.
     custom_rules: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Date du rappel Discord déjà envoyé pour ce raid (un seul par raid).
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     instance: Mapped[Instance] = relationship()

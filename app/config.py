@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # Sans DISCORD_GUILD_ID, la connexion est refusée, sauf si ce réglage l'ouvre à tout compte Discord.
     discord_open_login: bool = False
     admin_discord_ids: str = ""
+    # Webhook du salon où annoncer les raids (vide = aucune annonce).
+    discord_webhook_url: str = ""
+    # Heures avant la fermeture des réserves où part le rappel, une fois par raid (0 = pas de rappel).
+    reminder_hours: float = 24
 
     blizzard_client_id: str = ""
     blizzard_client_secret: str = ""
