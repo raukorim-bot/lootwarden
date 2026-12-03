@@ -76,7 +76,11 @@ def sync_instance(db: Session, instance: Instance) -> str:
     except external.ExternalError as exc:
         # Une instance pas encore dans la base de ForeverDB n'est pas une panne : on réessaiera au prochain passage.
         waiting = "ne connaît pas encore" in str(exc)
-        instance.sync_status = f"En attente : {exc} Nouvel essai automatique toutes les {get_settings().loot_sync_hours:g} h."             if waiting else f"Échec : {exc}"
+        if waiting:
+            instance.sync_status = (f"En attente : {exc} Nouvel essai automatique toutes les "
+                                    f"{get_settings().loot_sync_hours:g} h.")
+        else:
+            instance.sync_status = f"Échec : {exc}"
     except Exception as exc:  # réseau, JSON : on garde la table en place
         log.exception("synchronisation %s", instance.slug)
         instance.sync_status = f"Échec : {type(exc).__name__}"
