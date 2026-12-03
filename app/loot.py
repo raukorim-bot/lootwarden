@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from . import external
 from .config import get_settings
 from .db import session_factory
-from .models import Instance, InstanceItem, Item
+from .models import HardReserve, Instance, InstanceItem, Item, Raid, Reserve
 
 log = logging.getLogger("srplus.loot")
 
@@ -30,7 +30,12 @@ def upsert_loot(db: Session, instance: Instance, rows: list[dict], manual: bool)
             if row.get(attr):
                 setattr(item, attr, row[attr])
         key = (row["id"], row.get("boss", ""))
-        if key not in existing:
+        if key in existing:
+            if row.get("chance") is not None:
+                for li in instance.loot:
+                    if (li.item_id, li.boss) == key and not li.manual:
+                        li.chance = row["chance"]
+        else:
             db.add(InstanceItem(instance_id=instance.id, item_id=row["id"], boss=row.get("boss", ""),
                                 chance=row.get("chance"), manual=manual))
             existing.add(key)
@@ -57,6 +62,28 @@ def parse_manual(text: str) -> tuple[list[dict], list[str]]:
     return rows, errors
 
 
+def wanted(row: dict) -> bool:
+    """Un objet vu dans Forever est repris dès la qualité réglée ; un objet seulement connu de Classic, plus haut."""
+    s = get_settings()
+    floor = s.foreverdb_min_quality if row.get("source", "seen") == "seen" else s.foreverdb_classic_min_quality
+    return row.get("quality", 4) >= floor
+
+
+def drop_stale(db: Session, instance: Instance, rows: list[dict]) -> int:
+    """Retire les lignes lues autrefois chez ForeverDB et qu'il ne publie plus, sauf objet saisi à la main ou réservé."""
+    current = {(row["id"], row.get("boss", "")) for row in rows}
+    reserved = set()
+    for model in (Reserve, HardReserve):
+        reserved.update(db.scalars(select(model.item_id).join(Raid).where(Raid.instance_id == instance.id)).all())
+    removed = 0
+    for li in list(instance.loot):
+        if not li.manual and (li.item_id, li.boss) not in current and li.item_id not in reserved:
+            instance.loot.remove(li)
+            db.delete(li)
+            removed += 1
+    return removed
+
+
 def sync_instance(db: Session, instance: Instance) -> str:
     """Synchronise une instance depuis ForeverDB. Rend le message d'état (aussi stocké)."""
     try:
@@ -65,9 +92,20 @@ def sync_instance(db: Session, instance: Instance) -> str:
         if sheet["bosses"]:
             instance.bosses = chr(10).join(sheet["bosses"])
         instance.synced_at = datetime.utcnow()
-        if sheet["items"]:
-            added = upsert_loot(db, instance, sheet["items"], manual=False)
-            instance.sync_status = f"OK : {len(sheet['items'])} objets lus, {added} ajoutés."
+        rows = [row for row in sheet["items"] if wanted(row)]
+        if rows:
+            added = upsert_loot(db, instance, rows, manual=False)
+            removed = drop_stale(db, instance, rows)
+            unconfirmed = sum(1 for row in rows if row.get("source", "seen") != "seen")
+            instance.sync_status = f"OK : {len(rows)} objets lus, {added} ajoutés."
+            if removed:
+                instance.sync_status += f" {removed} retirés (ForeverDB ne les publie plus)."
+            if unconfirmed:
+                instance.sync_status += (f" {unconfirmed} viennent de Classic et ne sont pas encore confirmés dans "
+                                         "Forever : à vérifier.")
+        elif sheet["items"]:
+            instance.sync_status = (f"ForeverDB publie {len(sheet['items'])} objets pour cette instance, aucun de la "
+                                    "qualité retenue (FOREVERDB_MIN_QUALITY, FOREVERDB_CLASSIC_MIN_QUALITY).")
         else:
             known = f"{sheet['seen']} vus dans Forever, {sheet['classic']} connus de Classic"
             bosses = f" Boss : {', '.join(sheet['bosses'])}." if sheet["bosses"] else ""

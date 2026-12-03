@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     # Identifiant développeur ForeverDB (dev-XXXX) : publié sur le site pour que ForeverDB vérifie la clé.
     foreverdb_developer_id: str = ""
     loot_sync_hours: float = 12
+    # Qualité minimale reprise (2 inhabituel, 3 rare, 4 épique) : objets vus dans Forever, puis objets seulement
+    # connus de Classic, moins sûrs (6 = n'en reprendre aucun).
+    foreverdb_min_quality: int = 3
+    foreverdb_classic_min_quality: int = 4
     # Charge le script d'infobulles de foreverdb.net (un script tiers, exécuté dans les pages du site).
     foreverdb_tooltips: bool = False
 

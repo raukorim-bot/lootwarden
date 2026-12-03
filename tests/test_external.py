@@ -32,8 +32,26 @@ class FakeForeverDB:
               "loot": {"seenInForever": 0, "classicOnly": 82, "clientClues": 0}, "bosses": ["Onyxia"],
               "notableLoot": [{"itemId": 11302, "name": "Uther's Strength", "why": ["top pick"]}]}
 
-    def __init__(self):
+    # Forme de `?loot=full`, relevée le 03/12/2026.
+    FULL = {"bosses": [{"name": "Onyxia", "order": 1, "encounterId": 1084, "loot": [
+        {"itemId": 18422, "name": "Tête d'Onyxia", "quality": "Epic", "qualityId": 4, "slot": None, "classes": None,
+         "icon": "https://foreverdb.net/icons/134153.webp", "source": "classic", "seenInForever": False,
+         "dropChancePercent": 100.0},
+        {"itemId": 18705, "name": "Tendon de dragon noir adulte", "quality": "Epic", "qualityId": 4, "slot": None,
+         "classes": ["Hunter"], "icon": "", "source": "classic", "dropChancePercent": 40.0},
+        {"itemId": 13053, "name": "Doombringer", "quality": "Rare", "qualityId": 3, "slot": "Two-Hand", "classes": None,
+         "icon": "", "source": "classic", "dropChancePercent": 2.52},
+        {"itemId": 271202, "name": "Brassards", "quality": "Rare", "qualityId": 3, "slot": "Wrist", "classes": None,
+         "icon": "", "source": "seen", "seenInForever": True, "timesSeen": 11, "dropChancePercent": 45.83}]}],
+        "trashLoot": [{"itemId": 2976, "name": "Gants de chasse", "quality": "Uncommon", "qualityId": 2,
+                       "slot": "Hands", "classes": None, "icon": "", "source": "seen", "from": "Gardien"},
+                      {"itemId": 2977, "name": "Bague", "quality": "Rare", "qualityId": 3, "slot": "Finger",
+                       "classes": None, "icon": "", "source": "seen", "from": "Gardien"}],
+        "lootCount": 6, "build": "1.60.1.71139"}
+
+    def __init__(self, full=False):
         self.calls = []
+        self.full = self.FULL if full else {}
 
     def __enter__(self):
         return self
@@ -48,7 +66,7 @@ class FakeForeverDB:
             page = [{"id": 409, "name": "Cœur du Magma", "nameEn": "Molten Core"}, self.ONYXIA]
             return Reply(200, {"data": page if not params.get("offset") else [], "meta": {"total": 2}})
         if path == "/dungeons/249":
-            return Reply(200, {"data": self.ONYXIA})
+            return Reply(200, {"data": {**self.ONYXIA, **self.full} if params.get("loot") == "full" else self.ONYXIA})
         if path == "/items/15138":
             return Reply(200, {"data": {"id": 15138, "name": "Cape en écailles d'Onyxia", "qualityId": 3,
                                         "inventoryTypeId": 16, "inventoryType": "Back", "icon": "https://foreverdb.net/icons/1.webp"}})
@@ -68,7 +86,7 @@ def test_foreverdb_real_shapes(monkeypatch):
     sheet = external.foreverdb_dungeon("onyxias-lair")  # un nom : retrouvé dans la liste, quelle que soit la ponctuation
     assert sheet == {"id": "249", "name": "Repaire d'Onyxia", "bosses": ["Onyxia"], "items": [], "seen": 0, "classic": 82}
     url, params, headers = api.calls[-1]
-    assert url == "https://api.foreverdb.net/api/v1/dungeons/249" and params == {"lang": "fr"}
+    assert url == "https://api.foreverdb.net/api/v1/dungeons/249" and params == {"lang": "fr", "loot": "full"}
     assert headers == {"X-API-Key": "fdb_test"}
     api.calls.clear()
     assert external.foreverdb_dungeon("249")["bosses"] == ["Onyxia"] and len(api.calls) == 1  # un numéro : un seul appel
@@ -114,6 +132,47 @@ def test_sync_says_plainly_when_the_api_has_no_loot_yet(world, monkeypatch):
     found = world.admin.get("/recherche-objets?q=cape").json()
     assert found["items"][0]["id"] == 15138 and world.admin.get("/recherche-objets?q=ca").json() == {"items": []}
     assert world.players["Alice"].get("/recherche-objets?q=cape").status_code == 403
+
+
+def test_full_loot_is_read_by_boss_and_filtered_by_quality(world, monkeypatch):
+    from app.config import get_settings
+    api = FakeForeverDB(full=True)
+    monkeypatch.setattr(get_settings(), "foreverdb_api_key", "fdb_test")
+    monkeypatch.setattr(external, "_client", lambda **kw: api)
+    items = {i["id"]: i for i in external.foreverdb_dungeon("249")["items"]}
+    assert len(items) == 6
+    assert (items[13053]["quality"], items[13053]["slot"], items[13053]["source"]) == (3, "Arme à deux mains", "classic")
+    assert (items[18705]["classes"], items[18705]["chance"], items[18705]["boss"]) == ("hunter", 40.0, "Onyxia")
+    assert (items[2977]["boss"], items[2977]["slot"], items[2977]["source"]) == ("Hors boss", "Doigt", "seen")
+
+    def synced():
+        world.admin.post("/butin/onyxias-lair/synchroniser", {})
+        world.session.expire_all()
+        ony = world.session.scalar(world.select(world.m.Instance).where(world.m.Instance.slug == "onyxias-lair"))
+        return ony, {(li.item_id, li.boss) for li in ony.loot if not li.manual}
+
+    # Vu dans Forever : dès le rare. Connu de Classic seulement : épique. L'inhabituel reste dehors.
+    ony, auto = synced()
+    assert auto == {(18422, "Onyxia"), (18705, "Onyxia"), (271202, "Onyxia"), (2977, "Hors boss")}
+    assert ony.sync_status == ("OK : 4 objets lus, 4 ajoutés. 2 viennent de Classic et ne sont pas encore confirmés "
+                               "dans Forever : à vérifier.")
+    assert world.session.get(world.m.Item, 18705).classes == "hunter"
+    manual = sum(1 for li in ony.loot if li.manual)
+    # ForeverDB retire un objet : la ligne part, sauf si quelqu'un l'a réservé ; la saisie manuelle ne bouge pas.
+    raid = world.m.Raid(public_id="stale1", title="Ony", instance_id=ony.id, starts_at=ony.synced_at)
+    world.session.add(raid)
+    world.session.flush()
+    world.session.add(world.m.HardReserve(raid_id=raid.id, item_id=18705))
+    world.session.commit()
+    monkeypatch.setattr(api, "full", {**api.FULL, "bosses": [{"name": "Onyxia", "loot": api.FULL["bosses"][0]["loot"][3:]}]})
+    ony, auto = synced()
+    assert auto == {(18705, "Onyxia"), (271202, "Onyxia"), (2977, "Hors boss")}
+    assert "1 retirés" in ony.sync_status and sum(1 for li in ony.loot if li.manual) == manual
+    # Réglage : ne rien reprendre de Classic, tout prendre de Forever.
+    monkeypatch.setattr(get_settings(), "foreverdb_min_quality", 2)
+    assert (2976, "Hors boss") in synced()[1]
+    monkeypatch.setattr(get_settings(), "foreverdb_min_quality", 6)
+    assert synced()[0].sync_status.startswith("ForeverDB publie 3 objets pour cette instance, aucun de la qualité retenue")
 
 
 def test_foreverdb_parser_survives_unknown_shapes():

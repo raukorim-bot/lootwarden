@@ -230,11 +230,14 @@ tables y sont effacées).
 
 ## Limites connues
 
-- **ForeverDB ne publie pas encore le butin des raids par son API** : la fiche d'une instance donne le nom
-  des boss, pas ses objets. La synchronisation retient donc les boss, et dit clairement que le butin manque ;
-  elle l'importera sans changement de code si l'API le publie un jour sous `bosses[].loot`. En attendant, un
-  officier ajoute chaque objet par son numéro : le nom français, la qualité, l'emplacement et l'icône
-  viennent de ForeverDB. Les objets que le jeu cache encore n'ont pas de nom : il se saisit à la main.
+- **Butin ForeverDB** : la synchronisation lit le butin complet de chaque instance, boss par boss
+  (`/dungeons/{id}?loot=full`), toutes les `LOOT_SYNC_HOURS` heures. Un objet vu en jeu par les joueurs de
+  ForeverDB est repris dès la qualité `FOREVERDB_MIN_QUALITY` (rare par défaut). Tant qu'un raid n'a pas été
+  ouvert, ForeverDB ne connaît que les données de Classic, non confirmées et parfois fausses : seuls les
+  épiques en sont repris (`FOREVERDB_CLASSIC_MIN_QUALITY`), et la page de l'instance le signale. Un objet que
+  ForeverDB cesse de publier est retiré, sauf s'il a été saisi à la main ou réservé. Une instance absente de
+  leur base est réessayée à chaque passage ; en attendant, un officier ajoute les objets par leur numéro.
+  Les objets que le jeu cache encore n'ont pas de nom : il se saisit à la main.
 - L'API Battle.net de WoW: Forever n'est pas documentée par Blizzard : la lecture de l'armurerie est écrite
   de façon tolérante, et n'a pas encore été confrontée à un vrai personnage.
 - Le schéma de la base est créé au démarrage ; il n'y a pas encore de migrations.

@@ -170,24 +170,31 @@ def _item_from(raw: dict, boss: str) -> dict | None:
     inner = raw.get("item") if isinstance(raw.get("item"), dict) else {}
     merged = {**inner, **{k: v for k, v in raw.items() if k != "item"}}
     item_id = _first(merged, "itemId", "item_id", "id", "entry")
-    name = _first(merged, "name", "itemName", "title")
+    name = _first(merged, "name", "itemName", "title", "nameEn")
     try:
         item_id = int(item_id)
     except (TypeError, ValueError):
         return None
     if not name:
         return None
-    chance = _first(merged, "chance", "dropChance", "drop_chance", "rate")
+    chance = _first(merged, "dropChancePercent", "chance", "dropChance", "drop_chance", "rate")
+    quality = _first(merged, "qualityId", "quality", "rarity", default=4)
+    source = str(merged.get("source") or "")
     icon = _first(merged, "icon", "iconUrl", "icon_url", default="")
     slot = _first(merged, "slot", "slotName", "inventoryType", "inventory_type", default="")
+    slot = slot.get("name", "") if isinstance(slot, dict) else slot
     return {
-        "id": item_id, "name": str(name), "boss": boss or str(_first(merged, "boss", "bossName", "source", default="")),
-        "quality": int(_first(merged, "quality", "rarity", default=4)) if str(
-            _first(merged, "quality", "rarity", default=4)).isdigit() else 4,
-        "icon": str(icon), "slot": str(slot.get("name", "") if isinstance(slot, dict) else slot),
+        "id": item_id, "name": str(name), "boss": boss or str(_first(merged, "boss", "bossName", default="")),
+        "quality": int(quality) if str(quality).isdigit() and int(quality) <= 5 else 4,
+        "icon": str(icon), "slot": slot_label(None, slot) or str(slot),
+        # « seen » : vu dans Forever ; « classic » ou « clue » : repris de Classic ou du client, non confirmé.
+        "source": source if source in ("seen", "classic", "clue") else "seen",
         "classes": parse_classes(_first(merged, "classes", "allowableClasses", "requiredClasses", "classRestriction")),
         "chance": float(chance) if isinstance(chance, (int, float)) else None,
     }
+
+
+TRASH = "Hors boss"
 
 
 def parse_foreverdb_dungeon(payload: dict) -> list[dict]:
@@ -208,6 +215,9 @@ def parse_foreverdb_dungeon(payload: dict) -> list[dict]:
         flat = data["loot"]
     for raw in flat or []:
         if isinstance(raw, dict) and (item := _item_from(raw, "")):
+            items.append(item)
+    for raw in data.get("trashLoot") or []:  # créatures de l'instance, hors boss
+        if isinstance(raw, dict) and (item := _item_from(raw, TRASH)):
             items.append(item)
     return items
 
@@ -279,7 +289,7 @@ def foreverdb_dungeon(ref: str) -> dict:
     """Fiche d'une instance : numéro, nom, boss, objets publiés et compteurs de butin.
 
     `ref` est le numéro de l'instance chez ForeverDB, ou à défaut son nom (résolu par la liste des instances).
-    À ce jour l'API ne publie que le nom des boss ; si elle publie un jour le butin par boss, il est lu ici.
+    Le butin complet (par boss, plus les créatures de l'instance) vient avec `loot=full`.
     """
     ref = ref.strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ref):
@@ -289,7 +299,7 @@ def foreverdb_dungeon(ref: str) -> dict:
         if not found:
             raise ExternalError(f"ForeverDB ne connaît pas encore l'instance « {ref} ».")
         ref = str(found["id"])
-    payload = _foreverdb_get(f"/dungeons/{ref}")
+    payload = _foreverdb_get(f"/dungeons/{ref}", {"loot": "full"})
     data = payload.get("data", payload)
     if not isinstance(data, dict):
         raise ExternalError("Réponse de ForeverDB illisible.")
