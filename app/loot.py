@@ -60,12 +60,23 @@ def parse_manual(text: str) -> tuple[list[dict], list[str]]:
 def sync_instance(db: Session, instance: Instance) -> str:
     """Synchronise une instance depuis ForeverDB. Rend le message d'état (aussi stocké)."""
     try:
-        rows = external.foreverdb_dungeon(instance.source_ref or instance.slug)
-        added = upsert_loot(db, instance, rows, manual=False)
-        instance.sync_status = f"OK : {len(rows)} objets lus, {added} ajoutés."
+        sheet = external.foreverdb_dungeon(instance.source_ref or instance.slug)
+        instance.source_ref = sheet["id"]  # le numéro : plus de recherche par nom au passage suivant
+        if sheet["bosses"]:
+            instance.bosses = chr(10).join(sheet["bosses"])
         instance.synced_at = datetime.utcnow()
+        if sheet["items"]:
+            added = upsert_loot(db, instance, sheet["items"], manual=False)
+            instance.sync_status = f"OK : {len(sheet['items'])} objets lus, {added} ajoutés."
+        else:
+            known = f"{sheet['seen']} vus dans Forever, {sheet['classic']} connus de Classic"
+            bosses = f" Boss : {', '.join(sheet['bosses'])}." if sheet["bosses"] else ""
+            instance.sync_status = (f"ForeverDB ne publie pas encore le butin de cette instance ({known}).{bosses} "
+                                    "Ajoutez les objets ci-dessous en attendant.")
     except external.ExternalError as exc:
-        instance.sync_status = f"Échec : {exc}"
+        # Une instance pas encore dans la base de ForeverDB n'est pas une panne : on réessaiera au prochain passage.
+        waiting = "ne connaît pas encore" in str(exc)
+        instance.sync_status = f"En attente : {exc} Nouvel essai automatique toutes les {get_settings().loot_sync_hours:g} h."             if waiting else f"Échec : {exc}"
     except Exception as exc:  # réseau, JSON : on garde la table en place
         log.exception("synchronisation %s", instance.slug)
         instance.sync_status = f"Échec : {type(exc).__name__}"

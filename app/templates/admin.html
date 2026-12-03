@@ -42,7 +42,7 @@
     <form method="post" action="/admin/test/armurerie" class="inline" style="margin-bottom:10px">{{ csrf_field() }}
       <input name="name" placeholder="Prénom-Nom d'un personnage" required><button class="btn small">Tester l'armurerie</button></form>
     <form method="post" action="/admin/test/foreverdb" class="inline">{{ csrf_field() }}
-      <input name="ref" placeholder="Référence d'instance" value="onyxias-lair" required><button class="btn small">Tester ForeverDB</button></form>
+      <input name="ref" placeholder="Numéro ou nom de l'instance" value="249" required aria-label="Instance ForeverDB à tester"><button class="btn small">Tester ForeverDB</button></form>
     <form method="post" action="/admin/test/discord" class="inline" style="margin-top:10px">{{ csrf_field() }}
       <button class="btn small">Envoyer un message de test sur Discord</button></form>
     <form method="post" action="/admin/discord/commandes" class="inline" style="margin-top:10px">{{ csrf_field() }}

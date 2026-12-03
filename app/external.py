@@ -203,30 +203,128 @@ def parse_foreverdb_dungeon(payload: dict) -> list[dict]:
         for raw in _first(boss, "loot", "items", "drops", default=[]) or []:
             if isinstance(raw, dict) and (item := _item_from(raw, boss_name)):
                 items.append(item)
-    for raw in _first(data, "loot", "items", "drops", "notableLoot", default=[]) or []:
+    flat = _first(data, "items", "drops", default=[])
+    if not flat and isinstance(data.get("loot"), list):
+        flat = data["loot"]
+    for raw in flat or []:
         if isinstance(raw, dict) and (item := _item_from(raw, "")):
             items.append(item)
     return items
 
 
-def foreverdb_dungeon(ref: str) -> list[dict]:
+# Emplacements d'équipement : identifiant du jeu (inventoryTypeId) ou libellé anglais -> libellé affiché.
+SLOTS = {1: "Tête", 2: "Cou", 3: "Épaules", 4: "Chemise", 5: "Torse", 6: "Taille", 7: "Jambes", 8: "Pieds", 9: "Poignets",
+         10: "Mains", 11: "Doigt", 12: "Bijou", 13: "Arme à une main", 14: "Bouclier", 15: "À distance", 16: "Dos",
+         17: "Arme à deux mains", 19: "Tabard", 20: "Torse", 21: "Main droite", 22: "Main gauche",
+         23: "Tenu en main gauche", 25: "Arme de jet", 26: "À distance", 28: "Relique"}
+_SLOT_WORDS = {"head": 1, "neck": 2, "shoulder": 3, "shoulders": 3, "shirt": 4, "chest": 5, "waist": 6, "legs": 7,
+               "feet": 8, "wrist": 9, "wrists": 9, "hands": 10, "finger": 11, "trinket": 12, "one-hand": 13,
+               "shield": 14, "ranged": 15, "back": 16, "two-hand": 17, "tabard": 19, "robe": 20, "main hand": 21,
+               "off hand": 22, "held in off-hand": 23, "thrown": 25, "relic": 28}
+
+
+def slot_label(type_id, text: str = "") -> str:
+    if isinstance(type_id, int) and type_id in SLOTS:
+        return SLOTS[type_id]
+    return SLOTS.get(_SLOT_WORDS.get(str(text or "").strip().lower(), 0), "")
+
+
+def _foreverdb_get(path: str, params: dict | None = None) -> dict:
+    """Un appel à l'API ForeverDB. Lève ExternalError avec un message lisible par un officier."""
     s = get_settings()
     if not s.foreverdb_api_key:
         raise ExternalError("Clé ForeverDB absente (FOREVERDB_API_KEY).")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ref):
-        raise ExternalError("Référence d'instance invalide (lettres, chiffres et tirets seulement).")
+    query = dict(params or {})
+    if s.foreverdb_lang:
+        query["lang"] = s.foreverdb_lang
     with _client() as http:
-        r = http.get(f"{s.foreverdb_base_url.rstrip('/')}/dungeons/{ref}", headers={"X-API-Key": s.foreverdb_api_key})
+        r = http.get(f"{s.foreverdb_base_url.rstrip('/')}{path}", params=query, headers={"X-API-Key": s.foreverdb_api_key})
     if r.status_code == 404:
-        raise ExternalError(f"ForeverDB ne connaît pas l'instance « {ref} » (vérifier la référence).")
+        raise ExternalError("ForeverDB ne connaît pas cette référence.")
+    if r.status_code in (401, 403):
+        raise ExternalError("ForeverDB refuse la clé (révoquée, ou site non vérifié).")
+    if r.status_code == 402:
+        raise ExternalError("Quota gratuit ForeverDB dépassé pour aujourd'hui.")
     if r.status_code == 429:
         raise ExternalError("Quota ForeverDB atteint, nouvelle tentative au prochain passage.")
     if r.status_code != 200:
         raise ExternalError(f"ForeverDB a répondu {r.status_code}.")
-    payload = r.json()
-    items = parse_foreverdb_dungeon(payload)
-    if not items:
-        data = payload.get("data", payload)
-        keys = ", ".join(sorted(data)) if isinstance(data, dict) else type(data).__name__
-        raise ExternalError(f"Aucun objet lu dans la réponse de ForeverDB (champs reçus : {keys}).")
-    return items
+    return r.json()
+
+
+def _squash(text: str) -> str:
+    """« Onyxia's Lair » et « onyxias-lair » se comparent sans ponctuation."""
+    return re.sub(r"[^a-z0-9]", "", fold(text))
+
+
+def foreverdb_find_instance(name: str) -> dict | None:
+    """Cherche une instance par son nom dans la liste de ForeverDB (les instances y portent un numéro)."""
+    wanted = _squash(name)
+    if not wanted:
+        return None
+    offset = 0
+    for _ in range(5):
+        payload = _foreverdb_get("/dungeons", {"limit": 100, "offset": offset})
+        rows = payload.get("data") or []
+        for row in rows:
+            if isinstance(row, dict) and wanted in {_squash(str(row.get("name", ""))), _squash(str(row.get("nameEn", "")))}:
+                return row
+        offset += len(rows)
+        if not rows or offset >= int((payload.get("meta") or {}).get("total") or 0):
+            break
+    return None
+
+
+def foreverdb_dungeon(ref: str) -> dict:
+    """Fiche d'une instance : numéro, nom, boss, objets publiés et compteurs de butin.
+
+    `ref` est le numéro de l'instance chez ForeverDB, ou à défaut son nom (résolu par la liste des instances).
+    À ce jour l'API ne publie que le nom des boss ; si elle publie un jour le butin par boss, il est lu ici.
+    """
+    ref = ref.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ref):
+        raise ExternalError("Référence d'instance invalide (lettres, chiffres et tirets seulement).")
+    if not ref.isdigit():
+        found = foreverdb_find_instance(ref)
+        if not found:
+            raise ExternalError(f"ForeverDB ne connaît pas encore l'instance « {ref} ».")
+        ref = str(found["id"])
+    payload = _foreverdb_get(f"/dungeons/{ref}")
+    data = payload.get("data", payload)
+    if not isinstance(data, dict):
+        raise ExternalError("Réponse de ForeverDB illisible.")
+    bosses = []
+    for boss in data.get("bosses") or []:
+        name = boss if isinstance(boss, str) else str(_first(boss, "name", "title", default="")) if isinstance(boss, dict) else ""
+        if name and name not in bosses:
+            bosses.append(name)
+    counts = data.get("loot") if isinstance(data.get("loot"), dict) else {}
+    return {
+        "id": str(data.get("id") or ref), "name": str(data.get("name") or ""), "bosses": bosses,
+        "items": parse_foreverdb_dungeon(payload),
+        "seen": int(counts.get("seenInForever") or 0), "classic": int(counts.get("classicOnly") or 0),
+    }
+
+
+def _item_summary(data: dict) -> dict:
+    quality = data.get("qualityId")
+    return {
+        "id": int(data["id"]), "name": str(data.get("name") or ""),
+        "quality": quality if isinstance(quality, int) and 0 <= quality <= 5 else None,
+        "slot": slot_label(data.get("inventoryTypeId"), data.get("inventoryType") or data.get("slot") or ""),
+        "icon": str(data.get("icon") or ""), "hidden": bool(data.get("hidden")),
+    }
+
+
+def foreverdb_item(item_id: int) -> dict:
+    """Nom, qualité, emplacement et icône d'un objet. Un objet encore caché par le jeu n'a pas de nom."""
+    data = _foreverdb_get(f"/items/{int(item_id)}").get("data")
+    if not isinstance(data, dict) or "id" not in data:
+        raise ExternalError("Réponse de ForeverDB illisible.")
+    return _item_summary(data)
+
+
+def foreverdb_search(query: str, limit: int = 12) -> list[dict]:
+    """Objets dont le nom contient `query` (dans la langue réglée, ou en anglais)."""
+    rows = _foreverdb_get("/items", {"q": query.strip()[:60], "limit": max(1, min(limit, 25))}).get("data") or []
+    return [_item_summary(row) for row in rows if isinstance(row, dict) and "id" in row]

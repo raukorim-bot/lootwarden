@@ -70,7 +70,13 @@ class Instance(Base):
     source_ref: Mapped[str] = mapped_column(String(64), default="")
     synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     sync_status: Mapped[str] = mapped_column(Text, default="")
+    # Noms des boss lus sur ForeverDB, un par ligne : proposés à la saisie d'un objet.
+    bosses: Mapped[str | None] = mapped_column(Text, nullable=True)
     loot: Mapped[list["InstanceItem"]] = relationship(back_populates="instance", cascade="all, delete-orphan")
+
+    @property
+    def boss_names(self) -> list[str]:
+        return [b for b in (self.bosses or "").splitlines() if b]
 
 
 class Item(Base):

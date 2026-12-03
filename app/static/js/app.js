@@ -102,6 +102,45 @@
     check();
   });
 
+  // Ajout d'un objet au butin : on cherche par nom sur ForeverDB, un clic remplit le formulaire
+  document.querySelectorAll("[data-item-search]").forEach((input) => {
+    const list = input.parentElement.querySelector("ul"), form = input.closest("form");
+    let timer = null, last = "";
+    const close = () => { list.hidden = true; };
+    const fill = (item) => {
+      form.elements.name.value = item.name; form.elements.item_id.value = item.id;
+      if (item.quality !== null) form.elements.quality.value = String(item.quality);
+      if (item.slot) form.elements.slot.value = item.slot;
+      input.value = ""; close(); form.elements.boss.focus();
+    };
+    const show = (items, note) => {
+      list.replaceChildren(...items.map((item) => {
+        const li = document.createElement("li"); li.setAttribute("role", "option");
+        li.textContent = item.name + (item.slot ? " — " + item.slot : "");
+        li.className = "q" + (item.quality === null ? 1 : item.quality);
+        li.addEventListener("mousedown", (e) => { e.preventDefault(); fill(item); });
+        return li;
+      }));
+      if (!items.length) { const li = document.createElement("li"); li.className = "none"; li.textContent = note; list.append(li); }
+      list.hidden = false;
+    };
+    input.addEventListener("input", () => {
+      const q = input.value.trim();
+      clearTimeout(timer);
+      if (q.length < 3) { close(); return; }
+      timer = setTimeout(async () => {
+        last = q;
+        try {
+          const r = await fetch(input.dataset.itemSearch + "?q=" + encodeURIComponent(q), { credentials: "same-origin" });
+          const data = await r.json();
+          if (last === q) show(data.items || [], data.error || "Aucun objet trouvé : saisissez son numéro ci-dessous.");
+        } catch { show([], "Recherche indisponible : saisissez l'objet à la main."); }
+      }, 350);
+    });
+    input.addEventListener("blur", close);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); if (e.key === "Escape") close(); });
+  });
+
   // Modifications non enregistrées : le bouton d'enregistrement le signale, la page prévient avant d'être quittée
   document.querySelectorAll("form[data-guard]").forEach((form) => {
     let dirty = false, sending = false;

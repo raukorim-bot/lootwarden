@@ -455,10 +455,11 @@ def test_loot_tables_manual_and_foreverdb_sync(world, monkeypatch):
         asked.append(ref)
         if ref != "mc":
             raise external.ExternalError("instance inconnue")
-        return [{"id": 18814, "name": "Collier", "boss": "Ragnaros", "quality": 5, "icon": "", "slot": "Cou",
-                 "classes": "", "chance": 12.0},
-                {"id": 1, "name": "Épée", "boss": "Ragnaros", "quality": 4, "icon": "", "slot": "", "classes": "",
-                 "chance": None}]
+        items = [{"id": 18814, "name": "Collier", "boss": "Ragnaros", "quality": 5, "icon": "", "slot": "Cou",
+                  "classes": "", "chance": 12.0},
+                 {"id": 1, "name": "Épée", "boss": "Ragnaros", "quality": 4, "icon": "", "slot": "", "classes": "",
+                  "chance": None}]
+        return {"id": "409", "name": "Molten Core", "bosses": ["Ragnaros", "Garr"], "items": items, "seen": 2, "classic": 180}
 
     monkeypatch.setattr(external, "foreverdb_dungeon", fake)
     admin.post("/butin/coeur-du-magma/synchroniser", {})
@@ -467,6 +468,8 @@ def test_loot_tables_manual_and_foreverdb_sync(world, monkeypatch):
     rows = world.session.scalars(select(InstanceItem).where(InstanceItem.instance_id == mc.id)).all()
     assert sorted((r.item_id, r.boss, r.manual) for r in rows) == [(1, "Ragnaros", False), (18814, "Ragnaros", False)]
     assert mc.sync_status == "OK : 2 objets lus, 2 ajoutés." and mc.synced_at
+    assert mc.source_ref == "409" and mc.boss_names == ["Ragnaros", "Garr"]  # le numéro remplace le nom saisi
+    assert '<option value="Garr">' in admin.get("/butin/coeur-du-magma").text  # boss proposés à la saisie
     admin.post("/butin/coeur-du-magma/synchroniser", {})  # rejouée : aucun doublon
     world.session.expire_all()
     assert len(world.session.scalars(select(InstanceItem).where(InstanceItem.instance_id == mc.id)).all()) == 2
@@ -476,7 +479,7 @@ def test_loot_tables_manual_and_foreverdb_sync(world, monkeypatch):
     ony = world.session.scalar(select(Instance).where(Instance.slug == "onyxias-lair"))
     assert ony.sync_status == "Échec : instance inconnue" and len(ony.loot) == 4
     assert "onyxias-lair" in asked and "mc" in asked
-    assert "2 objets lus pour « mc », 1 boss" in admin.post("/admin/test/foreverdb", {"ref": "mc"}).text
+    assert "« Molten Core » (n° 409), 2 boss, 2 objets publiés" in admin.post("/admin/test/foreverdb", {"ref": "mc"}).text
     assert "ForeverDB : échec — instance inconnue" in admin.post("/admin/test/foreverdb", {"ref": "zz"}).text
     # Retrait d'un objet, réservé aux officiers.
     row = rows[0]

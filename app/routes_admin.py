@@ -106,12 +106,13 @@ def register_bot_commands(request: Request, user: User = Depends(admin), db: Ses
 @router.post("/admin/test/foreverdb")
 def test_foreverdb(request: Request, ref: str = Form(...), user: User = Depends(admin)):
     try:
-        rows = external.foreverdb_dungeon(ref.strip())
+        sheet = external.foreverdb_dungeon(ref.strip())
     except Exception as exc:
         flash(request, f"ForeverDB : échec — {exc or type(exc).__name__}", "err")
         return back("/admin#diagnostic")
-    bosses = sorted({r["boss"] for r in rows if r["boss"]})
-    flash(request, f"ForeverDB : {len(rows)} objets lus pour « {ref} », {len(bosses)} boss. Rien n'a été enregistré.")
+    flash(request, f"ForeverDB : « {sheet['name'] or ref} » (n° {sheet['id']}), {len(sheet['bosses'])} boss, "
+                   f"{len(sheet['items'])} objets publiés par l'API ({sheet['seen']} vus dans Forever, "
+                   f"{sheet['classic']} connus de Classic). Rien n'a été enregistré.")
     return back("/admin#diagnostic")
 
 

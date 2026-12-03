@@ -48,7 +48,10 @@ class Settings(BaseSettings):
     blizzard_locale: str = "fr_FR"
 
     foreverdb_api_key: str = ""
-    foreverdb_base_url: str = "https://foreverdb.net/api/v1"
+    # api.foreverdb.net : foreverdb.net passe par un contrôle anti-robots qui peut refuser un serveur.
+    foreverdb_base_url: str = "https://api.foreverdb.net/api/v1"
+    # Langue des noms d'objets (fr, de, es, es-MX ; vide = anglais).
+    foreverdb_lang: str = "fr"
     # Identifiant développeur ForeverDB (dev-XXXX) : publié sur le site pour que ForeverDB vérifie la clé.
     foreverdb_developer_id: str = ""
     loot_sync_hours: float = 12

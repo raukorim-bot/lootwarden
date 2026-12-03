@@ -286,7 +286,9 @@ def loot_by_boss(db: Session, instance: Instance) -> list[tuple[str, list[Instan
 @router.get("/butin/{slug}")
 def loot_instance(request: Request, slug: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     instance = _instance(db, slug)
-    return render(request, "loot_instance.html", user, instance=instance, groups=loot_by_boss(db, instance),
+    groups = loot_by_boss(db, instance)
+    bosses = list(dict.fromkeys(instance.boss_names + [boss for boss, _ in groups if boss]))
+    return render(request, "loot_instance.html", user, instance=instance, groups=groups, bosses=bosses,
                   foreverdb=bool(get_settings().foreverdb_api_key))
 
 
@@ -351,18 +353,41 @@ def import_loot(request: Request, slug: str, lines: str = Form(""), user: User =
     return back(f"/butin/{slug}")
 
 
+@router.get("/recherche-objets")
+def search_items(q: str = "", user: User = Depends(officer)):
+    """Objets de ForeverDB dont le nom contient `q` : alimente la recherche du formulaire d'ajout."""
+    if len(q.strip()) < 3 or not get_settings().foreverdb_api_key:
+        return {"items": []}
+    try:
+        return {"items": [i for i in external.foreverdb_search(q) if i["name"]]}
+    except Exception:
+        return {"items": [], "error": "ForeverDB ne répond pas."}
+
+
 @router.post("/butin/{slug}/objet")
-def add_loot_item(request: Request, slug: str, item_id: int = Form(...), name: str = Form(...), boss: str = Form(""),
-                  quality: int = Form(4), slot: str = Form(""), classes: list[str] = Form(default=[]),
+def add_loot_item(request: Request, slug: str, item_id: int = Form(...), name: str = Form(""), boss: str = Form(""),
+                  quality: str = Form(""), slot: str = Form(""), classes: list[str] = Form(default=[]),
                   user: User = Depends(officer), db: Session = Depends(get_db)):
-    """Un objet saisi champ par champ (la saisie en bloc reste possible à côté)."""
+    """Un objet saisi champ par champ ; ForeverDB complète ce qui manque (nom, qualité, emplacement, icône)."""
     instance = _instance(db, slug)
     name = " ".join(name.split())[:200]
+    known = {}
+    if item_id > 0 and get_settings().foreverdb_api_key:
+        try:
+            known = external.foreverdb_item(item_id)
+        except Exception:
+            known = {}
+    name = name or known.get("name", "")
     if item_id <= 0 or not name:
-        flash(request, "Indiquez l'identifiant de l'objet (le nombre dans son adresse sur ForeverDB) et son nom.", "err")
+        hidden = (" ForeverDB ne connaît pas encore son nom (objet caché par le jeu) : saisissez-le."
+                  if known.get("hidden") else "")
+        flash(request, "Indiquez l'identifiant de l'objet (le nombre dans son adresse sur ForeverDB) et son nom." + hidden,
+              "err")
         return back(f"/butin/{slug}#ajouter")
-    row = {"id": item_id, "name": name, "boss": " ".join(boss.split())[:100], "quality": max(0, min(quality, 5)),
-           "slot": slot.strip()[:64], "classes": ",".join(c for c in classes if c in CLASSES)}
+    grade = int(quality) if quality.isdigit() and int(quality) <= 5 else known.get("quality")
+    row = {"id": item_id, "name": name, "boss": " ".join(boss.split())[:100], "quality": 4 if grade is None else grade,
+           "slot": slot.strip()[:64] or known.get("slot", ""), "icon": known.get("icon", ""),
+           "classes": ",".join(c for c in classes if c in CLASSES)}
     added = loot.upsert_loot(db, instance, [row], manual=True)
     audit(db, user, "butin.objet", f"{instance.name} : {name}")
     db.commit()

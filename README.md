@@ -137,7 +137,7 @@ le conteneur. La page *Administration* indique ce qui est prêt et ce qui manque
 | Discord (annonces) | Paramètres du salon, Intégrations, Webhooks | `DISCORD_WEBHOOK_URL`, `REMINDER_HOURS` |
 | Battle.net | <https://develop.battle.net> | `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET` |
 | Discord (bot) | même application, onglets Bot et General Information | `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`, `DISCORD_CHANNEL_ID` |
-| ForeverDB | <https://foreverdb.net/developers> | `FOREVERDB_API_KEY` |
+| ForeverDB | <https://foreverdb.net/developers> | `FOREVERDB_API_KEY`, `FOREVERDB_DEVELOPER_ID`, `FOREVERDB_LANG` |
 
 Seul Discord est indispensable. Sans clé Battle.net ou ForeverDB, l'application fonctionne en saisie
 manuelle (personnages et butin).
@@ -230,9 +230,13 @@ tables y sont effacées).
 
 ## Limites connues
 
-- L'API Battle.net de WoW: Forever n'est pas documentée par Blizzard, et la forme exacte des réponses de
-  l'API ForeverDB non plus : ces deux lectures sont écrites de façon tolérante mais n'ont pas encore été
-  confrontées à de vraies clés.
+- **ForeverDB ne publie pas encore le butin des raids par son API** : la fiche d'une instance donne le nom
+  des boss, pas ses objets. La synchronisation retient donc les boss, et dit clairement que le butin manque ;
+  elle l'importera sans changement de code si l'API le publie un jour sous `bosses[].loot`. En attendant, un
+  officier ajoute chaque objet par son numéro : le nom français, la qualité, l'emplacement et l'icône
+  viennent de ForeverDB. Les objets que le jeu cache encore n'ont pas de nom : il se saisit à la main.
+- L'API Battle.net de WoW: Forever n'est pas documentée par Blizzard : la lecture de l'armurerie est écrite
+  de façon tolérante, et n'a pas encore été confrontée à un vrai personnage.
 - Le schéma de la base est créé au démarrage ; il n'y a pas encore de migrations.
 
 ## Licence
