@@ -49,6 +49,8 @@ class Settings(BaseSettings):
 
     foreverdb_api_key: str = ""
     foreverdb_base_url: str = "https://foreverdb.net/api/v1"
+    # Identifiant développeur ForeverDB (dev-XXXX) : publié sur le site pour que ForeverDB vérifie la clé.
+    foreverdb_developer_id: str = ""
     loot_sync_hours: float = 12
     # Charge le script d'infobulles de foreverdb.net (un script tiers, exécuté dans les pages du site).
     foreverdb_tooltips: bool = False

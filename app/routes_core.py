@@ -1,6 +1,7 @@
 """Connexion, accueil, personnages, tables de butin, historique, réglages, membres."""
 
 import logging
+import re
 import secrets
 import time
 from datetime import datetime
@@ -54,8 +55,18 @@ def browser_token(request: Request) -> Response:
 
 @router.get("/robots.txt", include_in_schema=False)
 def robots():
-    lines = ["User-agent: *", "Allow: /$", "Allow: /confidentialite$", "Allow: /static/", "Disallow: /"]
+    lines = ["User-agent: *", "Allow: /$", "Allow: /confidentialite$", "Allow: /static/",
+             "Allow: /.well-known/foreverdb.txt", "Disallow: /"]
     return PlainTextResponse(chr(10).join(lines) + chr(10), headers={"Cache-Control": "public, max-age=86400"})
+
+
+@router.get("/.well-known/foreverdb.txt", include_in_schema=False)
+def foreverdb_proof():
+    """Preuve demandée par ForeverDB : le site publie l'identifiant du développeur à qui appartient la clé."""
+    developer = get_settings().foreverdb_developer_id.strip()
+    if not re.fullmatch(r"dev-[A-Za-z0-9]{1,32}", developer):
+        raise HTTPException(404)
+    return PlainTextResponse(developer + chr(10), headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.get("/confidentialite")

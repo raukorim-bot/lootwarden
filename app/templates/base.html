@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ settings.site_name }}{% endblock %} · {{ settings.guild_name }}</title>
   <meta name="description" content="Raids, rosters et réserves SR+ de la guilde {{ settings.guild_name }} sur World of Warcraft: Forever.">
+  {% if settings.foreverdb_developer_id %}<meta name="foreverdb-verify" content="{{ settings.foreverdb_developer_id }}">{% endif %}
   {% if verif_next %}<meta name="sr-verif" content="{{ verif_next }}">{% endif %}
   {% if user %}<meta name="robots" content="noindex">{% endif %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
