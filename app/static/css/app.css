@@ -275,3 +275,5 @@ fieldset.classes legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
 }
 .roster-lock { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .roster-lock p { margin: 0 0 10px; }
+.fair { white-space: nowrap; }
+.fair .owed, .roster-lock .owed { color: var(--gold2); }

@@ -104,3 +104,50 @@ def test_roster_announcement_names_the_three_groups(world):
     world.admin.post(f"/raids/{pid}/roster/boucler", {})
     text = notify.roster_locked(world.raid(pid))["content"]
     assert "✅ Pris (1) : " in text and "🪑 Remplaçants (1) : " in text and "Non pris (1) : " in text
+
+
+def test_past_raids_are_counted_per_player_to_keep_the_roster_fair(world):
+    from app import services
+    first = world.new_raid(W1)
+    for name in ("Alice", "Bob", "Cleo"):
+        world.reserve(first, name, [1])
+    _classify(world, first, Bob="out", Cleo="bench")
+    world.admin.post(f"/raids/{first}/roster/boucler", {})
+    world.finish(first, bench=["Cleo"])
+    second = world.new_raid(W2)
+    for name in ("Alice", "Bob"):
+        world.reserve(second, name, [1])
+    world.finish(second, absent=["Alice"])
+
+    world.session.expire_all()
+    fair = services.participation(world.session)
+    alice, bob, cleo = (fair[world.char(n).user_id] for n in ("Alice", "Bob", "Cleo"))
+    assert (alice["taken"], alice["bench"], alice["out"]) == (1, 0, 0)  # absente au second : pas comptée
+    assert (bob["taken"], bob["out"], bob["last"], bob["total"]) == (1, 1, "taken", 2)
+    assert (cleo["taken"], cleo["bench"], cleo["out"]) == (0, 1, 0)
+
+    third = world.new_raid("2026-01-21T21:00")
+    world.reserve(third, "Bob", [1])
+    page = world.admin.get(f"/raids/{third}").text
+    assert "1 pris · <b class=\"\">1 non pris</b>" in page
+    assert "Bob Test <span class=\"muted\">(1 fois non pris sur 2)" in page
+    assert "Raids passés" not in world.players["Bob"].get(f"/raids/{third}").text
+    assert "1 non pris" in world.admin.get("/membres").text
+
+
+def test_a_player_taken_with_one_character_is_not_counted_as_left_out(world):
+    from app import services
+    from app.models import Character
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Alice", [1])
+    world.reserve(pid, "Bob", [1])
+    bob = world.char("Bob")
+    alt = Character(user_id=bob.user_id, name="Bob Reroll", name_key="bob reroll", wow_class="mage", role="ranged")
+    world.session.add(alt)
+    world.session.flush()
+    world.session.add(Signup(raid_id=world.raid(pid).id, character_id=alt.id, role="ranged", status="out"))
+    world.session.commit()
+    world.finish(pid)
+    world.session.expire_all()
+    row = services.participation(world.session)[bob.user_id]
+    assert (row["taken"], row["out"], row["total"]) == (1, 0, 1)

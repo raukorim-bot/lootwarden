@@ -134,11 +134,15 @@ def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends
         others = db.scalars(select(Character).where(Character.id.notin_(signed_ids or {0})).order_by(Character.name)).all()
     groups = loot_by_boss(db, raid.instance)
     usual = services.usual_character(db, user)
+    fair = services.participation(db) if user.is_officer else {}
+    # Les inscrits le plus souvent écartés (non pris, puis remplaçants) : à prendre en premier.
+    owed = sorted((s for s in raid.signups if s.status != "declined" and fair.get(s.character.user_id, {}).get("out")),
+                  key=lambda s: (-fair[s.character.user_id]["out"], -fair[s.character.user_id]["bench"], s.character.name))[:8]
     usual_role = services.usual_role(db, usual) if usual else ""
     hard_ids = {h.item_id for h in raid.hard_reserves}
     return render(
         request, "raid_detail.html", user, raid=raid, rules=rules, groups=groups, roster=roster, declined=declined,
-        left_out=left_out, tally=tally,
+        left_out=left_out, tally=tally, fair=fair, owed=owed,
         my_signups=my_signups, active=active, my_reserves=my_reserves, my_bonus=my_bonus, by_item=by_item,
         see_all=see_all, hard={h.item_id: h for h in raid.hard_reserves}, others=others,
         can_reserve=raid.status == "open" or user.is_officer,

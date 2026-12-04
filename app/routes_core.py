@@ -481,7 +481,7 @@ async def save_settings(request: Request, user: User = Depends(officer), db: Ses
 @router.get("/membres")
 def members(request: Request, user: User = Depends(officer), db: Session = Depends(get_db)):
     users = db.scalars(select(User).order_by(User.username).options(selectinload(User.characters))).all()
-    return render(request, "members.html", user, users=users, now=now_local())
+    return render(request, "members.html", user, users=users, now=now_local(), fair=services.participation(db))
 
 
 @router.post("/membres/{user_id}/role")

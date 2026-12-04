@@ -6,7 +6,7 @@
 {% include "_admin_nav.html" %}
 <div class="grid cols">
   <div class="panel"><div class="scroll"><table>
-    <thead><tr><th>Joueur</th><th>Personnages</th><th>Rang</th></tr></thead>
+    <thead><tr><th>Joueur</th><th>Personnages</th><th title="Sur les raids terminés">Raids</th><th>Rang</th></tr></thead>
     <tbody>
     {% for u in users %}
     <tr data-search="{{ (u.username ~ ' ' ~ u.characters|map(attribute='name')|join(' '))|lower }}"><td>{{ u.username }}{% if u.discord_id.startswith('guest-') %} <span class="tag">sans compte</span>{% endif %}</td>
@@ -23,6 +23,7 @@
         </div>
         {% else %}<span class="muted">—</span>{% endfor %}
       </td>
+      <td class="small fair">{% set f = fair.get(u.id) %}{% if f %}{{ f.taken }} pris{% if f.bench %} · {{ f.bench }} rempl.{% endif %}{% if f.out %} · <b>{{ f.out }} non pris</b>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{% if user.is_admin %}
         <form method="post" action="/membres/{{ u.id }}/role" class="inline">{{ csrf_field() }}
           <select name="role">{% for key, label in USER_ROLES.items() %}<option value="{{ key }}" {{ 'selected' if u.role == key }}>{{ label }}</option>{% endfor %}</select>

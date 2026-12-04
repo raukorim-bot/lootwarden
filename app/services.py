@@ -165,6 +165,38 @@ def unlock_roster(raid: Raid) -> None:
     raid.roster_at = None
 
 
+def participation(db: Session) -> dict[int, dict]:
+    """Par joueur (tous ses personnages), sur les raids terminés : combien de fois pris, remplaçant, non pris.
+
+    Sert à composer un roster équitable. Un absent ou un excusé n'est compté nulle part.
+    """
+    rank = {"taken": 0, "bench": 1, "out": 2}
+    tally: dict[int, dict] = {}
+    raids = db.scalars(select(Raid).where(Raid.status == "done").order_by(Raid.starts_at, Raid.id)
+                       .options(selectinload(Raid.signups).selectinload(Signup.character)))
+    for raid in raids:
+        verdicts: dict[int, str] = {}
+        for s in raid.signups:
+            if s.status == "out":
+                kind = "out"
+            elif s.status == "bench":
+                kind = "bench"
+            elif s.status in ("signed", "confirmed") and s.present:
+                kind = "taken"
+            else:
+                continue
+            user_id = s.character.user_id
+            if user_id not in verdicts or rank[kind] < rank[verdicts[user_id]]:
+                verdicts[user_id] = kind  # pris avec un personnage : c'est ce qui compte ce soir-là
+        for user_id, kind in verdicts.items():
+            row = tally.setdefault(user_id, {"taken": 0, "bench": 0, "out": 0, "last": ""})
+            row[kind] += 1
+            row["last"] = kind
+    for row in tally.values():
+        row["total"] = row["taken"] + row["bench"] + row["out"]
+    return tally
+
+
 def status_changed(raid: Raid) -> None:
     """Annonce un changement de statut, une fois celui-ci enregistré (l'annonce relit la base)."""
     if raid.status == "locked":
