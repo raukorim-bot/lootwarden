@@ -237,3 +237,53 @@ def test_new_raid_offers_to_repeat_the_last_one(world):
     admin.post(f"/raids/{pid}/dupliquer", {"days": 7, "copy_roster": "1", "copy_reserves": "1"})
     copy = world.raid(world.session.scalars(world.select(world.m.Raid).order_by(world.m.Raid.id.desc())).first().public_id)
     assert f"{copy.starts_at:%Y-%m-%dT%H:%M}" == "2031-03-12T21:00" and [r.item_id for r in copy.reserves] == [1]
+
+
+def test_raid_page_reminds_the_player_of_bonuses_and_last_choices(world):
+    first = world.new_raid(W1)
+    world.reserve(first, "Alice", [1, 3])
+    world.finish(first, winners={"Alice": 3})
+    alice, cid = world.players["Alice"], world.char("Alice").id
+    # Raid terminé : ce qu'il a changé pour le joueur.
+    page = alice.get(f"/raids/{first}").text
+    assert "Ce que ce raid a changé" in page and "vous gagnez un bonus de <strong>+5</strong> sur cet objet" in page
+    assert "Obtenu : le bonus repart de zéro." in page
+    # Accueil : ses bonus, avec le suivant.
+    home = alice.get("/").text
+    assert "Mes bonus de chance" in home and "1 raid(s) sans l'obtenir" in home and ">+10</td>" in home
+    assert "Aucun bonus pour l'instant" in world.players["Bob"].get("/").text
+    # Raid suivant : inscription, rappel du dernier raid, reprise en un clic (sans l'objet obtenu).
+    pid = world.new_raid("2026-12-16T21:00")
+    alice.post(f"/raids/{pid}/inscription", {"character_id": cid})
+    page = alice.get(f"/raids/{pid}").text
+    assert "+10 si vous le ratez encore" in page and "Au dernier raid (09/12), vous aviez réservé" in page
+    assert "Reprendre cette réserve</button>" in page and "sans l&#39;objet déjà obtenu" in page
+    assert "Venir au raid sans réserver un de ces objets remet son bonus à zéro." in page
+    assert 'data-text="S&#39;il n&#39;est pas réservé à ce raid, ce bonus repart de zéro."' in page
+    memo = services.memory(world.session, world.raid(pid), world.char("Alice"))
+    assert memo["suggest"] == [1] and [r["item"].id for r in memo["forgotten"]] == [1]
+    world.reserve(pid, "Alice", memo["suggest"])
+    page = alice.get(f"/raids/{pid}").text
+    assert "Reprendre cette réserve" not in page
+    assert services.memory(world.session, world.raid(pid), world.char("Alice"))["forgotten"] == []
+    # Un objet passé en réserve ferme n'est plus proposé.
+    world.reserve(pid, "Alice", [])
+    world.admin.post(f"/raids/{pid}/reserve-ferme", {"item_id": 1})
+    memo = services.memory(world.session, world.raid(pid), world.char("Alice"))
+    assert memo["suggest"] == [] and memo["forgotten"] == [] and "hors réserves" in alice.get(f"/raids/{pid}").text
+
+
+def test_signup_takes_the_role_and_character_of_last_time(world):
+    alice = world.players["Alice"]
+    alice.post("/personnages", {"name": "Alice Bis", "wow_class": "priest", "role": "heal"})
+    world.session.expire_all()
+    bis = world.session.scalar(world.select(world.m.Character).where(world.m.Character.name == "Alice Bis"))
+    first = world.new_raid(W1)
+    alice.post(f"/raids/{first}/inscription", {"character_id": bis.id, "role": "ranged"})
+    user = world.session.get(world.m.User, bis.user_id)
+    assert services.usual_character(world.session, user).id == bis.id  # pas le personnage principal : le dernier inscrit
+    pid = world.new_raid("2026-12-16T21:00")
+    page = alice.get(f"/raids/{pid}").text
+    assert "Je m&#39;inscris avec Alice Bis</button>" in page and "En DPS distance, comme à votre dernière inscription" in page
+    alice.post(f"/raids/{pid}/inscription", {"character_id": bis.id})
+    assert [(s.character.name, s.role) for s in world.raid(pid).signups] == [("Alice Bis", "ranged")]

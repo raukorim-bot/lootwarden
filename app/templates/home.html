@@ -31,6 +31,23 @@
     {% if user.is_officer %}<a class="btn" href="/raids/nouveau">Créer le premier raid</a>{% else %}<p class="muted small">Les officiers annonceront le prochain ici{{ " et sur Discord" if bot }}.</p>{% endif %}</div>
   {% endfor %}
 </div>
+{% if user.characters %}
+<div class="panel" style="margin-top:24px" id="bonus">
+  <h2>Mes bonus de chance</h2>
+  {% if bonuses %}
+  <div class="scroll"><table>
+    <thead><tr><th>Objet</th><th>Instance</th><th>Bonus au jet</th><th>Si je le rate encore</th></tr></thead>
+    {% for b in bonuses %}
+    <tr><td>{{ item_link(b.item) }}{% if user.characters|length > 1 %} <span class="muted small">{{ b.character.name }}</span>{% endif %}</td>
+      <td class="muted small">{{ b.instance.name }}</td>
+      <td><span class="tag bonus">+{{ b.bonus }}</span> <span class="muted small">{{ b.attempts }} raid(s) sans l'obtenir</span></td>
+      <td class="muted small">{{ "plafond atteint" if b.capped else "+" ~ b.next }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="muted small" style="margin:10px 0 0">Le bonus s'ajoute à votre jet quand l'objet tombe. Il se garde en réservant le même objet à chaque raid.</p>
+  {% else %}<p class="muted small" style="margin:0">Aucun bonus pour l'instant. Il naît quand vous réservez un objet sans l'obtenir, et grandit à chaque raid où vous le réservez de nouveau.</p>{% endif %}
+</div>
+{% endif %}
 {% if recent %}
 <div class="panel" style="margin-top:24px">
   <h2>Dernières attributions</h2>

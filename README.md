@@ -40,6 +40,12 @@ réglage par défaut est un bonus exponentiel : +5, +10, +20, +40, puis +80 au p
 5. **Modifier ses réserves** tant que le raid est ouvert. À l'heure de fermeture, elles se verrouillent.
 6. **Suivre son bonus** d'un raid à l'autre, et retrouver tout le butin distribué dans l'historique.
 
+Le site se souvient pour le joueur : l'accueil liste ses bonus en cours et ce qu'ils deviendraient au prochain
+échec ; la page du raid rappelle ses réserves du dernier raid et les reprend en un clic (sans l'objet déjà
+obtenu), prévient quand un objet à bonus n'est pas réservé, et propose le personnage et le rôle de sa dernière
+inscription. Une fois le raid terminé, elle dit ce qu'il a changé : objet obtenu, ou bonus passé de +5 à +10.
+Le bot Discord fait les mêmes rappels.
+
 ### Côté officier
 
 1. **Créer le raid** : instance, date, heure de fermeture des réserves. La table de butin de l'instance est

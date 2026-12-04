@@ -249,6 +249,14 @@
         slots.append(slot);
       }
       if (count) count.textContent = chosen.length + "/" + max;
+      // Un bonus acquis sur un objet qu'on ne réserve pas : le dire avant l'enregistrement.
+      const forgot = picker.querySelector("[data-forgotten]");
+      if (forgot) {
+        const names = Object.keys(items).filter((id) => items[id].bonus && items[id].ok !== false && !chosen.includes(+id))
+          .map((id) => items[id].name + " (+" + items[id].bonus + ")");
+        forgot.hidden = locked || !names.length;
+        forgot.textContent = names.length ? "Bonus non repris : " + names.join(", ") + ". " + forgot.dataset.text : "";
+      }
       const dirty = isDirty();
       picker.classList.toggle("dirty", dirty);
       if (dirtyNote) dirtyNote.hidden = !dirty;

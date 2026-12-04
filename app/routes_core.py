@@ -173,7 +173,7 @@ def home(request: Request, user: User | None = Depends(optional_user), db: Sessi
     ).all()
     todo = next((r for r in upcoming if states[r.id]["step"] in ("signup", "reserve")), None)
     return render(request, "home.html", user, raids=upcoming, my_chars=my_chars, recent=recent, states=states, todo=todo,
-                  bot=discord_bot.ready())
+                  bot=discord_bot.ready(), bonuses=services.user_bonuses(db, user) if user.characters else [])
 
 
 # ---------- Personnages ----------

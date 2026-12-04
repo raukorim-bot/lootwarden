@@ -140,7 +140,7 @@
       <form method="post" action="/raids/{{ raid.public_id }}/inscription">{{ csrf_field() }}
         <input type="hidden" name="character_id" value="{{ quick.id }}">
         <button class="btn gold big" name="status" value="signed">{{ "Finalement, je viens" if state.step == 'declined' else "Je m'inscris" }} avec {{ quick.name }}</button>
-        <p class="muted small" style="margin:8px 0 0">En {{ ROLES[quick.role] }}, votre rôle habituel. Tout se change ci-dessous.</p>
+        <p class="muted small" style="margin:8px 0 0">En {{ ROLES[usual_role if quick.id == main_char.id and usual_role else quick.role] }}, comme à votre dernière inscription. Tout se change ci-dessous.</p>
       </form>
       {% endif %}
       <details><summary>{{ "Modifier mon inscription" if my_signups else "Autre personnage, autre rôle, ou absence" }}</summary>
@@ -148,7 +148,7 @@
         <div class="field"><label for="su_char">Personnage</label>
           <select id="su_char" name="character_id">{% for c in user.characters %}<option value="{{ c.id }}" {{ 'selected' if (active and active.character_id == c.id) or (not active and main_char and main_char.id == c.id) }}>{{ c.name }} ({{ CLASSES[c.wow_class] }})</option>{% endfor %}</select></div>
         <div class="field"><label for="su_role">Rôle dans ce raid</label>
-          <select id="su_role" name="role"><option value="">Rôle habituel du personnage</option>{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if active and active.character.user_id == user.id and active.role == key }}>{{ label }}</option>{% endfor %}</select></div>
+          <select id="su_role" name="role"><option value="">{{ "Garder le rôle actuel" if active and active.character.user_id == user.id else "Comme à sa dernière inscription" }}</option>{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if active and active.character.user_id == user.id and active.role == key }}>{{ label }}</option>{% endfor %}</select></div>
         <div class="field"><label for="su_note">Mot pour les officiers</label><input id="su_note" name="note" maxlength="200" placeholder="Retard, départ anticipé…" value="{{ active.note if active and active.character.user_id == user.id else '' }}"></div>
         <div class="actions">
           <button class="btn gold" name="status" value="signed">{{ "Mettre à jour" if my_signups else "Je m'inscris" }}</button>
@@ -159,6 +159,39 @@
       {% endif %}
       {% if bot and raid.status != 'done' %}<p class="muted small" style="margin:12px 0 0">Aussi depuis Discord : les boutons sous l'annonce du raid, ou la commande <code>/reserve</code>.</p>{% endif %}
     </div>
+    {% if memo and (memo.rows or memo.last or memo.results) %}
+    <div class="panel" id="chance">
+      <h2>{{ "Ce que ce raid a changé" if memo.results else "Mes bonus de chance" }}{% if active.character.user_id != user.id %} <span class="muted small">{{ active.character.name }}</span>{% endif %}</h2>
+      {% if memo.results %}
+      {% for r in memo.results %}
+      <div class="loot-row"><div class="grow">{{ item_link(r.item) }}
+        <div class="muted small">{% if r.won %}Obtenu : le bonus repart de zéro.{% elif r.after > r.before %}Pas obtenu : {% if r.before %}votre bonus passe de +{{ r.before }} à <strong>+{{ r.after }}</strong>{% else %}vous gagnez un bonus de <strong>+{{ r.after }}</strong> sur cet objet{% endif %}.{% elif r.after %}Bonus inchangé : +{{ r.after }}.{% else %}Pas de bonus sur cet objet.{% endif %}</div></div>
+        {% if r.won %}<span class="tag open">✓ obtenu</span>{% elif r.after %}<span class="tag bonus">+{{ r.after }}</span>{% endif %}</div>
+      {% endfor %}
+      {% else %}
+      {% for b in memo.rows %}
+      <div class="loot-row"><div class="grow">{{ item_link(b.item) }} <span class="tag bonus">+{{ b.bonus }}</span>
+        <div class="muted small">{{ b.attempts }} raid(s) sans l'obtenir · {% if b.capped %}plafond atteint{% else %}+{{ b.next }} si vous le ratez encore{% endif %}</div></div>
+        {% if not b.available %}<span class="tag">hors réserves</span>
+        {% elif can_reserve %}<button type="button" class="btn small" data-pick="{{ b.item.id }}">Réserver</button>
+        {% elif b.reserved %}<span class="tag open">✓ réservé</span>{% endif %}</div>
+      {% else %}<p class="muted small">Aucun bonus en cours : il naît quand vous réservez un objet sans l'obtenir, et grandit à chaque raid.</p>
+      {% endfor %}
+      {% if memo.rows %}<p class="muted small" style="margin:10px 0 0">{{ "Venir au raid sans réserver un de ces objets remet son bonus à zéro." if memo.rules.on_change == 'reset' else "Un bonus non réservé reste en banque : il ne grandit pas, mais ne se perd pas." }}</p>{% endif %}
+      {% if memo.last %}
+      <p class="small" style="margin:14px 0 6px">Au dernier raid ({{ memo.last.raid.starts_at.strftime('%d/%m') }}), vous aviez réservé :
+        {% for item, won in memo.last['items'] %}<span class="item q{{ item.quality }}">{{ item.name }}</span>{{ " (obtenu)" if won }}{{ ", " if not loop.last }}{% endfor %}.</p>
+      {% if memo.suggest and can_reserve %}
+      <form method="post" action="/raids/{{ raid.public_id }}/reserves">{{ csrf_field() }}
+        <input type="hidden" name="character_id" value="{{ active.character_id }}">
+        {% for i in memo.suggest %}<input type="hidden" name="item_ids" value="{{ i }}">{% endfor %}
+        <button class="btn gold">Reprendre {{ "cette réserve" if memo.suggest|length == 1 else "ces " ~ memo.suggest|length ~ " réserves" }}</button>
+        <span class="muted small">{{ "sans l'objet déjà obtenu" if memo.suggest|length < memo.last['items']|length }}</span></form>
+      {% endif %}
+      {% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
     <div class="panel">
       <h2>Règles de ce raid</h2>
       <p class="small">{{ rules.tokens_per_raid }} jeton(s) par joueur{% if rules.max_same_item > 1 %}, jusqu'à {{ rules.max_same_item }} sur le même objet{% endif %}.<br>
@@ -226,6 +259,7 @@
       {% else %}<span class="tag locked">Réserves verrouillées</span>{% endif %}
     </div>
     <div data-slots class="slots"></div>
+    <p class="forgotten small" data-forgotten hidden data-text="{{ "S'il n'est pas réservé à ce raid, ce bonus repart de zéro." if rules.on_change == 'reset' else "Non réservé, ce bonus reste en banque sans grandir." }}"></p>
     <div data-inputs></div>
     <noscript><p class="muted small">Activez JavaScript pour choisir vos réserves, ou utilisez la commande Discord.</p></noscript>
   </form>

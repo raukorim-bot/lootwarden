@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 from . import external, notify
 from .config import get_settings
 from .deps import now_local
+from .engine import character_bonuses, current_bonuses, raid_bonuses
 from .models import (
     CLASSES,
     ROLES,
@@ -21,6 +22,7 @@ from .models import (
     Award,
     Character,
     HardReserve,
+    Instance,
     InstanceItem,
     Item,
     Raid,
@@ -28,7 +30,7 @@ from .models import (
     Signup,
     User,
 )
-from .rules import Rules, effective_rules, guild_rules
+from .rules import Rules, bonus_for, effective_rules, guild_rules
 
 MAX_CHARACTERS = 12
 
@@ -200,9 +202,11 @@ def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: st
                 db.delete(other)
     entry = next((s for s in raid.signups if s.character_id == character.id), None)
     if not entry:
-        entry = Signup(raid_id=raid.id, character_id=character.id)
+        usual = usual_role(db, character)  # comme à sa dernière inscription ; lu avant d'ajouter celle-ci
+        entry = Signup(raid_id=raid.id, character_id=character.id, role=usual)
         db.add(entry)
-    entry.role = role if role in ROLES else character.role
+    if role in ROLES:
+        entry.role = role
     wanted = status if status in ("signed", "declined") else "signed"
     # Un joueur peut se déclarer absent, mais pas défaire un « banc » ou un « confirmé » posé par un officier.
     if actor.is_officer or wanted == "declined" or entry.status not in ("bench", "confirmed"):
@@ -213,6 +217,104 @@ def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: st
     db.expire(raid)
     notify.raid_touched(raid)
     return Result(True, f"{character.name} : {SIGNUP_STATUS[entry.status].lower()}.", character=character)
+
+
+# ---------- Mémoire du joueur : ses bonus, ses choix passés ----------
+
+def _same_owner(character: Character, rules: Rules) -> set[int]:
+    """Les personnages dont l'historique compte pour celui-ci (tout le compte si le bonus appartient au joueur)."""
+    return {c.id for c in character.user.characters} if rules.scope == "account" else {character.id}
+
+
+def usual_character(db: Session, user: User) -> Character | None:
+    """Le personnage que le joueur a inscrit la dernière fois, sinon son personnage principal."""
+    mine = {c.id: c for c in user.characters}
+    if not mine:
+        return None
+    last = db.scalars(select(Signup).join(Raid).where(Signup.character_id.in_(mine), Signup.status != "declined")
+                      .order_by(Raid.starts_at.desc(), Signup.id.desc()).limit(1)).first()
+    return mine[last.character_id] if last else main_character(user)
+
+
+def usual_role(db: Session, character: Character) -> str:
+    """Le rôle tenu par ce personnage à sa dernière inscription, sinon son rôle habituel."""
+    last = db.scalars(select(Signup).join(Raid).where(Signup.character_id == character.id, Signup.status != "declined")
+                      .order_by(Raid.starts_at.desc(), Signup.id.desc()).limit(1)).first()
+    return last.role if last and last.role in ROLES else character.role
+
+
+def last_reserves(db: Session, raid: Raid, character: Character, rules: Rules) -> dict | None:
+    """Le dernier raid terminé de la même instance où ce joueur avait réservé : ses objets, et ceux qu'il a obtenus."""
+    ids = _same_owner(character, rules)
+    past = db.scalars(
+        select(Raid).where(Raid.instance_id == raid.instance_id, Raid.status == "done", Raid.id != raid.id,
+                           Raid.starts_at < raid.starts_at)
+        .order_by(Raid.starts_at.desc(), Raid.id.desc()).limit(12)
+        .options(selectinload(Raid.reserves).selectinload(Reserve.item), selectinload(Raid.awards))
+    ).all()
+    for old in past:
+        mine = sorted((r for r in old.reserves if r.character_id in ids), key=lambda r: r.id)
+        if mine:
+            won = {a.item_id for a in old.awards if a.character_id in ids}
+            return {"raid": old, "items": [(r.item, r.item_id in won) for r in mine]}
+    return None
+
+
+def memory(db: Session, raid: Raid, character: Character) -> dict:
+    """Ce que le joueur a besoin de se rappeler devant ce raid.
+
+    `rows` : ses bonus en cours dans l'instance (bonus, tentatives, bonus suivant, réservé ou non dans ce raid) ;
+    `last` : ses réserves du dernier raid ; `suggest` : celles qu'il peut reprendre telles quelles ;
+    `results` (raid terminé) : ce que ce raid a changé pour lui.
+    """
+    rules = effective_rules(db, raid)
+    table = loot_items(db, raid)
+    hard = {h.item_id for h in raid.hard_reserves}
+    mine = [r.item_id for r in sorted(raid.reserves, key=lambda r: r.id) if r.character_id == character.id]
+    rows = []
+    for item_id, b in character_bonuses(db, raid, character, rules).items():
+        item = table.get(item_id) or db.get(Item, item_id)
+        if item:
+            after = bonus_for(b.attempts + 1, rules)
+            rows.append({"item": item, "bonus": b.bonus, "attempts": b.attempts, "next": after, "capped": after <= b.bonus,
+                         "reserved": item_id in mine, "available": item_id in table and item_id not in hard})
+    rows.sort(key=lambda r: (-r["bonus"], r["item"].name))
+    last = last_reserves(db, raid, character, rules)
+    suggest: list[int] = []
+    if last and raid.status == "open" and not mine:
+        for item, won in last["items"]:
+            if not won and item.id in table and item.id not in hard and len(suggest) < rules.tokens_per_raid:
+                suggest.append(item.id)
+        if suggest and reserve_error(raid, character, suggest, rules, table):
+            suggest = []
+    results = []
+    if raid.status == "done" and mine:
+        before = raid_bonuses(db, raid, rules)
+        now = current_bonuses(db, raid.instance_id, character, rules)
+        won = {a.item_id for a in raid.awards if a.character_id in _same_owner(character, rules)}
+        for item_id in dict.fromkeys(mine):
+            item = table.get(item_id) or db.get(Item, item_id)
+            old = before.get((character.id, item_id))
+            results.append({"item": item, "won": item_id in won, "before": old.bonus if old else 0,
+                            "after": now[item_id].bonus if item_id in now else 0})
+    return {"rows": rows, "last": last, "suggest": suggest, "results": results, "rules": rules,
+            "forgotten": [r for r in rows if not r["reserved"] and r["available"]] if raid.status == "open" else []}
+
+
+def user_bonuses(db: Session, user: User) -> list[dict]:
+    """Tous les bonus en cours du joueur, instance par instance, avec le bonus qui suivrait."""
+    rules = guild_rules(db)
+    owners = [main_character(user)] if rules.scope == "account" else list(user.characters)
+    rows = []
+    for instance in db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)):
+        for character in filter(None, owners):
+            for item_id, b in current_bonuses(db, instance.id, character, rules).items():
+                item = db.get(Item, item_id)
+                after = bonus_for(b.attempts + 1, rules)
+                rows.append({"instance": instance, "character": character, "item": item, "bonus": b.bonus,
+                             "attempts": b.attempts, "next": after, "capped": after <= b.bonus})
+    rows.sort(key=lambda r: (r["instance"].name, -r["bonus"], r["item"].name if r["item"] else ""))
+    return rows
 
 
 def loot_items(db: Session, raid: Raid) -> dict[int, Item]:

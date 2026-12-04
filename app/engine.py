@@ -131,6 +131,18 @@ def character_bonuses(db: Session, raid: Raid, character: Character, rules: Rule
     return result
 
 
+def current_bonuses(db: Session, instance_id: int, character: Character, rules: Rules) -> dict[int, Bonus]:
+    """Bonus d'un personnage à ce jour dans une instance, tous raids terminés comptés."""
+    history = load_history(db, instance_id, datetime.max, rules)
+    owner = owner_of(character, rules)
+    result = {}
+    for item_id in _known_items(owner, history):
+        n = attempts_for(owner, item_id, history, rules)
+        if n:
+            result[item_id] = Bonus(n, bonus_for(n, rules))
+    return result
+
+
 def standings(db: Session, instance: Instance, rules: Rules) -> list[tuple[Character, int, Bonus]]:
     """Tous les bonus en cours dans une instance : (personnage, objet, bonus), du plus fort au plus faible."""
     history = load_history(db, instance.id, datetime.max, rules)

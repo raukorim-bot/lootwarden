@@ -16,10 +16,10 @@ from . import external, notify, services
 from .config import get_settings
 from .db import get_db, session_factory
 from .deps import audit, now_local, to_timestamp
-from .engine import character_bonuses, standings
-from .models import CLASSES, RAID_STATUS, ROLES, Character, Instance, Raid, Reserve, User
+from .engine import character_bonuses
+from .models import CLASSES, RAID_STATUS, ROLES, Character, Raid, Reserve, User
 from .routes_core import loot_by_boss
-from .rules import Rules, effective_rules, guild_rules
+from .rules import Rules, effective_rules
 
 router = APIRouter()
 PAGE = 24
@@ -211,7 +211,7 @@ def _command(db: Session, user: User, data: dict) -> dict:
     if not raid:
         return _no_raid()
     if name == "inscription":
-        character = _own(user, options.get("personnage")) or services.main_character(user)
+        character = _own(user, options.get("personnage")) or services.usual_character(db, user)
         return _sign_up(db, raid, user, character, str(options.get("role") or ""))
     if name == "absent":
         return _decline(db, raid, user)
@@ -358,18 +358,20 @@ def _manage_remind(db: Session, raid: Raid, user: User) -> dict:
 def _cmd_bonus(db: Session, user: User) -> dict:
     if not user.characters:
         return _no_character()
-    rules = guild_rules(db)
-    mine = {c.id for c in user.characters}
-    lines = []
-    for instance in db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)):
-        rows = [(c, item_id, b) for c, item_id, b in standings(db, instance, rules) if c.user_id == user.id or c.id in mine]
-        if rows:
-            names = {li.item_id: li.item.name for _, loot in loot_by_boss(db, instance) for li in loot}
+    lines, instance = [], None
+    several = len(user.characters) > 1
+    for b in services.user_bonuses(db, user)[:30]:
+        if b["instance"] is not instance:
+            instance = b["instance"]
             lines.append(f"**{instance.name}**")
-            lines += [f"• {names.get(item_id, f'objet {item_id}')} : **+{b.bonus}** ({b.attempts} tentative(s)) — {c.name}"
-                      for c, item_id, b in rows[:15]]
+        name = b["item"].name if b["item"] else "objet inconnu"
+        after = "plafond atteint" if b["capped"] else f"+{b['next']} si tu le rates encore"
+        lines.append(f"• {name} : **+{b['bonus']}** ({b['attempts']} raid(s) sans l'obtenir) → {after}"
+                     + (f" — {b['character'].name}" if several else ""))
     if not lines:
-        return _say("Tu n'as aucun bonus en cours. Il grandit chaque fois que tu réserves un objet sans l'obtenir.")
+        return _say("Tu n'as aucun bonus en cours. Il naît quand tu réserves un objet sans l'obtenir, et grandit à chaque "
+                    "raid où tu le réserves de nouveau.")
+    lines.append("Le bonus s'ajoute à ton jet quand l'objet tombe. Réserve le même objet à chaque raid pour le garder.")
     return _say("\n".join(lines))
 
 
@@ -417,9 +419,17 @@ def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, r
     pid = raid.public_id
     roles = _row(*[bot._button(label, f"ro:{pid}:{character.id}:{key}", 1 if key == entry.role else 2)
                    for key, label in ROLES.items()])
-    actions = _row(bot._button("Réserver", f"rv:{pid}", 3, raid.status != "open"),
-                   bot._button("Mes réserves", f"mr:{pid}"))
-    return _say(text + "\nChange de rôle ci-dessous si besoin.", [roles, actions], update)
+    memo = services.memory(db, raid, character)
+    actions = [bot._button("Réserver", f"rv:{pid}", 2 if memo["suggest"] else 3, raid.status != "open"),
+               bot._button("Mes réserves", f"mr:{pid}")]
+    text += "\nChange de rôle ci-dessous si besoin."
+    if memo["rows"] and raid.status == "open":
+        text += "\nTes bonus ici : " + ", ".join(f"{r['item'].name} **+{r['bonus']}**" for r in memo["rows"][:5])
+    if memo["suggest"]:
+        names = ", ".join(item.name for item, won in memo["last"]["items"] if item.id in memo["suggest"])
+        text += f"\nLa dernière fois tu avais réservé : {names}."
+        actions.insert(0, bot._button("Reprendre mes réserves", f"rl:{pid}", 3))
+    return _say(text, [roles, _row(*actions)], update)
 
 
 def _decline(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
@@ -483,12 +493,21 @@ def _reserves_view(db: Session, raid: Raid, character: Character, head: str = ""
     """Les jetons du personnage dans ce raid, avec un bouton pour retirer chacun."""
     rules = effective_rules(db, raid)
     mine = sorted((r for r in raid.reserves if r.character_id == character.id), key=lambda r: r.id)
-    bonus = {i: b.bonus for i, b in character_bonuses(db, raid, character, rules).items()}
+    memo = services.memory(db, raid, character)
+    bonus = {r["item"].id: r for r in memo["rows"]}
     lines = [f"{head}**{notify._clean(raid.title)}** — {character.name} — jetons : **{len(mine)}/{rules.tokens_per_raid}**"]
     for r in mine:
-        lines.append(f"• {r.item.name}" + (f" — bonus **+{bonus[r.item_id]}**" if bonus.get(r.item_id) else ""))
+        b = bonus.get(r.item_id)
+        more = "" if not b else (f" — bonus **+{b['bonus']}**"
+                                 + ("" if b["capped"] or raid.status == "done" else f" (+{b['next']} si tu le rates encore)"))
+        lines.append(f"• {r.item.name}{more}")
     if not mine:
         lines.append("Aucune réserve pour l'instant.")
+    if memo["forgotten"]:
+        lost = ("repart de zéro si tu viens sans le réserver" if rules.on_change == "reset"
+                else "reste en banque sans grandir")
+        lines.append("⚠️ Bonus non repris : " + ", ".join(f"{r['item'].name} (+{r['bonus']})" for r in memo["forgotten"][:5])
+                     + f". Un bonus {lost}.")
     opened = raid.status == "open"
     if not opened:
         lines.append("🔒 Les réserves sont verrouillées.")
@@ -496,6 +515,8 @@ def _reserves_view(db: Session, raid: Raid, character: Character, head: str = ""
     rows = []
     if mine and opened:
         rows.append(_row(*[bot._button(f"Retirer {r.item.name}", f"rm:{pid}:{r.id}", 4) for r in mine[:5]]))
+    if memo["suggest"]:
+        rows.append(_row(bot._button("Reprendre mes réserves du dernier raid", f"rl:{pid}", 3)))
     rows.append(_row(bot._button("Ajouter une réserve", f"rv:{pid}", 3, not opened or len(mine) >= rules.tokens_per_raid),
                      bot._link("Table de butin complète", f"{_site()}/raids/{pid}#reserves")))
     return _say("\n".join(lines), rows, update)
@@ -516,12 +537,16 @@ def _boss_menu(db: Session, raid: Raid, user: User, update: bool) -> dict:
         return _say(f"{note}La table de butin de ce raid est vide pour l'instant. Regarde sur {_site()}/raids/{raid.public_id}",
                     update=update)
     options = [{"label": (boss or "Autres")[:100], "value": str(i)} for i, boss in enumerate(bosses)]
+    starred = {r["item"].id for r in services.memory(db, raid, character)["forgotten"]}
+    if starred:
+        options = [{"label": "⭐ Mes objets à bonus", "value": "b",
+                    "description": "Ceux où ta chance a déjà grandi"}] + options[:24]
     return _say(f"{note}**{notify._clean(raid.title)}** — {character.name}\nSur quel boss tombe l'objet ? "
                 "(ou tape `/reserve` et quelques lettres du nom)",
                 [_row(_select(f"rvb:{raid.public_id}", "Choisir un boss", options))], update)
 
 
-def _item_menu(db: Session, raid: Raid, user: User, boss_index: int, page: int) -> dict:
+def _item_menu(db: Session, raid: Raid, user: User, boss_index: int | str, page: int) -> dict:
     signup = services.active_signup(raid, user)
     character = signup.character if signup else services.main_character(user)
     rules = effective_rules(db, raid)
@@ -530,11 +555,17 @@ def _item_menu(db: Session, raid: Raid, user: User, boss_index: int, page: int) 
     for boss, _ in reservable:
         if boss not in bosses:
             bosses.append(boss)
-    if boss_index >= len(bosses):
-        return _boss_menu(db, raid, user, True)
-    boss = bosses[boss_index]
-    items = [item for b, item in reservable if b == boss]
     bonus = {i: b.bonus for i, b in character_bonuses(db, raid, character, rules).items()} if character else {}
+    if boss_index == "b":
+        boss = "⭐ Mes objets à bonus"
+        items = sorted({item.id: item for _, item in reservable if bonus.get(item.id)}.values(), key=lambda i: -bonus[i.id])
+    elif boss_index >= len(bosses):
+        return _boss_menu(db, raid, user, True)
+    else:
+        boss = bosses[boss_index]
+        items = [item for b, item in reservable if b == boss]
+    if not items:
+        return _boss_menu(db, raid, user, True)
     chunk = items[page * PAGE:(page + 1) * PAGE]
     options = [{"label": (item.name + (f" (+{bonus[item.id]})" if bonus.get(item.id) else ""))[:100],
                 "value": str(item.id), "description": (item.slot or "")[:100] or None} for item in chunk]
@@ -545,6 +576,24 @@ def _item_menu(db: Session, raid: Raid, user: User, boss_index: int, page: int) 
     return _say(f"**{boss or 'Autres'}** — quel objet réserver ?",
                 [_row(_select(f"rvi:{pid}:{boss_index}:{page}", "Choisir un objet", options)),
                  _row(bot._button("← Changer de boss", f"rv:{pid}"), bot._button("Mes réserves", f"mr:{pid}"))], True)
+
+
+def _boss_ref(value: str) -> int | str:
+    return "b" if value == "b" else int(value) if value.isdigit() else 0
+
+
+def _retake(db: Session, raid: Raid, user: User, update: bool) -> dict:
+    """« Reprendre mes réserves » : les objets du dernier raid, moins ceux déjà obtenus."""
+    signup = services.active_signup(raid, user)
+    if not signup:
+        return _my_reserves(db, raid, user, update)
+    suggest = services.memory(db, raid, signup.character)["suggest"]
+    if not suggest:
+        return _reserves_view(db, raid, signup.character, "Rien à reprendre : tes réserves sont déjà posées.\n", update)
+    result = services.save_reserves(db, raid, signup.character, user, suggest)
+    raid = services.load_raid(db, raid.public_id)
+    head = "✅ Réserves du dernier raid reprises.\n" if result.ok else f"❌ {result.message}\n"
+    return _reserves_view(db, raid, signup.character, head, update)
 
 
 def _remove_reserve(db: Session, raid: Raid, user: User, reserve_id: str) -> dict:
@@ -588,8 +637,9 @@ def _component(db: Session, user: User, data: dict) -> dict:
         if len(user.characters) == 1 or services.active_signup(raid, user):
             signup = services.active_signup(raid, user)
             return _sign_up(db, raid, user, signup.character if signup else user.characters[0], update=update)
+        usual = services.usual_character(db, user)  # présélectionné : celui de la dernière inscription
         options = [{"label": c.name[:100], "value": str(c.id), "description": CLASSES.get(c.wow_class, "")[:100],
-                    "default": c.is_main} for c in user.characters[:25]]
+                    "default": c.id == usual.id} for c in user.characters[:25]]
         return _say(f"Avec quel personnage t'inscrire à **{notify._clean(raid.title)}** ?",
                     [_row(_select(f"suc:{raid.public_id}", "Choisir un personnage", options))], update)
     if action == "suc":
@@ -602,14 +652,16 @@ def _component(db: Session, user: User, data: dict) -> dict:
     if action == "rv":
         return _boss_menu(db, raid, user, update)
     if action == "rvb":
-        return _item_menu(db, raid, user, int(values[0]) if values and values[0].isdigit() else 0, 0)
+        return _item_menu(db, raid, user, _boss_ref(values[0] if values else "0"), 0)
     if action == "rvi" and len(parts) == 3:
         value = values[0] if values else ""
         if value.startswith("p") and value[1:].isdigit():
-            return _item_menu(db, raid, user, int(parts[1]) if parts[1].isdigit() else 0, int(value[1:]))
+            return _item_menu(db, raid, user, _boss_ref(parts[1]), int(value[1:]))
         return _add_reserve(db, raid, user, value, update=True)
     if action == "mr":
         return _my_reserves(db, raid, user, update)
+    if action == "rl":
+        return _retake(db, raid, user, update)
     if action == "rm" and len(parts) == 2:
         return _remove_reserve(db, raid, user, parts[1])
     if action == "gs":

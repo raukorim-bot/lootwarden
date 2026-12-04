@@ -386,13 +386,44 @@ def test_bonus_shows_in_commands_and_menus(world, discord):
     world.finish(first)
     assert "aucun bonus en cours" in discord.command(BOB, "bonus")["data"]["content"]
     text_ = discord.command(ALICE, "bonus")["data"]["content"]
-    assert "**Repaire d'Onyxia**" in text_ and "• Épée : **+5** (1 tentative(s)) — Alice Test" in text_
+    assert "**Repaire d'Onyxia**" in text_
+    assert "• Épée : **+5** (1 raid(s) sans l'obtenir) → +10 si tu le rates encore" in text_
     pid = world.new_raid(W2)
     assert {"name": "Épée — Onyxia (+5)", "value": "1"} in discord.complete(ALICE, "reserve", "objet", "", raid=pid)
-    assert "• Épée — bonus **+5**" in discord.command(ALICE, "reserve", objet="1", raid=pid)["data"]["content"]
+    reply = discord.command(ALICE, "reserve", objet="1", raid=pid)["data"]["content"]
+    assert "• Épée — bonus **+5** (+10 si tu le rates encore)" in reply and "⚠️" not in reply
     menu = discord.click(ALICE, f"rvb:{pid}", ["0"], private=True)["data"]["components"][0]["components"][0]
     labels = [o["label"] for o in menu["options"]]
     assert "Épée (+5)" in labels
+
+
+def test_the_bot_remembers_last_week(world, discord):
+    """À l'inscription, le bot rappelle les réserves du dernier raid et les bonus, et les reprend en un clic."""
+    first = world.new_raid(W1)
+    world.reserve(first, "Alice", [1, 3])
+    world.reserve(first, "Bob", [4])
+    world.finish(first, winners={"Alice": 3})
+    pid = world.new_raid(W2)
+    reply = discord.click(ALICE, f"su:{pid}")
+    text_ = reply["data"]["content"]
+    assert "Tes bonus ici : Épée **+5**" in text_ and "La dernière fois tu avais réservé : Épée." in text_  # pas l'objet obtenu
+    assert buttons(reply)[f"rl:{pid}"]["style"] == 3
+    # Sans reprendre : le menu met ses objets à bonus en tête, et la vue des réserves prévient du bonus laissé.
+    menu = discord.click(ALICE, f"rv:{pid}", private=True)["data"]["components"][0]["components"][0]
+    assert menu["options"][0]["value"] == "b"
+    starred = discord.click(ALICE, f"rvb:{pid}", ["b"], private=True)["data"]
+    assert "Mes objets à bonus" in starred["content"]
+    assert [o["label"] for o in starred["components"][0]["components"][0]["options"]] == ["Épée (+5)"]
+    view = discord.click(ALICE, f"mr:{pid}", private=True)["data"]["content"]
+    assert "⚠️ Bonus non repris : Épée (+5). Un bonus repart de zéro si tu viens sans le réserver." in view
+    taken = discord.click(ALICE, f"rl:{pid}", private=True)
+    assert "✅ Réserves du dernier raid reprises." in taken["data"]["content"] and "⚠️" not in taken["data"]["content"]
+    assert [r.item_id for r in world.raid(pid).reserves] == [1] and f"rl:{pid}" not in buttons(taken)
+    assert "Rien à reprendre" in discord.click(ALICE, f"rl:{pid}", private=True)["data"]["content"]
+    # Bob n'avait pas gagné non plus ; Cleo n'a pas d'historique : rien ne lui est proposé.
+    assert f"rl:{pid}" in buttons(discord.click(BOB, f"su:{pid}"))
+    quiet = discord.click(CLEO, f"su:{pid}")
+    assert f"rl:{pid}" not in buttons(quiet) and "dernière fois" not in quiet["data"]["content"]
 
 
 # ---------- Personnage ----------

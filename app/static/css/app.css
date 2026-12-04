@@ -247,6 +247,7 @@ a:focus-visible, .btn:focus-visible, button:focus-visible, summary:focus-visible
 .combo li { padding: 7px 10px; border-radius: 6px; cursor: pointer; }
 .combo li.on, .combo li:hover { background: #33405f; }
 .combo li.none { color: var(--muted); cursor: default; background: none; }
+.forgotten { margin: 8px 0 0; color: var(--gold2); }
 .pilot { border-color: #5a4a22; }
 .pilot-head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
 .pilot-head h2 { margin: 0 0 4px; } .pilot-head p { margin: 0; max-width: 60ch; }

@@ -131,6 +131,9 @@ def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends
     if user.is_officer:
         others = db.scalars(select(Character).where(Character.id.notin_(signed_ids or {0})).order_by(Character.name)).all()
     groups = loot_by_boss(db, raid.instance)
+    usual = services.usual_character(db, user)
+    usual_role = services.usual_role(db, usual) if usual else ""
+    hard_ids = {h.item_id for h in raid.hard_reserves}
     return render(
         request, "raid_detail.html", user, raid=raid, rules=rules, groups=groups, roster=roster, declined=declined,
         my_signups=my_signups, active=active, my_reserves=my_reserves, my_bonus=my_bonus, by_item=by_item,
@@ -138,10 +141,11 @@ def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends
         can_reserve=raid.status == "open" or user.is_officer,
         items={li.item_id: li.item for _, rows in groups for li in rows},
         free_chars=[c for c in user.characters if c.id not in signed_ids],
-        picker_items={str(i): {"name": it.name, "q": it.quality, "bonus": my_bonus.get(i, 0)}
+        picker_items={str(i): {"name": it.name, "q": it.quality, "bonus": my_bonus.get(i, 0), "ok": i not in hard_ids}
                       for _, rows in groups for li in rows for i, it in [(li.item_id, li.item)]},
         present_count=sum(1 for s in raid.signups if s.status in ("signed", "confirmed")),
-        state=services.player_state(db, raid, user), main_char=services.main_character(user),
+        state=services.player_state(db, raid, user), main_char=usual, usual_role=usual_role,
+        memo=services.memory(db, raid, active.character) if active else None,
         bot=discord_bot.ready(), missing=sorted(notify._missing(raid), key=lambda s: s.character.name),
         can_remind=notify.enabled() or discord_bot.ready(),
     )
