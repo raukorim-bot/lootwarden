@@ -277,3 +277,10 @@ fieldset.classes legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
 .roster-lock p { margin: 0 0 10px; }
 .fair { white-space: nowrap; }
 .fair .owed, .roster-lock .owed { color: var(--gold2); }
+.propose { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+.propose label { margin: 0; display: inline-flex; gap: 6px; align-items: center; }
+.propose input[type=number] { width: 68px; }
+.proposal-note { border: 1px solid var(--gold2); border-radius: 9px; padding: 10px 12px; margin: 10px 0; }
+tr.proposed td { background: rgba(214, 170, 80, .09); }
+/* Six entrées de menu pour un officier : on resserre avant de devoir faire défiler */
+@media (min-width: 761px) and (max-width: 1180px) { .top .wrap { gap: 10px; } .nav { gap: 2px; } .nav a { padding: 8px 6px; } }

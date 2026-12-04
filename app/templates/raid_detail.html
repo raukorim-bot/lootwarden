@@ -62,15 +62,17 @@
     <a href="/raids/{{ raid.public_id }}/regles">Règles du raid{{ " (propres à ce raid)" if raid.custom_rules }}</a>
     <a href="/butin/{{ raid.instance.slug }}">Table de butin</a>
   </div>
-  <details {{ 'open' if raid.status != 'open' }}><summary>Roster et présences</summary>
+  <details {{ 'open' if raid.status != 'open' or proposal }} id="composer"><summary>Roster et présences</summary>
+    {% if proposal %}<p class="proposal-note"><b>Proposition, rien n'est enregistré</b> : {{ proposed['confirmed'] }} pris, {{ proposed['bench'] }} remplaçant(s), {{ proposed['out'] }} non pris parmi les inscrits à classer (lignes surlignées). Corrigez ce que vous voulez, puis « Enregistrer le roster ». <a href="/raids/{{ raid.public_id }}#gestion">Abandonner la proposition</a></p>{% endif %}
     <form method="post" action="/raids/{{ raid.public_id }}/roster" data-guard>{{ csrf_field() }}
       <div class="scroll"><table>
         <thead><tr><th>Personnage</th><th>Joueur</th><th>Rôle</th><th>Statut</th><th title="Sur les raids terminés, tous personnages du joueur confondus">Raids passés</th><th>Présent</th><th>Réserves</th><th>Retirer du raid</th></tr></thead>
         <tbody>
         {% for s in raid.signups|sort(attribute='character.name') %}
-        <tr><td>{{ char(s.character) }}</td><td class="muted small">{{ s.character.user.username }}{% if s.note %}<br>{{ s.note }}{% endif %}</td>
+        {% set st = proposal.get(s.id, s.status) %}
+        <tr class="{{ 'proposed' if s.id in proposal }}"><td>{{ char(s.character) }}</td><td class="muted small">{{ s.character.user.username }}{% if s.note %}<br>{{ s.note }}{% endif %}</td>
           <td><select name="role_{{ s.id }}">{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if s.role == key }}>{{ label }}</option>{% endfor %}</select></td>
-          <td><select name="status_{{ s.id }}">{% for key, label in SIGNUP_STATUS.items() %}<option value="{{ key }}" {{ 'selected' if s.status == key }}>{{ label }}</option>{% endfor %}</select></td>
+          <td><select name="status_{{ s.id }}">{% for key, label in SIGNUP_STATUS.items() %}<option value="{{ key }}" {{ 'selected' if st == key }}>{{ label }}</option>{% endfor %}</select></td>
           <td class="small fair">{% set f = fair.get(s.character.user_id) %}{% if f %}{{ f.taken }} pris{% if f.bench %} · {{ f.bench }} rempl.{% endif %}{% if f.out %} · <b class="{{ 'owed' if f.last == 'out' }}">{{ f.out }} non pris</b>{% endif %}{% if f.last == 'out' %}<br><span class="owed">non pris la dernière fois</span>{% endif %}{% else %}<span class="muted">premier raid</span>{% endif %}</td>
           <td><input type="hidden" name="seen_{{ s.id }}" value="1"><input type="checkbox" name="present_{{ s.id }}" {{ 'checked' if s.present or (s.present is none and s.status in ['signed', 'confirmed']) }}></td>
           <td><a class="small" href="?perso={{ s.character_id }}#reserves">{{ raid.reserves|selectattr('character_id', 'equalto', s.character_id)|list|length }} jeton(s)</a></td>
@@ -90,6 +92,17 @@
       <p><b>Roster bouclé</b> le {{ when(raid.roster_at) }}. Les joueurs ne peuvent plus s'inscrire eux-mêmes ; vous pouvez toujours ajouter ou reclasser quelqu'un ci-dessus.</p>
       <form method="post" action="/raids/{{ raid.public_id }}/roster/rouvrir" class="inline">{{ csrf_field() }}<button class="btn ghost">Rouvrir les inscriptions</button></form>
       {% else %}
+      {% if tally['signed'] %}
+      <form method="get" action="/raids/{{ raid.public_id }}#composer" class="inline propose">
+        <input type="hidden" name="proposer" value="1">
+        <b>Proposer un roster</b>
+        <label>Tanks <input type="number" name="tanks" min="0" max="40" value="{{ plan.tanks }}"></label>
+        <label>Soigneurs <input type="number" name="heals" min="0" max="40" value="{{ plan.heals }}"></label>
+        <label>Remplaçants <input type="number" name="rempl" min="0" max="40" value="{{ plan.bench }}"></label>
+        <button class="btn">Proposer</button>
+      </form>
+      <p class="muted small">Le reste des {{ raid.instance.size }} places va aux DPS. Passent d'abord ceux qui ont été le plus souvent non pris ou remplaçants, puis ceux qui ont le moins raidé, puis les premiers inscrits. C'est une proposition : rien n'est enregistré ni annoncé.</p>
+      {% endif %}
       {% if owed %}<p class="small"><b>Équité</b> : déjà écartés par le passé, à prendre en priorité — {% for s in owed %}{% set f = fair[s.character.user_id] %}{{ s.character.name }} <span class="muted">({{ f.out }} fois non pris sur {{ f.total }}{{ ", dont la dernière" if f.last == 'out' }})</span>{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
       <p><b>Boucler le roster</b> : classez chacun ci-dessus (Pris, Remplaçant, Non pris), enregistrez, puis bouclez. Le roster est annoncé sur Discord et les inscriptions libres sont fermées. Un non pris garde son bonus tel quel.</p>
       <form method="post" action="/raids/{{ raid.public_id }}/roster/boucler" class="inline" data-confirm="Boucler le roster et l'annoncer sur Discord ?">{{ csrf_field() }}
@@ -138,6 +151,7 @@
         {% endfor %}
       </div>
       {% if left_out %}<p class="muted small" style="margin-top:12px">Non pris : {% for s in left_out %}{{ char(s.character) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+      {% if away %}<p class="muted small" style="margin-top:12px">Absences annoncées : {% for a in away %}{{ a.user.username }} <span title="{{ a.note }}">(jusqu'au {{ a.ends_on.strftime('%d/%m') }})</span>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
       {% if declined %}<p class="muted small" style="margin-top:12px">Absents : {% for s in declined %}{{ char(s.character) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
     </div>
   </div>

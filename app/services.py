@@ -6,7 +6,7 @@ Les règles sont donc appliquées une seule fois, au même endroit, quel que soi
 
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -19,6 +19,7 @@ from .models import (
     CLASSES,
     ROLES,
     SIGNUP_STATUS,
+    Absence,
     Award,
     Character,
     HardReserve,
@@ -165,6 +166,43 @@ def unlock_roster(raid: Raid) -> None:
     raid.roster_at = None
 
 
+# ---------- Absences annoncées ----------
+
+def absences_on(db: Session, day: date) -> dict[int, Absence]:
+    """Les joueurs qui ont annoncé leur absence ce jour-là : {joueur: absence}."""
+    rows = db.scalars(select(Absence).where(Absence.starts_on <= day, Absence.ends_on >= day).order_by(Absence.id))
+    return {a.user_id: a for a in rows}
+
+
+def declare_absence(db: Session, user: User, starts_on: date | None, ends_on: date | None, note: str = "") -> Result:
+    """Enregistre la période et note le joueur absent des raids à venir qui tombent dedans."""
+    if not starts_on:
+        return Result(False, "Indiquez au moins la date de début.")
+    ends_on = ends_on or starts_on
+    if ends_on < starts_on:
+        return Result(False, "La date de fin est avant la date de début.")
+    if ends_on < now_local().date():
+        return Result(False, "Cette période est déjà passée.")
+    if (ends_on - starts_on).days > 366:
+        return Result(False, "Une absence dure un an au plus : au-delà, voyez avec un officier.")
+    db.add(Absence(user_id=user.id, starts_on=starts_on, ends_on=ends_on, note=note.strip()[:200]))
+    mine = {c.id for c in user.characters}
+    touched = []
+    for raid in open_raids(db):
+        if starts_on <= raid.starts_at.date() <= ends_on:
+            for s in raid.signups:
+                if s.character_id in mine and s.status != "declined":
+                    s.status = "declined"
+                    touched.append(raid)
+    db.commit()
+    for raid in touched:
+        notify.raid_touched(raid)
+    extra = f" Vous êtes noté absent de {len(touched)} raid(s) déjà prévu(s)." if touched else ""
+    return Result(True, f"Absence enregistrée.{extra}")
+
+
+# ---------- Équité et proposition de roster ----------
+
 def participation(db: Session) -> dict[int, dict]:
     """Par joueur (tous ses personnages), sur les raids terminés : combien de fois pris, remplaçant, non pris.
 
@@ -195,6 +233,47 @@ def participation(db: Session) -> dict[int, dict]:
     for row in tally.values():
         row["total"] = row["taken"] + row["bench"] + row["out"]
     return tally
+
+
+def roster_defaults(size: int) -> dict[str, int]:
+    """Composition de départ pour une proposition, à la taille du raid."""
+    return {"tanks": max(2, size // 10), "heals": max(2, size // 4), "bench": max(1, size // 10)}
+
+
+def propose_roster(db: Session, raid: Raid, tanks: int, heals: int, bench: int) -> dict[int, str]:
+    """Propose un statut pour chaque inscrit pas encore classé : {inscription: pris | remplaçant | non pris}.
+
+    Rien n'est écrit. Les décisions déjà prises par un officier restent et occupent leur place. Dans chaque rôle,
+    passent d'abord ceux qui ont été le plus souvent non pris, puis non pris la dernière fois, puis le plus
+    souvent remplaçants, puis ceux qui ont le moins raidé, puis les premiers inscrits.
+    """
+    fair = participation(db)
+    size = raid.instance.size
+    quota = {"tank": max(0, tanks), "heal": max(0, heals)}
+    quota["dps"] = max(0, size - quota["tank"] - quota["heal"])
+
+    def group(s: Signup) -> str:
+        return s.role if s.role in ("tank", "heal") else "dps"
+
+    def priority(s: Signup):
+        f = fair.get(s.character.user_id, {})
+        return (-f.get("out", 0), 0 if f.get("last") == "out" else 1, -f.get("bench", 0), f.get("taken", 0),
+                s.created_at, s.id)
+
+    taken = Counter(group(s) for s in raid.signups if s.status == "confirmed")
+    seats = max(0, bench - sum(1 for s in raid.signups if s.status == "bench"))
+    proposal = {}
+    for s in sorted((s for s in raid.signups if s.status == "signed"), key=priority):
+        g = group(s)
+        if taken[g] < quota[g] and sum(taken.values()) < size:
+            taken[g] += 1
+            proposal[s.id] = "confirmed"
+        elif seats > 0:
+            seats -= 1
+            proposal[s.id] = "bench"
+        else:
+            proposal[s.id] = "out"
+    return proposal
 
 
 def status_changed(raid: Raid) -> None:

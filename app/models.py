@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Clés de classe : celles que Gargul attend (anglais, minuscules).
@@ -192,6 +192,19 @@ class Award(Base):
     raid: Mapped[Raid] = relationship(back_populates="awards")
     item: Mapped[Item] = relationship()
     character: Mapped[Character] = relationship()
+
+
+class Absence(Base):
+    """Une période où un joueur prévient qu'il ne sera pas là (vacances, travail…), tous personnages confondus."""
+
+    __tablename__ = "absences"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    starts_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    user: Mapped["User"] = relationship()
 
 
 class Adjustment(Base):

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Absences{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Absences</h1>
+  <div class="sub">Vacances, déplacement, semaine chargée : prévenez une fois, pour toute la période. Vous êtes noté absent des raids qui tombent dedans, et les officiers le voient en composant le roster.</div></div></div>
+<div class="grid cols">
+  <div class="panel">
+    <h2>{{ "Absences annoncées" if user.is_officer else "Mes absences" }}</h2>
+    {% set rows = everyone if user.is_officer else mine %}
+    {% if rows %}
+    <div class="scroll"><table>
+      <thead><tr>{% if user.is_officer %}<th>Joueur</th>{% endif %}<th>Du</th><th>Au</th><th>Motif</th><th></th></tr></thead>
+      <tbody>
+      {% for a in rows %}
+      <tr>{% if user.is_officer %}<td>{{ a.user.username }}</td>{% endif %}
+        <td class="nowrap">{{ a.starts_on.strftime('%d/%m/%Y') }}{% if a.starts_on <= today %} <span class="tag">en cours</span>{% endif %}</td>
+        <td class="nowrap">{{ a.ends_on.strftime('%d/%m/%Y') }}</td>
+        <td class="muted small">{{ a.note or "—" }}</td>
+        <td class="right"><form method="post" action="/absences/{{ a.id }}/supprimer" class="inline" data-confirm="Retirer cette absence ?">{{ csrf_field() }}<button class="btn small ghost danger">Retirer</button></form></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="muted">Aucune absence annoncée.</p>{% endif %}
+  </div>
+  <div class="panel" id="ajouter">
+    <h2>Prévenir d'une absence</h2>
+    <form method="post" action="/absences">{{ csrf_field() }}
+      {% if user.is_officer %}
+      <div class="field"><label for="abs_user">Pour</label>
+        <select id="abs_user" name="user_id">{% for m in members %}<option value="{{ m.id }}" {{ 'selected' if m.id == user.id }}>{{ m.username }}{{ " (moi)" if m.id == user.id }}</option>{% endfor %}</select></div>
+      {% endif %}
+      <div class="field"><label for="abs_from">Du</label><input id="abs_from" type="date" name="starts_on" required min="{{ today.isoformat() }}" value="{{ today.isoformat() }}"></div>
+      <div class="field"><label for="abs_to">Au (inclus)</label><input id="abs_to" type="date" name="ends_on" min="{{ today.isoformat() }}">
+        <p class="muted small" style="margin:6px 0 0">Laissez vide pour un seul jour.</p></div>
+      <div class="field"><label for="abs_note">Motif (facultatif, visible des officiers)</label><input id="abs_note" name="note" maxlength="200" placeholder="Vacances, travail…"></div>
+      <button class="btn gold">Enregistrer l'absence</button>
+    </form>
+    <p class="muted small" style="margin-top:12px">Pour un seul raid, le bouton « Je serai absent » de sa page suffit.</p>
+  </div>
+</div>
+{% endblock %}

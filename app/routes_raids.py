@@ -98,8 +98,8 @@ def raid_create(request: Request, instance_id: int = Form(...), title: str = For
 
 
 @router.get("/{pid}")
-def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends(current_user),
-                db: Session = Depends(get_db)):
+def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, tanks: int = -1, heals: int = -1,
+                rempl: int = -1, user: User = Depends(current_user), db: Session = Depends(get_db)):
     raid = _raid(db, pid)
     rules = effective_rules(db, raid)
     my_ids = {c.id for c in user.characters}
@@ -135,6 +135,14 @@ def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends
     groups = loot_by_boss(db, raid.instance)
     usual = services.usual_character(db, user)
     fair = services.participation(db) if user.is_officer else {}
+    plan = services.roster_defaults(raid.instance.size)
+    plan = {"tanks": tanks if 0 <= tanks <= 40 else plan["tanks"], "heals": heals if 0 <= heals <= 40 else plan["heals"],
+            "bench": rempl if 0 <= rempl <= 40 else plan["bench"]}
+    proposal = {}
+    if proposer and raid.status != "done":  # affichée dans le seul panneau des officiers
+        proposal = services.propose_roster(db, raid, plan["tanks"], plan["heals"], plan["bench"])
+    busy = {s.character.user_id for s in raid.signups if s.status != "declined"}
+    away = [a for uid, a in services.absences_on(db, raid.starts_at.date()).items() if uid not in busy]
     # Les inscrits le plus souvent écartés (non pris, puis remplaçants) : à prendre en premier.
     owed = sorted((s for s in raid.signups if s.status != "declined" and fair.get(s.character.user_id, {}).get("out")),
                   key=lambda s: (-fair[s.character.user_id]["out"], -fair[s.character.user_id]["bench"], s.character.name))[:8]
@@ -142,7 +150,8 @@ def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends
     hard_ids = {h.item_id for h in raid.hard_reserves}
     return render(
         request, "raid_detail.html", user, raid=raid, rules=rules, groups=groups, roster=roster, declined=declined,
-        left_out=left_out, tally=tally, fair=fair, owed=owed,
+        left_out=left_out, tally=tally, fair=fair, owed=owed, plan=plan, proposal=proposal,
+        proposed=Counter(proposal.values()), away=sorted(away, key=lambda a: a.user.username.lower()),
         my_signups=my_signups, active=active, my_reserves=my_reserves, my_bonus=my_bonus, by_item=by_item,
         see_all=see_all, hard={h.item_id: h for h in raid.hard_reserves}, others=others,
         can_reserve=raid.status == "open" or user.is_officer,
@@ -317,8 +326,9 @@ def raid_duplicate(request: Request, pid: str, days: int = Form(7), copy_roster:
     db.flush()
     kept = set()
     if copy_roster or copy_reserves:
+        away = services.absences_on(db, copy.starts_at.date())  # un absent annoncé n'est pas réinscrit d'office
         for s in raid.signups:
-            if s.status != "declined":
+            if s.status != "declined" and s.character.user_id not in away:
                 db.add(Signup(raid_id=copy.id, character_id=s.character_id, role=s.role, status="signed"))
                 kept.add(s.character_id)
     if copy_reserves:

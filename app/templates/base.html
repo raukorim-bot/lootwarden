@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/app.css?v=11">
+  <link rel="stylesheet" href="/static/css/app.css?v=14">
 </head>
 <body>
 <a class="skip" href="#contenu">Aller au contenu</a>
@@ -22,6 +22,7 @@
       {% if user %}
       <a href="/raids" class="{{ 'on' if path.startswith('/raids') }}">Raids</a>
       <a href="/personnages" class="{{ 'on' if path.startswith('/personnages') }}">Personnages</a>
+      <a href="/absences" class="{{ 'on' if path.startswith('/absences') }}">Absences</a>
       <a href="/butin" class="{{ 'on' if path.startswith('/butin') }}">Butin</a>
       <a href="/historique" class="{{ 'on' if path.startswith('/historique') }}">Historique</a>
       {% if user.is_officer %}

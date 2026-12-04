@@ -53,6 +53,9 @@ Le bot Discord fait les mêmes rappels.
 2. **Composer le roster** : classer chaque inscrit (pris, remplaçant, non pris), ajouter un joueur invité sans compte
    Discord, puis **boucler le roster** : il est annoncé sur Discord, les joueurs ne s'inscrivent plus eux-mêmes, et un
    non pris garde son bonus tel quel. Des **réserves fermes** retirent un objet du SR (objet promis à un tank, à la banque de guilde…).
+   Deux aides : le **décompte d'équité** (combien de fois chacun a été pris, remplaçant, non pris) et une
+   **proposition de roster** par rôle, que l'officier corrige avant d'enregistrer. Les joueurs annoncent leurs
+   **absences** par période (page Absences) : ils sont notés absents des raids qui tombent dedans.
 3. **Verrouiller** : les réserves et les règles du raid sont figées à cet instant.
 4. **Exporter vers Gargul** : un clic produit la chaîne à coller dans l'addon.
 5. **Attribuer en direct** : la page « Raid en direct » liste, pour chaque objet, ceux qui l'ont réservé avec

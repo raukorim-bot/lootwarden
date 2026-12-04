@@ -4,7 +4,7 @@ import logging
 import re
 import secrets
 import time
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
@@ -16,7 +16,7 @@ from . import discord_bot, external, loot, services, verif
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, current_user, flash, now_local, officer, optional_user, render
-from .models import CLASSES, ROLES, USER_ROLES, Adjustment, Award, Character, Instance, InstanceItem, Item, Signup, User
+from .models import CLASSES, ROLES, USER_ROLES, Absence, Adjustment, Award, Character, Instance, InstanceItem, Item, Signup, User
 from .rules import FIELDS, Rules, field_bounds, field_kind, guild_rules, rules_from_form, save_guild_rules
 
 router = APIRouter()
@@ -195,6 +195,56 @@ def add_character(request: Request, name: str = Form(...), wow_class: str = Form
         # Rien à retaper : le formulaire revient avec ce qui a été saisi.
         request.session["character_form"] = {"name": name[:64], "wow_class": wow_class[:16], "role": role[:16]}
     return back("/personnages" + ("" if result.ok else "#ajouter"))
+
+
+# ---------- Absences ----------
+
+def _parse_day(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+@router.get("/absences")
+def absences(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    today = now_local().date()
+    query = select(Absence).where(Absence.ends_on >= today).order_by(Absence.starts_on, Absence.id)
+    rows = db.scalars(query.options(selectinload(Absence.user))).all()
+    members = []
+    if user.is_officer:
+        members = db.scalars(select(User).where(User.role != "blocked").order_by(func.lower(User.username))).all()
+    return render(request, "absences.html", user, mine=[a for a in rows if a.user_id == user.id],
+                  everyone=rows, members=members, today=today)
+
+
+@router.post("/absences")
+def add_absence(request: Request, starts_on: str = Form(""), ends_on: str = Form(""), note: str = Form(""),
+                user_id: int = Form(0), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    target = user
+    if user_id and user_id != user.id:
+        if not user.is_officer:
+            raise HTTPException(403)
+        target = db.get(User, user_id)
+        if not target:
+            raise HTTPException(404)
+    result = services.declare_absence(db, target, _parse_day(starts_on), _parse_day(ends_on), note)
+    if result.ok and target.id != user.id:
+        audit(db, user, "absence.ajout", f"{target.username} : {starts_on} -> {ends_on or starts_on}")
+        db.commit()
+    flash(request, result.message, "ok" if result.ok else "err")
+    return back("/absences")
+
+
+@router.post("/absences/{absence_id}/supprimer")
+def delete_absence(request: Request, absence_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    absence = db.get(Absence, absence_id)
+    if not absence or (absence.user_id != user.id and not user.is_officer):
+        raise HTTPException(404)
+    db.delete(absence)
+    db.commit()
+    flash(request, "Absence retirée. Pensez à vous réinscrire aux raids concernés.")
+    return back("/absences")
 
 
 def _own_character(db: Session, user: User, char_id: int) -> Character:
