@@ -273,3 +273,5 @@ fieldset.classes legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
   details.mini > form { position: static; min-width: 0; flex-wrap: wrap; margin-top: 6px; box-shadow: none; }
   .combo { min-width: 0; width: 100%; }
 }
+.roster-lock { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.roster-lock p { margin: 0 0 10px; }

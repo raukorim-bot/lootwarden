@@ -50,8 +50,9 @@ Le bot Discord fait les mêmes rappels.
 
 1. **Créer le raid** : instance, date, heure de fermeture des réserves. La table de butin de l'instance est
    lue sur [ForeverDB](https://foreverdb.net) en tâche de fond, et se complète ou se corrige à la main.
-2. **Composer le roster** : confirmer les inscrits, mettre sur le banc, ajouter un joueur invité sans compte
-   Discord. Des **réserves fermes** retirent un objet du SR (objet promis à un tank, à la banque de guilde…).
+2. **Composer le roster** : classer chaque inscrit (pris, remplaçant, non pris), ajouter un joueur invité sans compte
+   Discord, puis **boucler le roster** : il est annoncé sur Discord, les joueurs ne s'inscrivent plus eux-mêmes, et un
+   non pris garde son bonus tel quel. Des **réserves fermes** retirent un objet du SR (objet promis à un tank, à la banque de guilde…).
 3. **Verrouiller** : les réserves et les règles du raid sont figées à cet instant.
 4. **Exporter vers Gargul** : un clic produit la chaîne à coller dans l'addon.
 5. **Attribuer en direct** : la page « Raid en direct » liste, pour chaque objet, ceux qui l'ont réservé avec

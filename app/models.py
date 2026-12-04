@@ -16,7 +16,7 @@ CLASSES = {
     "druid": "Druide",
 }
 ROLES = {"tank": "Tank", "heal": "Soigneur", "melee": "DPS mêlée", "ranged": "DPS distance"}
-SIGNUP_STATUS = {"signed": "Inscrit", "confirmed": "Confirmé", "bench": "Banc", "declined": "Absent"}
+SIGNUP_STATUS = {"signed": "Inscrit", "confirmed": "Pris", "bench": "Remplaçant", "out": "Non pris", "declined": "Absent"}
 RAID_STATUS = {"open": "Ouvert", "locked": "Verrouillé", "done": "Terminé"}
 AWARD_KINDS = {"sr": "Réserve", "ms": "Spé principale", "os": "Spé secondaire", "free": "Libre"}
 USER_ROLES = {"member": "Membre", "officer": "Officier", "admin": "Administrateur", "blocked": "Bloqué"}
@@ -124,6 +124,8 @@ class Raid(Base):
     custom_rules: Mapped[bool] = mapped_column(Boolean, default=False)
     # Date du rappel Discord déjà envoyé pour ce raid (un seul par raid).
     reminded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Roster bouclé par un officier : pris, remplaçants et non pris sont arrêtés, plus d'inscription libre.
+    roster_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Annonce du raid publiée par le bot Discord (mise à jour à chaque inscription).
     discord_channel_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     discord_message_id: Mapped[str | None] = mapped_column(String(32), nullable=True)

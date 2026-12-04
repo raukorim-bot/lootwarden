@@ -172,13 +172,16 @@ def announcement(raid: Raid) -> dict:
         lines.append("🔒 Réserves verrouillées")
     elif raid.status == "done":
         lines.append("🏆 Raid terminé")
+    if raid.roster_at and raid.status != "done":
+        lines.append("📋 Roster bouclé : pour une place, voir un officier")
     if raid.note:
         lines.append("")
         lines.append(_clean(raid.note)[:600])
     reserved = {r.character_id for r in raid.reserves}
     fields = []
     for key, label in ROLES.items():
-        rows = sorted((s for s in raid.signups if s.role == key and s.status != "declined"), key=lambda s: s.character.name)
+        rows = sorted((s for s in raid.signups if s.role == key and s.status not in ("declined", "out")),
+                      key=lambda s: s.character.name)
         if not rows:
             continue
         names = [f"{_clean(s.character.name)}{STATUS_MARKS.get(s.status, '')}{'' if s.character_id in reserved else ' ·'}"
@@ -187,7 +190,10 @@ def announcement(raid: Raid) -> dict:
     declined = sorted(_clean(s.character.name) for s in raid.signups if s.status == "declined")
     if declined:
         fields.append({"name": f"Absents ({len(declined)})", "value": ", ".join(declined)[:1024], "inline": False})
-    present = sum(1 for s in raid.signups if s.status != "declined")
+    left_out = sorted(_clean(s.character.name) for s in raid.signups if s.status == "out")
+    if left_out:
+        fields.append({"name": f"Non pris ({len(left_out)})", "value": ", ".join(left_out)[:1024], "inline": False})
+    present = sum(1 for s in raid.signups if s.status not in ("declined", "out"))
     embed = {
         "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines), "color": GOLD,
         "fields": fields[:25],
@@ -196,7 +202,7 @@ def announcement(raid: Raid) -> dict:
     }
     pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open"
     buttons = [
-        _button("S'inscrire", f"su:{pid}", 3, done), _button("Absent", f"ab:{pid}", 4, done),
+        _button("S'inscrire", f"su:{pid}", 3, done or bool(raid.roster_at)), _button("Absent", f"ab:{pid}", 4, done),
         _button("Réserver", f"rv:{pid}", 1, closed), _button("Mes réserves", f"mr:{pid}", 2, done),
         _link("Ouvrir sur le site", raid_url(raid)),
     ]

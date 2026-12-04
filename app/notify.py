@@ -144,6 +144,19 @@ def raid_locked(raid: Raid) -> dict:
     return payload("\n".join(lines))
 
 
+def roster_locked(raid: Raid) -> dict:
+    """Le roster arrêté : pris, remplaçants, non pris. Les joueurs concernés sont mentionnés."""
+    lines, ids = [f"📋 **{_clean(raid.title)}** ({_when(raid.starts_at)}) : le roster est bouclé."], []
+    for key, label in (("confirmed", "✅ Pris"), ("bench", "🪑 Remplaçants"), ("out", "Non pris")):
+        rows = sorted((s for s in raid.signups if s.status == key), key=lambda s: s.character.name)
+        if rows:
+            names, mentioned = _mentions(rows)
+            ids += mentioned
+            lines.append(f"{label} ({len(rows)}) : {names}")
+    lines.append("Un non pris garde son bonus tel quel. " + raid_url(raid))
+    return payload("\n".join(lines)[:1900], ids)
+
+
 def raid_done(raid: Raid) -> dict:
     lines = [f"🏆 **{_clean(raid.title)}** terminé."]
     for a in sorted(raid.awards, key=lambda a: a.id):

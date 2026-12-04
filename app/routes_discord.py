@@ -262,15 +262,17 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
         lines.append("Tu n'as pas encore de personnage : ajoute-le, je t'inscris dans la foulée.")
         buttons = [bot._button("Ajouter mon personnage", f"pa:{pid}", 3)]
     elif step == "signup":
-        lines.append("Tu n'es pas encore inscrit.")
-        buttons = [bot._button("S'inscrire", f"su:{pid}", 3), bot._button("Absent", f"ab:{pid}", 4)]
+        lines.append("Le roster est bouclé : demande une place à un officier." if raid.roster_at
+                     else "Tu n'es pas encore inscrit.")
+        buttons = [bot._button("S'inscrire", f"su:{pid}", 3, bool(raid.roster_at)), bot._button("Absent", f"ab:{pid}", 4)]
     elif step == "declined":
         lines.append("Tu es noté absent.")
-        buttons = [bot._button("Finalement, je viens", f"su:{pid}", 3)]
+        buttons = [bot._button("Finalement, je viens", f"su:{pid}", 3, bool(raid.roster_at))]
     elif step == "done":
         lines.append("Ce raid est terminé. Tes bonus : commande `/bonus`.")
     else:
-        lines.append(f"✅ Inscrit avec **{entry.character.name}** ({ROLES[entry.role]}) — "
+        verdict = {"confirmed": "✅ Pris", "bench": "🪑 Remplaçant", "out": "Non pris cette fois (ton bonus ne bouge pas)"}
+        lines.append(f"{verdict.get(entry.status, '✅ Inscrit')} avec **{entry.character.name}** ({ROLES[entry.role]}) — "
                      f"jetons posés : **{state['tokens']}/{state['allowed']}**")
         if step == "reserve":
             lines.append("Il te reste des réserves à poser.")
@@ -301,13 +303,16 @@ def _manage(db: Session, raid: Raid, user: User, update: bool = False, head: str
     """L'état du raid pour un officier, avec les deux gestes qui pressent : verrouiller et relancer."""
     if not user.is_officer:
         return _say("Cette commande est réservée aux officiers.", update=update)
-    present = [s for s in raid.signups if s.status != "declined"]
+    present = [s for s in raid.signups if s.status not in ("declined", "out")]
     by_role = " · ".join(f"{bot.ROLE_ICONS[key]} {sum(1 for s in present if s.role == key)}" for key in ROLES)
     missing = sorted(notify._clean(s.character.name) for s in notify._missing(raid))
     lines = [f"{head}**{notify._clean(raid.title)}** — {_when(raid.starts_at)} — {RAID_STATUS[raid.status].lower()}",
              f"Inscrits : **{len(present)}/{raid.instance.size}** ({by_role}) — jetons posés : **{len(raid.reserves)}**"]
     if raid.status == "open" and raid.lock_at:
         lines.append(f"Verrouillage automatique : {_when(raid.lock_at)}")
+    tally = {key: sum(1 for s in raid.signups if s.status == key) for key in ("signed", "confirmed", "bench", "out")}
+    lines.append(f"Roster {'bouclé' if raid.roster_at else 'ouvert'} : {tally['confirmed']} pris, "
+                 f"{tally['bench']} remplaçant(s), {tally['out']} non pris, {tally['signed']} à classer")
     if missing and raid.status != "done":
         lines.append(f"Sans réserve ({len(missing)}) : {', '.join(missing[:40])}")
     elif present and raid.status != "done":

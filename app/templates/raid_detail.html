@@ -50,6 +50,7 @@
   </div>
   <ul class="pilot-stats">
     <li><b>{{ present_count }}/{{ raid.instance.size }}</b> inscrits</li>
+    <li class="{{ 'warn' if raid.roster_at and tally['signed'] }}"><b>{{ tally['confirmed'] }}</b> pris · <b>{{ tally['bench'] }}</b> rempl. · <b>{{ tally['out'] }}</b> non pris{% if tally['signed'] %} · <b>{{ tally['signed'] }}</b> à classer{% endif %}</li>
     <li><b>{{ raid.reserves|length }}</b> jetons posés</li>
     <li class="{{ 'warn' if missing and raid.status == 'open' }}"><b>{{ missing|length }}</b> sans réserve</li>
     <li><b>{{ raid.hard_reserves|length }}</b> réserves fermes</li>
@@ -82,6 +83,21 @@
       </div>
       <p class="muted small" style="margin:10px 0 0">« Présent » se coche le soir du raid : un inscrit décoché ne gagne pas de bonus. Un joueur sans compte sur le site ? <a href="/membres#invite">Ajoutez-le comme invité</a>, puis revenez ici.</p>
     </form>
+    {% if raid.status != 'done' %}
+    <div class="roster-lock">
+      {% if raid.roster_at %}
+      <p><b>Roster bouclé</b> le {{ when(raid.roster_at) }}. Les joueurs ne peuvent plus s'inscrire eux-mêmes ; vous pouvez toujours ajouter ou reclasser quelqu'un ci-dessus.</p>
+      <form method="post" action="/raids/{{ raid.public_id }}/roster/rouvrir" class="inline">{{ csrf_field() }}<button class="btn ghost">Rouvrir les inscriptions</button></form>
+      {% else %}
+      <p><b>Boucler le roster</b> : classez chacun ci-dessus (Pris, Remplaçant, Non pris), enregistrez, puis bouclez. Le roster est annoncé sur Discord et les inscriptions libres sont fermées. Un non pris garde son bonus tel quel.</p>
+      <form method="post" action="/raids/{{ raid.public_id }}/roster/boucler" class="inline" data-confirm="Boucler le roster et l'annoncer sur Discord ?">{{ csrf_field() }}
+        {% if tally['signed'] %}<label style="margin:0">Les {{ tally['signed'] }} inscrit(s) pas encore classé(s) deviennent
+          <select name="rest"><option value="confirmed">Pris</option><option value="bench">Remplaçants</option><option value="out">Non pris</option></select></label>{% endif %}
+        <button class="btn gold">Boucler le roster</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
   </details>
   <details><summary>Dupliquer ce raid</summary>
     <form method="post" action="/raids/{{ raid.public_id }}/dupliquer" class="inline">{{ csrf_field() }}
@@ -108,7 +124,7 @@
 <div class="grid cols player-first">
   <div>
     <div class="panel" id="roster">
-      <h2>Roster <span class="muted small">{{ present_count }}/{{ raid.instance.size }}</span></h2>
+      <h2>Roster <span class="muted small">{{ present_count }}/{{ raid.instance.size }}</span>{% if raid.roster_at and raid.status != 'done' %} <span class="tag">Bouclé</span>{% endif %}</h2>
       <div class="roster">
         {% for key, label in ROLES.items() %}
         <div class="col"><h3><span>{{ label }}</span><span>{{ roster[key]|length }}</span></h3>
@@ -119,6 +135,7 @@
         </div>
         {% endfor %}
       </div>
+      {% if left_out %}<p class="muted small" style="margin-top:12px">Non pris : {% for s in left_out %}{{ char(s.character) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
       {% if declined %}<p class="muted small" style="margin-top:12px">Absents : {% for s in declined %}{{ char(s.character) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
     </div>
   </div>
@@ -135,7 +152,10 @@
       {% for s in my_signups %}
       <p>{{ char(s.character) }} — {{ ROLES[s.role] }} <span class="tag {{ 'open' if s.status in ['signed', 'confirmed'] }}">{{ SIGNUP_STATUS[s.status] }}</span></p>
       {% endfor %}
-      {% if not my_signups or state.step == 'declined' %}
+      {% for s in my_signups if s.status == 'out' %}<p class="muted small">Vous n'êtes pas pris pour ce raid. Votre bonus ne bouge pas : il ne monte pas, il ne retombe pas.</p>{% endfor %}
+      {% if raid.roster_at and not user.is_officer and (not my_signups or state.step == 'declined') %}
+      <p class="muted">Le roster de ce raid est bouclé. Pour une place, demandez à un officier.</p>
+      {% elif not my_signups or state.step == 'declined' %}
       {% set quick = (state.signup.character if state.signup else main_char) %}
       <form method="post" action="/raids/{{ raid.public_id }}/inscription">{{ csrf_field() }}
         <input type="hidden" name="character_id" value="{{ quick.id }}">

@@ -21,6 +21,8 @@ def owner_of(character: Character, rules: Rules) -> Owner:
 class PastRaid:
     at: datetime
     present: set[Owner] = field(default_factory=set)
+    # Inscrits que les officiers n'ont pas pris : ni présents ni absents, leur bonus ne bouge pas.
+    excused: set[Owner] = field(default_factory=set)
     reserved: dict[Owner, set[int]] = field(default_factory=lambda: defaultdict(set))
     winners: dict[int, set[Owner]] = field(default_factory=lambda: defaultdict(set))
     dropped: set[int] = field(default_factory=set)
@@ -54,7 +56,9 @@ def load_history(db: Session, instance_id: int, before: datetime, rules: Rules, 
         entry = PastRaid(at=r.starts_at)
         for s in r.signups:
             attended = bool(s.present) or (rules.bench_counts and s.status == "bench")
-            if attended:
+            if s.status == "out":  # non pris : l'emporte sur une case « présent » restée cochée
+                entry.excused.add(owner_of(s.character, rules))
+            elif attended:
                 entry.present.add(owner_of(s.character, rules))
         for res in r.reserves:
             entry.reserved[owner_of(res.character, rules)].add(res.item_id)
@@ -83,6 +87,8 @@ def outcomes(owner: Owner, item_id: int, history: History, rules: Rules) -> list
     for past in history.raids:
         if owner in past.winners.get(item_id, ()):
             kind = "won"
+        elif owner in past.excused:
+            kind = "held"
         elif owner not in past.present:
             kind = "absent"
         elif item_id in past.reserved.get(owner, ()):

@@ -124,7 +124,9 @@ def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends
     if active:
         my_reserves = [r.item_id for r in raid.reserves if r.character_id == active.character_id]
         my_bonus = {i: b.bonus for i, b in character_bonuses(db, raid, active.character, rules).items()}
-    roster = {key: [s for s in raid.signups if s.role == key and s.status != "declined"] for key in ROLES}
+    roster = {key: [s for s in raid.signups if s.role == key and s.status not in ("declined", "out")] for key in ROLES}
+    left_out = sorted((s for s in raid.signups if s.status == "out"), key=lambda s: s.character.name)
+    tally = Counter(s.status for s in raid.signups)
     declined = [s for s in raid.signups if s.status == "declined"]
     signed_ids = {s.character_id for s in raid.signups}
     others = []
@@ -136,6 +138,7 @@ def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends
     hard_ids = {h.item_id for h in raid.hard_reserves}
     return render(
         request, "raid_detail.html", user, raid=raid, rules=rules, groups=groups, roster=roster, declined=declined,
+        left_out=left_out, tally=tally,
         my_signups=my_signups, active=active, my_reserves=my_reserves, my_bonus=my_bonus, by_item=by_item,
         see_all=see_all, hard={h.item_id: h for h in raid.hard_reserves}, others=others,
         can_reserve=raid.status == "open" or user.is_officer,
@@ -203,6 +206,34 @@ async def update_roster(request: Request, pid: str, user: User = Depends(officer
     notify.raid_touched(raid)
     flash(request, "Roster mis à jour.")
     return back(f"/raids/{pid}#roster")
+
+
+@router.post("/{pid}/roster/boucler")
+def roster_lock(request: Request, pid: str, rest: str = Form("confirmed"), user: User = Depends(officer),
+                db: Session = Depends(get_db)):
+    """Arrête le roster : pris, remplaçants, non pris. Les joueurs ne peuvent plus s'inscrire eux-mêmes."""
+    raid = _raid(db, pid)
+    if raid.status == "done":
+        flash(request, "Ce raid est terminé.", "err")
+        return back(f"/raids/{pid}")
+    count = services.lock_roster(db, raid, rest)
+    audit(db, user, "raid.roster", f"{raid.title} : roster bouclé")
+    db.commit()
+    notify.dispatch(notify.roster_locked(raid))
+    notify.raid_touched(raid)
+    flash(request, f"Roster bouclé : {count['confirmed']} pris, {count['bench']} remplaçant(s), {count['out']} non pris.")
+    return back(f"/raids/{pid}#gestion")
+
+
+@router.post("/{pid}/roster/rouvrir")
+def roster_unlock(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
+    raid = _raid(db, pid)
+    services.unlock_roster(raid)
+    audit(db, user, "raid.roster", f"{raid.title} : roster rouvert")
+    db.commit()
+    notify.raid_touched(raid)
+    flash(request, "Inscriptions rouvertes. Les décisions déjà prises restent.")
+    return back(f"/raids/{pid}#gestion")
 
 
 @router.post("/{pid}/statut")
@@ -354,7 +385,7 @@ async def raid_rules_save(request: Request, pid: str, user: User = Depends(offic
 def _gargul_string(db: Session, raid: Raid, rules: Rules) -> tuple[str, dict]:
     bonuses = raid_bonuses(db, raid, rules)
     players: dict[int, gargul.Player] = {}
-    active = {s.character_id for s in raid.signups if s.status != "declined"}
+    active = {s.character_id for s in raid.signups if s.status not in ("declined", "out")}
     for r in sorted(raid.reserves, key=lambda r: r.id):
         if r.character_id not in active:
             continue
@@ -401,7 +432,7 @@ def live(request: Request, pid: str, objet: int = 0, user: User = Depends(office
                 rows.append({"character": names[char_id], "bonus": b.bonus, "attempts": b.attempts, "tokens": b.tokens,
                              "here": bool(s and s.status in ("signed", "confirmed") and s.present is not False)})
         rows.sort(key=lambda r: (-r["bonus"], r["character"].name))
-    roster = sorted((s.character for s in raid.signups if s.status != "declined"), key=lambda c: c.name)
+    roster = sorted((s.character for s in raid.signups if s.status not in ("declined", "out")), key=lambda c: c.name)
     awards = sorted(raid.awards, key=lambda a: a.created_at, reverse=True)
     awarded: dict[int, list[str]] = defaultdict(list)
     for a in reversed(awards):

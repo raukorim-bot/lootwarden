@@ -150,6 +150,21 @@ def set_status(db: Session, raid: Raid, status: str) -> bool:
     return changed
 
 
+def lock_roster(db: Session, raid: Raid, rest: str = "confirmed") -> dict[str, int]:
+    """Boucle le roster : les inscrits pas encore classés prennent le statut `rest`. Rend le compte par statut."""
+    rest = rest if rest in ("confirmed", "bench", "out") else "confirmed"
+    for s in raid.signups:
+        if s.status == "signed":
+            s.status = rest
+    raid.roster_at = now_local()
+    return {key: sum(1 for s in raid.signups if s.status == key) for key in ("confirmed", "bench", "out")}
+
+
+def unlock_roster(raid: Raid) -> None:
+    """Rouvre les inscriptions ; les décisions déjà prises restent."""
+    raid.roster_at = None
+
+
 def status_changed(raid: Raid) -> None:
     """Annonce un changement de statut, une fois celui-ci enregistré (l'annonce relit la base)."""
     if raid.status == "locked":
@@ -193,6 +208,9 @@ def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: st
             note: str | None = None) -> Result:
     if raid.status == "done" and not actor.is_officer:
         return Result(False, "Ce raid est terminé.")
+    known = next((s for s in raid.signups if s.character_id == character.id), None)
+    if raid.roster_at and not actor.is_officer and status != "declined" and (not known or known.status == "declined"):
+        return Result(False, "Le roster de ce raid est bouclé : demandez une place à un officier.")
     rules = effective_rules(db, raid)
     if rules.one_char_per_user:
         for other in list(raid.signups):
@@ -208,8 +226,8 @@ def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: st
     if role in ROLES:
         entry.role = role
     wanted = status if status in ("signed", "declined") else "signed"
-    # Un joueur peut se déclarer absent, mais pas défaire un « banc » ou un « confirmé » posé par un officier.
-    if actor.is_officer or wanted == "declined" or entry.status not in ("bench", "confirmed"):
+    # Un joueur peut se déclarer absent, mais pas défaire une décision d'officier (pris, remplaçant, non pris).
+    if actor.is_officer or wanted == "declined" or entry.status not in ("bench", "confirmed", "out"):
         entry.status = wanted
     if note is not None:
         entry.note = note.strip()[:200]
