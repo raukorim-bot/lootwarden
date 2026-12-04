@@ -31,9 +31,11 @@ def upsert_loot(db: Session, instance: Instance, rows: list[dict], manual: bool)
                 setattr(item, attr, row[attr])
         key = (row["id"], row.get("boss", ""))
         if key in existing:
-            if row.get("chance") is not None:
-                for li in instance.loot:
-                    if (li.item_id, li.boss) == key and not li.manual:
+            for li in instance.loot:
+                if (li.item_id, li.boss) == key:
+                    if manual:
+                        li.hidden = None  # ressaisi par un officier : l'objet revient dans la table
+                    elif row.get("chance") is not None and not li.manual:
                         li.chance = row["chance"]
         else:
             db.add(InstanceItem(instance_id=instance.id, item_id=row["id"], boss=row.get("boss", ""),
@@ -77,7 +79,7 @@ def drop_stale(db: Session, instance: Instance, rows: list[dict]) -> int:
         reserved.update(db.scalars(select(model.item_id).join(Raid).where(Raid.instance_id == instance.id)).all())
     removed = 0
     for li in list(instance.loot):
-        if not li.manual and (li.item_id, li.boss) not in current and li.item_id not in reserved:
+        if not li.manual and not li.hidden and (li.item_id, li.boss) not in current and li.item_id not in reserved:
             instance.loot.remove(li)
             db.delete(li)
             removed += 1

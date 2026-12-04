@@ -75,7 +75,8 @@ def raid_new(request: Request, user: User = Depends(officer), db: Session = Depe
         while start < now_local():
             start += timedelta(days=7)
         lock = start - (last.starts_at - last.lock_at) if last.lock_at else None
-    return render(request, "raid_new.html", user, instances=instances, last=last, start=start, lock=lock)
+    days = (start.date() - last.starts_at.date()).days if last else 0
+    return render(request, "raid_new.html", user, instances=instances, last=last, start=start, lock=lock, days=days)
 
 
 @router.post("/nouveau")
@@ -141,7 +142,8 @@ def raid_detail(request: Request, pid: str, perso: int = 0, user: User = Depends
                       for _, rows in groups for li in rows for i, it in [(li.item_id, li.item)]},
         present_count=sum(1 for s in raid.signups if s.status in ("signed", "confirmed")),
         state=services.player_state(db, raid, user), main_char=services.main_character(user),
-        bot=discord_bot.ready(),
+        bot=discord_bot.ready(), missing=sorted(notify._missing(raid), key=lambda s: s.character.name),
+        can_remind=notify.enabled() or discord_bot.ready(),
     )
 
 
@@ -200,8 +202,8 @@ async def update_roster(request: Request, pid: str, user: User = Depends(officer
 
 
 @router.post("/{pid}/statut")
-def set_status(request: Request, pid: str, status: str = Form(...), user: User = Depends(officer),
-               db: Session = Depends(get_db)):
+def set_status(request: Request, pid: str, status: str = Form(...), then: str = Form(""),
+               user: User = Depends(officer), db: Session = Depends(get_db)):
     raid = _raid(db, pid)
     if status not in RAID_STATUS:
         raise HTTPException(400)
@@ -213,7 +215,7 @@ def set_status(request: Request, pid: str, status: str = Form(...), user: User =
     if changed:
         services.status_changed(raid)
     flash(request, f"Raid : {RAID_STATUS[status].lower()}.")
-    return back(f"/raids/{pid}")
+    return back(f"/raids/{pid}/direct" if then == "direct" else f"/raids/{pid}")
 
 
 @router.post("/{pid}/modifier")
@@ -250,8 +252,8 @@ def raid_delete(request: Request, pid: str, user: User = Depends(officer), db: S
 def raid_remind(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
     """Rappel Discord envoyé à la main par un officier."""
     raid = _raid(db, pid)
-    if not notify.enabled():
-        flash(request, "Le webhook Discord n'est pas configuré (DISCORD_WEBHOOK_URL).", "err")
+    if not (notify.enabled() or discord_bot.ready()):
+        flash(request, "Discord n'est pas branché : il faut le bot (DISCORD_BOT_TOKEN) ou un webhook.", "err")
     elif raid.status != "open":
         flash(request, "Les réserves de ce raid ne sont plus ouvertes.", "err")
     else:
@@ -397,7 +399,11 @@ def live(request: Request, pid: str, objet: int = 0, user: User = Depends(office
         rows.sort(key=lambda r: (-r["bonus"], r["character"].name))
     roster = sorted((s.character for s in raid.signups if s.status != "declined"), key=lambda c: c.name)
     awards = sorted(raid.awards, key=lambda a: a.created_at, reverse=True)
+    awarded: dict[int, list[str]] = defaultdict(list)
+    for a in reversed(awards):
+        awarded[a.item_id].append(a.character.name)
     return render(request, "raid_live.html", user, raid=raid, rules=rules, groups=groups, item=items.get(objet),
+                  awarded=awarded,
                   rows=rows, roster=roster, awards=awards, reserved_counts=reserved_counts,
                   hard={h.item_id: h for h in raid.hard_reserves})
 

@@ -102,6 +102,8 @@ class InstanceItem(Base):
     boss: Mapped[str] = mapped_column(String(100), default="")
     chance: Mapped[float | None] = mapped_column(Float, nullable=True)
     manual: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Retiré par un officier : la ligne reste, pour que la synchronisation ne la rajoute pas.
+    hidden: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     instance: Mapped[Instance] = relationship(back_populates="loot")
     item: Mapped[Item] = relationship()
 

@@ -217,7 +217,8 @@ def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: st
 
 def loot_items(db: Session, raid: Raid) -> dict[int, Item]:
     return {li.item_id: li.item for li in db.scalars(
-        select(InstanceItem).where(InstanceItem.instance_id == raid.instance_id).options(selectinload(InstanceItem.item)))}
+        select(InstanceItem).where(InstanceItem.instance_id == raid.instance_id, InstanceItem.hidden.isnot(True))
+        .options(selectinload(InstanceItem.item)))}
 
 
 def reserve_error(raid: Raid, character: Character, item_ids: list[int], rules: Rules, items: dict[int, Item]) -> str | None:

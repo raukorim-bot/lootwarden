@@ -40,10 +40,20 @@ class Discord:
                             ("discord_guild_id", GUILD), ("discord_channel_id", CHANNEL)):
             monkeypatch.setattr(s, name, value)
         self.client, self.calls, self.dms, self.followups, self.closed_dms = client, [], [], [], set()
+        self.dm_components, self.followup_components, self.roles = [], [], {}
         self.next_id = 500
         monkeypatch.setattr(bot, "api", self.api)
         monkeypatch.setattr(bot, "later", lambda function, *args: function(*args))
-        monkeypatch.setattr(bot, "followup", lambda token, content: self.followups.append(content))
+        monkeypatch.setattr(bot, "followup", self.followup)
+
+    def followup(self, token, content, components=None):
+        self.followups.append(content)
+        self.followup_components = components or []
+
+    def modal(self, discord_id, custom_id, **fields):
+        rows = [{"type": 1, "components": [{"type": 4, "custom_id": k, "value": v}]} for k, v in fields.items()]
+        return self.send({"type": 5, "token": "tok", **self.member(discord_id),
+                          "data": {"custom_id": custom_id, "components": rows}}).json()
 
     def api(self, method, path, payload=None):
         self.calls.append((method, path, payload))
@@ -52,6 +62,7 @@ class Discord:
             return Answer(403 if closed else 200, {"id": f"dm{payload['recipient_id']}"})
         if path.startswith("/channels/dm"):
             self.dms.append((path.split("/")[2][2:], payload["content"]))
+            self.dm_components.append(payload.get("components"))
             return Answer()
         if method == "POST":
             self.next_id += 1
@@ -66,6 +77,7 @@ class Discord:
                                 headers={"X-Signature-Ed25519": signature, "X-Signature-Timestamp": stamp})
 
     def member(self, discord_id, name="Joueur", roles=()):
+        roles = roles or self.roles.get(discord_id, ())
         return {"member": {"nick": name, "roles": list(roles), "user": {"id": discord_id, "username": name}}}
 
     def command(self, discord_id, name, **options):
@@ -122,8 +134,93 @@ def test_blocked_account_and_new_member(world, discord):
     # Un membre du serveur jamais venu sur le site : son compte est créé, il lui manque un personnage.
     pid = world.new_raid(W1)
     reply = discord.click("444", f"su:{pid}")
-    assert "pas encore de personnage" in reply["data"]["content"] and "/personnage" in reply["data"]["content"]
+    assert reply["type"] == 9 and reply["data"]["custom_id"] == f"pn:{pid}"  # la fenêtre « nom du personnage »
     assert world.session.scalar(select(User).where(User.discord_id == "444")).username == "Joueur"
+    # Par une commande, pas de fenêtre possible d'emblée : un bouton l'ouvre.
+    reply = discord.command("444", "inscription")
+    assert "pas encore de personnage" in reply["data"]["content"] and f"pa:{pid}" in buttons(reply)
+    assert discord.click("444", f"pa:{pid}", private=True)["type"] == 9
+
+
+def test_first_signup_is_guided_from_the_name_to_the_roster(world, discord, monkeypatch):
+    pid = world.new_raid(W1)
+    # Armurerie muette : le bot demande la classe sans faire retaper le nom, puis inscrit le joueur.
+    assert discord.modal("444", f"pn:{pid}", nom="  Nova   Star ") == {"type": 5, "data": {"flags": 64}}
+    assert discord.followups[-1] == "**Nova Star** n'est pas (encore) dans l'armurerie. Quelle est sa classe ?"
+    menu = discord.followup_components[0]["components"][0]
+    assert menu["custom_id"] == f"pc:{pid}:Nova Star" and len(menu["custom_id"]) <= 100
+    assert [o["value"] for o in menu["options"]][:2] == list(routes_discord.CLASSES)[:2]
+    assert discord.click("444", menu["custom_id"], ["hunter"], private=True) == {"type": 6}
+    assert discord.followups[-1].startswith("✅ Nova Star ajouté.\n✅ **Nova Star** est inscrit à **Ony")
+    assert f"rv:{pid}" in {c.get("custom_id") for row in discord.followup_components for c in row["components"]}
+    nova = world.session.scalar(select(Character).where(Character.name == "Nova Star"))
+    assert nova.wow_class == "hunter" and [s.character_id for s in world.raid(pid).signups] == [nova.id]
+    # Armurerie bavarde : le nom suffit.
+    monkeypatch.setattr(external, "blizzard_character",
+                        lambda name: {"name": "Judy-Judgement", "wow_class": "paladin", "level": 60, "item_level": 70})
+    discord.modal("666", f"pn:{pid}", nom="judy judgement")
+    assert discord.followups[-1].startswith("✅ Judy-Judgement ajouté depuis l'armurerie.\n✅ **Judy-Judgement** est inscrit")
+    # Sans raid en vue : le personnage est créé, et le prochain raid est proposé.
+    discord.modal("888", "pn:-", nom="judy judgement")
+    assert "déjà enregistré" in discord.followups[-1]
+    monkeypatch.setattr(external, "blizzard_character", lambda name: None)
+    discord.click("888", "pc:-:Solo", ["mage"], private=True)
+    assert discord.followups[-1] == "✅ Solo ajouté.\nInscris-toi au prochain raid :"
+    assert discord.followup_components[0]["components"][0]["custom_id"] == f"su:{pid}"
+    assert discord.modal("888", "xx:1", nom="x")["data"]["content"] == "Action inconnue."
+
+
+def test_raids_command_shows_where_the_player_stands(world, discord):
+    pid = world.new_raid(W1)
+    reply = discord.command(ALICE, "raids")  # un seul raid : son panneau, directement
+    assert "Tu n'es pas encore inscrit." in reply["data"]["content"]
+    assert set(buttons(reply)) >= {f"su:{pid}", f"ab:{pid}"} and f"gs:{pid}" not in buttons(reply)
+    discord.click(ALICE, f"su:{pid}", private=True)
+    reply = discord.command(ALICE, "raids")
+    assert "✅ Inscrit avec **Alice Test**" in reply["data"]["content"] and "jetons posés : **0/2**" in reply["data"]["content"]
+    assert "Il te reste des réserves à poser." in reply["data"]["content"] and buttons(reply)[f"rv:{pid}"]["style"] == 3
+    absent = discord.click(ALICE, f"ab:{pid}", private=True)
+    assert "noté absent" in absent["data"]["content"] and f"su:{pid}" in buttons(absent)  # « Finalement, je viens »
+    assert "Tu es noté absent." in discord.command(ALICE, "raids")["data"]["content"]
+    assert "pas encore de personnage" in discord.command("444", "raids")["data"]["content"]
+    # Plusieurs raids : la liste, et un menu pour en ouvrir un.
+    second = world.new_raid(W2)
+    reply = discord.command(ALICE, "raids")
+    menu = reply["data"]["components"][0]["components"][0]
+    assert menu["custom_id"] == "rp:-" and [o["value"] for o in menu["options"]] == [pid, second]
+    opened = discord.click(ALICE, "rp:-", [second], private=True)
+    assert opened["type"] == 7 and f"su:{second}" in buttons(opened)
+    assert "n'existe plus" in discord.click(ALICE, "rp:-", ["zzz"], private=True)["data"]["content"]
+    assert "Comment ça marche" in discord.command(ALICE, "aide")["data"]["content"]
+
+
+def test_officers_manage_the_raid_from_discord(world, discord, monkeypatch):
+    monkeypatch.setattr(get_settings(), "discord_officer_role_ids", "777")
+    discord.roles[ALICE] = ["777"]
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Alice", [1])
+    world.reserve(pid, "Bob", [])
+    assert "réservée aux officiers" in discord.command(BOB, "gestion")["data"]["content"]
+    for custom in (f"gl:{pid}:locked", f"gr:{pid}", f"gs:{pid}"):
+        assert "réservée aux officiers" in discord.click(BOB, custom, private=True)["data"]["content"]
+    assert world.raid(pid).status == "open" and discord.dms == []
+    reply = discord.command(ALICE, "gestion")
+    text = reply["data"]["content"]
+    assert "Inscrits : **2/" in text and "jetons posés : **1**" in text and "Sans réserve (1) : Bob Test" in text
+    assert {f"gl:{pid}:locked", f"gr:{pid}", f"{get_settings().public_url.rstrip('/')}/raids/{pid}/gargul"} <= set(buttons(reply))
+    assert f"gs:{pid}" in buttons(discord.command(ALICE, "raids"))  # le panneau du raid y mène aussi
+    reply = discord.click(ALICE, f"gr:{pid}", private=True)
+    assert "Rappel envoyé en privé à 1 inscrit(s)" in reply["data"]["content"] and [who for who, _ in discord.dms] == [BOB]
+    reply = discord.click(ALICE, f"gl:{pid}:locked", private=True)
+    assert reply["type"] == 7 and "✅ Réserves verrouillées." in reply["data"]["content"] and world.raid(pid).status == "locked"
+    assert f"gl:{pid}:open" in buttons(reply) and f"gr:{pid}" not in buttons(reply)
+    assert discord.announces()[-1][2]["embeds"][0]["description"].count("🔒") == 1  # l'annonce suit
+    assert "❌" in discord.click(ALICE, f"gl:{pid}:done", private=True)["data"]["content"] and world.raid(pid).status == "locked"
+    discord.click(ALICE, f"gl:{pid}:open", private=True)
+    assert world.raid(pid).status == "open"
+    world.reserve(pid, "Bob", [1])
+    reply = discord.command(ALICE, "gestion")
+    assert "Tous les inscrits ont réservé." in reply["data"]["content"] and buttons(reply)[f"gr:{pid}"]["disabled"]
 
 
 def test_officer_rank_follows_the_discord_role(world, discord, monkeypatch):
@@ -202,7 +299,7 @@ def test_several_characters_ask_which_one(world, discord):
     bis = world.session.scalar(select(Character).where(Character.name == "Alice Bis"))
     reply = discord.click(ALICE, f"suc:{pid}", [str(bis.id)], private=True)
     assert "**Alice Bis** est inscrit" in reply["data"]["content"] and "Soigneur" in reply["data"]["content"]
-    assert "✅ inscrit avec Alice Bis" in discord.command(ALICE, "raids")["data"]["content"]
+    assert "✅ Inscrit avec **Alice Bis**" in discord.command(ALICE, "raids")["data"]["content"]
     reply = discord.command(ALICE, "inscription", personnage=str(world.char("Alice").id), role="tank")
     assert "**Alice Test** est inscrit" in reply["data"]["content"] and "en Tank" in reply["data"]["content"]
     assert [s.character.name for s in world.raid(pid).signups] == ["Alice Test"]  # un seul personnage par joueur
@@ -307,7 +404,7 @@ def test_character_command_answers_after_the_armory(world, discord, monkeypatch)
     nova = world.session.scalar(select(Character).where(Character.name == "Nova Star"))
     assert (nova.wow_class, nova.role, nova.user.discord_id, nova.is_main) == ("hunter", "ranged", "555", True)
     discord.command("555", "personnage", nom="Sans Classe")
-    assert discord.followups[-1].startswith("❌ Choisissez la classe") and "option `classe`" in discord.followups[-1]
+    assert "Quelle est sa classe ?" in discord.followups[-1]  # demandée ici même, par un menu
     discord.command("555", "personnage", nom="Nova Star", classe="mage")
     assert "déjà enregistré" in discord.followups[-1]
     monkeypatch.setattr(external, "blizzard_character",
@@ -329,7 +426,10 @@ def test_reminder_goes_in_private_and_falls_back_to_a_mention(world, discord):
     discord.calls.clear()
     assert "Rappel envoyé" in world.admin.post(f"/raids/{pid}/rappel", {}).text
     assert [who for who, _ in discord.dms] == [BOB]
-    assert "tu n'as encore" in discord.dms[0][1] and "`/reserve`" in discord.dms[0][1]
+    assert "tu n'as encore" in discord.dms[0][1] and "/reserve" not in discord.dms[0][1]  # sans effet en privé
+    links = [c["url"] for c in discord.dm_components[0][0]["components"]]
+    message_id = world.raid(pid).discord_message_id
+    assert links == [f"{notify.raid_url(world.raid(pid))}#butin", f"https://discord.com/channels/{GUILD}/{CHANNEL}/{message_id}"]
     channel = [d for m, p, d in discord.calls if p == f"/channels/{CHANNEL}/messages" and "content" in (d or {})][-1]
     assert "Rappel envoyé en privé à 1 inscrit(s)" in channel["content"]
     assert f"Il manque aussi celles de : <@{CLEO}>" in channel["content"] and BOB not in channel["content"]
@@ -345,17 +445,17 @@ def test_reminder_goes_in_private_and_falls_back_to_a_mention(world, discord):
 
 def test_commands_are_registered_on_the_guild(world, discord):
     ok, message = bot.register_commands()
-    assert ok and message == "7 commandes enregistrées."
+    assert ok and message == "9 commandes enregistrées."
     method, path, payload = discord.calls[-1]
     assert (method, path) == ("PUT", f"/applications/77/guilds/{GUILD}/commands")
     names = [c["name"] for c in payload]
-    assert names == ["raids", "inscription", "absent", "reserve", "mes-reserves", "bonus", "personnage"]
+    assert names == ["raids", "inscription", "absent", "reserve", "mes-reserves", "bonus", "gestion", "aide", "personnage"]
     reserve = next(c for c in payload if c["name"] == "reserve")
     assert reserve["options"][0] == {"name": "objet", "type": 3, "required": True, "autocomplete": True,
                                      "description": reserve["options"][0]["description"]}
     assert all(len(c["description"]) <= 100 and len(o["description"]) <= 100 for c in payload for o in c.get("options", []))
     page = world.admin.post("/admin/discord/commandes", {}).text
-    assert "Bot Discord : 7 commandes enregistrées." in page and "/discord/interactions</code>" in page
+    assert "Bot Discord : 9 commandes enregistrées." in page and "/discord/interactions</code>" in page
     assert world.players["Alice"].post("/admin/discord/commandes", {}).status_code == 403
     bot.api = lambda *a, **k: Answer(403)
     assert "pas encore invité" in world.admin.post("/admin/discord/commandes", {}).text

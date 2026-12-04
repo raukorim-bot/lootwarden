@@ -9,6 +9,7 @@ from app import external, gargul
 from app.config import get_settings
 from app.deps import now_local
 from app.models import Adjustment, AuditLog, Award, Character, HardReserve, Instance, InstanceItem, Raid, Reserve, Signup, User
+from app.routes_core import loot_by_boss
 
 W1, W2, W3, W4 = "2026-12-09T21:00", "2026-12-16T21:00", "2026-12-23T21:00", "2026-12-30T21:00"
 
@@ -453,7 +454,7 @@ def test_loot_tables_manual_and_foreverdb_sync(world, monkeypatch):
 
     def fake(ref):
         asked.append(ref)
-        if ref != "mc":
+        if ref not in ("mc", "409"):
             raise external.ExternalError("instance inconnue")
         items = [{"id": 18814, "name": "Collier", "boss": "Ragnaros", "quality": 5, "icon": "", "slot": "Cou",
                   "classes": "", "chance": 12.0},
@@ -482,11 +483,27 @@ def test_loot_tables_manual_and_foreverdb_sync(world, monkeypatch):
     assert "« Molten Core » (n° 409), 2 boss, 2 objets publiés" in admin.post("/admin/test/foreverdb", {"ref": "mc"}).text
     assert "ForeverDB : échec — instance inconnue" in admin.post("/admin/test/foreverdb", {"ref": "zz"}).text
     # Retrait d'un objet, réservé aux officiers.
-    row = rows[0]
+    row, other = rows[0], rows[1]
     assert world.players["Alice"].post("/butin/coeur-du-magma/retirer", {"row_id": row.id}).status_code == 403
-    admin.post("/butin/coeur-du-magma/retirer", {"row_id": row.id})
-    world.session.expire_all()
-    assert len(world.session.scalars(select(InstanceItem).where(InstanceItem.instance_id == mc.id)).all()) == 1
+    assert "La synchronisation ne le rajoutera pas" in admin.post("/butin/coeur-du-magma/retirer", {"row_id": row.id}).text
+    admin.post("/butin/coeur-du-magma/synchroniser", {})  # un objet lu chez ForeverDB puis retiré ne revient pas
+
+    def visible():
+        world.session.expire_all()
+        return [li.item_id for _, lines in loot_by_boss(world.session, mc) for li in lines]
+
+    page = admin.get("/butin/coeur-du-magma").text
+    assert visible() == [other.item_id] and "Objets retirés de la table (1)" in page
+    assert "Objets retirés" not in world.players["Alice"].get("/butin/coeur-du-magma").text
+    pid = world.new_raid(W1, instance_id=mc.id)
+    assert "Objet absent de la table de butin" in world.reserve(pid, "Alice", [row.item_id]).text
+    admin.post("/butin/coeur-du-magma/remettre", {"row_id": row.id})
+    assert sorted(visible()) == sorted([row.item_id, other.item_id])
+    # Un objet saisi à la main, lui, est vraiment supprimé.
+    admin.post("/butin/coeur-du-magma/objet", {"item_id": 777, "name": "Bâton", "boss": "Garr"})
+    manual = world.session.scalar(select(InstanceItem).where(InstanceItem.item_id == 777))
+    admin.post("/butin/coeur-du-magma/retirer", {"row_id": manual.id})
+    assert world.session.scalar(select(InstanceItem.id).where(InstanceItem.item_id == 777)) is None
     assert "Cœur du Magma" in world.players["Alice"].get("/butin").text
 
 

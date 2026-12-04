@@ -247,6 +247,15 @@ a:focus-visible, .btn:focus-visible, button:focus-visible, summary:focus-visible
 .combo li { padding: 7px 10px; border-radius: 6px; cursor: pointer; }
 .combo li.on, .combo li:hover { background: #33405f; }
 .combo li.none { color: var(--muted); cursor: default; background: none; }
+.pilot { border-color: #5a4a22; }
+.pilot-head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.pilot-head h2 { margin: 0 0 4px; } .pilot-head p { margin: 0; max-width: 60ch; }
+.pilot-stats { list-style: none; margin: 16px 0 12px; padding: 0; display: flex; gap: 10px; flex-wrap: wrap; }
+.pilot-stats li { padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: #10141c; color: var(--muted); font-size: .88rem; }
+.pilot-stats li b { color: var(--text); font-size: 1.05rem; margin-right: 4px; }
+.pilot-stats li.warn { border-color: var(--gold); } .pilot-stats li.warn b { color: var(--gold2); }
+.pilot-links { gap: 18px; font-size: .9rem; margin-bottom: 6px; }
+.end-raid { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 details.mini { display: inline-block; position: relative; }
 details.mini > summary { list-style: none; margin: 0; color: var(--text); font-weight: 600; }
 details.mini > summary::-webkit-details-marker { display: none; }

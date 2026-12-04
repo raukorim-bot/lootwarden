@@ -7,13 +7,6 @@
     <div class="sub"><span class="tag {{ raid.status }}">{{ RAID_STATUS[raid.status] }}</span>
       {{ raid.instance.name }} · {{ when(raid.starts_at) }}</div>
   </div>
-  {% if user.is_officer %}
-  <div class="actions">
-    <a class="btn" href="/raids/{{ raid.public_id }}/regles">Règles du raid</a>
-    <a class="btn" href="/raids/{{ raid.public_id }}/gargul">Export Gargul</a>
-    <a class="btn gold" href="/raids/{{ raid.public_id }}/direct">Raid en direct</a>
-  </div>
-  {% endif %}
 </div>
 {% if raid.note %}<div class="panel"><p style="white-space:pre-line;margin:0">{{ raid.note }}</p></div>{% endif %}
 
@@ -31,6 +24,86 @@
       <span>{% if raid.status == 'open' %}{% if raid.lock_at %}{{ when(raid.lock_at) }}{% else %}Quand un officier verrouille le raid{% endif %}
         {% elif raid.status == 'locked' %}Plus de changement possible{% else %}Le butin est dans l'historique{% endif %}</span></div></li>
 </ol>
+
+{% if user.is_officer %}
+<div class="panel pilot" id="gestion">
+  <div class="pilot-head">
+    <div><h2>Pilotage du raid</h2>
+      <p class="muted small">{% if raid.status == 'open' %}Les joueurs s'inscrivent et réservent. Prochaine étape : verrouiller, puis exporter vers Gargul.
+        {% elif raid.status == 'locked' %}Réserves figées. Exportez vers Gargul, attribuez le butin en direct, pointez les présences, puis terminez.
+        {% else %}Raid terminé : les présences sont figées et les bonus calculés.{% endif %}</p></div>
+    <div class="actions">
+      {% if raid.status == 'open' %}
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<button class="btn gold" name="status" value="locked">Verrouiller les réserves</button></form>
+      {% if can_remind %}<form method="post" action="/raids/{{ raid.public_id }}/rappel" class="inline" data-confirm="Envoyer un rappel sur Discord aux {{ missing|length }} inscrit(s) sans réserve ?">{{ csrf_field() }}<button class="btn" {{ 'disabled' if not missing }}>Rappel Discord</button></form>{% endif %}
+      {% elif raid.status == 'locked' %}
+      <a class="btn" href="/raids/{{ raid.public_id }}/gargul">1. Export Gargul</a>
+      <a class="btn gold" href="/raids/{{ raid.public_id }}/direct">2. Raid en direct</a>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline" data-confirm="Terminer le raid ? Les présences sont figées : chaque inscrit présent qui n'a pas eu son objet voit son bonus monter. Vérifiez d'abord la colonne « Présent » du roster.">{{ csrf_field() }}<button class="btn" name="status" value="done">3. Terminer le raid</button></form>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<button class="btn ghost" name="status" value="open">Rouvrir les réserves</button></form>
+      {% else %}
+      <a class="btn" href="/raids/{{ raid.public_id }}/direct">Attributions</a>
+      <a class="btn" href="/raids/nouveau">Préparer le raid suivant</a>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline" data-confirm="Rouvrir ce raid terminé ? Ses bonus ne compteront plus tant qu'il n'est pas terminé de nouveau.">{{ csrf_field() }}<button class="btn ghost" name="status" value="locked">Rouvrir le raid</button></form>
+      {% endif %}
+    </div>
+  </div>
+  <ul class="pilot-stats">
+    <li><b>{{ present_count }}/{{ raid.instance.size }}</b> inscrits</li>
+    <li><b>{{ raid.reserves|length }}</b> jetons posés</li>
+    <li class="{{ 'warn' if missing and raid.status == 'open' }}"><b>{{ missing|length }}</b> sans réserve</li>
+    <li><b>{{ raid.hard_reserves|length }}</b> réserves fermes</li>
+    <li><b>{{ raid.awards|length }}</b> objets attribués</li>
+  </ul>
+  {% if missing and raid.status != 'done' %}<p class="small">Sans réserve : {% for s in missing %}<a href="?perso={{ s.character_id }}#butin" title="Poser les réserves de {{ s.character.name }} à sa place">{{ s.character.name }}</a>{{ ", " if not loop.last }}{% endfor %} <span class="muted">(cliquez un nom pour réserver à sa place)</span></p>{% endif %}
+  <div class="actions pilot-links">
+    {% if raid.status != 'locked' %}<a href="/raids/{{ raid.public_id }}/gargul">Export Gargul</a><a href="/raids/{{ raid.public_id }}/direct">Raid en direct</a>{% endif %}
+    <a href="/raids/{{ raid.public_id }}/regles">Règles du raid{{ " (propres à ce raid)" if raid.custom_rules }}</a>
+    <a href="/butin/{{ raid.instance.slug }}">Table de butin</a>
+  </div>
+  <details {{ 'open' if raid.status != 'open' }}><summary>Roster et présences</summary>
+    <form method="post" action="/raids/{{ raid.public_id }}/roster" data-guard>{{ csrf_field() }}
+      <div class="scroll"><table>
+        <thead><tr><th>Personnage</th><th>Joueur</th><th>Rôle</th><th>Statut</th><th>Présent</th><th>Réserves</th><th>Retirer du raid</th></tr></thead>
+        <tbody>
+        {% for s in raid.signups|sort(attribute='character.name') %}
+        <tr><td>{{ char(s.character) }}</td><td class="muted small">{{ s.character.user.username }}{% if s.note %}<br>{{ s.note }}{% endif %}</td>
+          <td><select name="role_{{ s.id }}">{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if s.role == key }}>{{ label }}</option>{% endfor %}</select></td>
+          <td><select name="status_{{ s.id }}">{% for key, label in SIGNUP_STATUS.items() %}<option value="{{ key }}" {{ 'selected' if s.status == key }}>{{ label }}</option>{% endfor %}</select></td>
+          <td><input type="hidden" name="seen_{{ s.id }}" value="1"><input type="checkbox" name="present_{{ s.id }}" {{ 'checked' if s.present or (s.present is none and s.status in ['signed', 'confirmed']) }}></td>
+          <td><a class="small" href="?perso={{ s.character_id }}#reserves">{{ raid.reserves|selectattr('character_id', 'equalto', s.character_id)|list|length }} jeton(s)</a></td>
+          <td><input type="checkbox" name="remove_{{ s.id }}" value="1"></td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      <div class="actions" style="margin-top:12px">
+        <select name="add_character" data-combo="Ajouter un personnage : tapez son nom" aria-label="Ajouter un personnage au roster"><option value="">Ajouter un personnage…</option>{% for c in others %}<option value="{{ c.id }}">{{ c.name }} ({{ CLASSES[c.wow_class] }})</option>{% endfor %}</select>
+        <button class="btn gold">Enregistrer le roster</button>
+      </div>
+      <p class="muted small" style="margin:10px 0 0">« Présent » se coche le soir du raid : un inscrit décoché ne gagne pas de bonus. Un joueur sans compte sur le site ? <a href="/membres#invite">Ajoutez-le comme invité</a>, puis revenez ici.</p>
+    </form>
+  </details>
+  <details><summary>Dupliquer ce raid</summary>
+    <form method="post" action="/raids/{{ raid.public_id }}/dupliquer" class="inline">{{ csrf_field() }}
+      <label style="margin:0">Dans <input name="days" type="number" min="1" max="365" value="7" style="width:80px"> jours</label>
+      <label class="check" style="margin:0"><input type="checkbox" name="copy_roster" value="1" checked> avec le roster</label>
+      <label class="check" style="margin:0"><input type="checkbox" name="copy_reserves" value="1" checked> et les réserves non servies</label>
+      <button class="btn">Dupliquer</button>
+    </form>
+    <p class="muted small" style="margin-top:8px">Les joueurs gardent leurs réserves d'une semaine à l'autre, sauf l'objet qu'ils viennent d'obtenir.</p>
+  </details>
+  <details><summary>Modifier le raid</summary>
+    <form method="post" action="/raids/{{ raid.public_id }}/modifier" style="max-width:560px" data-guard>{{ csrf_field() }}
+      <div class="field"><label for="raid_detail_title">Titre</label><input id="raid_detail_title" name="title" value="{{ raid.title }}" maxlength="120"></div>
+      <div class="field"><label>Début</label><input type="datetime-local" name="starts_at" value="{{ raid.starts_at.strftime('%Y-%m-%dT%H:%M') }}"></div>
+      <div class="field"><label>Verrouillage des réserves</label><input type="datetime-local" name="lock_at" value="{{ raid.lock_at.strftime('%Y-%m-%dT%H:%M') if raid.lock_at }}"></div>
+      <div class="field"><label for="raid_detail_note">Consignes</label><textarea id="raid_detail_note" name="note" maxlength="2000" style="font-family:inherit">{{ raid.note }}</textarea></div>
+      <button class="btn">Enregistrer</button>
+    </form>
+    <form method="post" action="/raids/{{ raid.public_id }}/supprimer" style="margin-top:14px" data-confirm="Supprimer ce raid, ses inscriptions et ses réserves ?">{{ csrf_field() }}<button class="btn danger">Supprimer ce raid</button></form>
+  </details>
+</div>
+{% endif %}
 
 <div class="grid cols player-first">
   <div>
@@ -159,56 +232,4 @@
 </div>
 {% endif %}
 
-{% if user.is_officer %}
-<div class="panel">
-  <h2>Gestion du raid</h2>
-  <div class="actions" style="margin-bottom:16px">
-    {% for key, label in {'open': 'Rouvrir les réserves', 'locked': 'Verrouiller les réserves', 'done': 'Terminer le raid'}.items() if key != raid.status %}
-    <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<button class="btn" name="status" value="{{ key }}">{{ label }}</button></form>
-    {% endfor %}
-    {% if raid.status == 'open' %}<form method="post" action="/raids/{{ raid.public_id }}/rappel" class="inline" data-confirm="Envoyer un rappel sur Discord aux inscrits sans réserve ?">{{ csrf_field() }}<button class="btn">Rappel Discord</button></form>{% endif %}
-    <form method="post" action="/raids/{{ raid.public_id }}/supprimer" class="inline" data-confirm="Supprimer ce raid, ses inscriptions et ses réserves ?">{{ csrf_field() }}<button class="btn danger">Supprimer</button></form>
-  </div>
-  <p class="muted small">Le soir du raid : <strong>verrouiller</strong>, exporter vers Gargul, attribuer le butin dans « Raid en direct », pointer les présences ci-dessous, puis <strong>terminer</strong>. « Terminer » fige les présences : c'est ce qui fait monter le bonus des réserves non servies.</p>
-  <details {{ 'open' if raid.status != 'open' }}><summary>Roster et présences</summary>
-    <form method="post" action="/raids/{{ raid.public_id }}/roster" data-guard>{{ csrf_field() }}
-      <div class="scroll"><table>
-        <thead><tr><th>Personnage</th><th>Joueur</th><th>Rôle</th><th>Statut</th><th>Présent</th><th>Réserves</th><th>Retirer</th></tr></thead>
-        <tbody>
-        {% for s in raid.signups|sort(attribute='character.name') %}
-        <tr><td>{{ char(s.character) }}</td><td class="muted small">{{ s.character.user.username }}{% if s.note %}<br>{{ s.note }}{% endif %}</td>
-          <td><select name="role_{{ s.id }}">{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if s.role == key }}>{{ label }}</option>{% endfor %}</select></td>
-          <td><select name="status_{{ s.id }}">{% for key, label in SIGNUP_STATUS.items() %}<option value="{{ key }}" {{ 'selected' if s.status == key }}>{{ label }}</option>{% endfor %}</select></td>
-          <td><input type="hidden" name="seen_{{ s.id }}" value="1"><input type="checkbox" name="present_{{ s.id }}" {{ 'checked' if s.present or (s.present is none and s.status in ['signed', 'confirmed']) }}></td>
-          <td><a class="small" href="?perso={{ s.character_id }}#reserves">{{ raid.reserves|selectattr('character_id', 'equalto', s.character_id)|list|length }} jeton(s)</a></td>
-          <td><input type="checkbox" name="remove_{{ s.id }}" value="1"></td></tr>
-        {% endfor %}
-        </tbody>
-      </table></div>
-      <div class="actions" style="margin-top:12px">
-        <select name="add_character" data-combo="Ajouter un personnage : tapez son nom" aria-label="Ajouter un personnage au roster"><option value="">Ajouter un personnage…</option>{% for c in others %}<option value="{{ c.id }}">{{ c.name }} ({{ CLASSES[c.wow_class] }})</option>{% endfor %}</select>
-        <button class="btn gold">Enregistrer le roster</button>
-      </div>
-    </form>
-  </details>
-  <details><summary>Dupliquer ce raid</summary>
-    <form method="post" action="/raids/{{ raid.public_id }}/dupliquer" class="inline">{{ csrf_field() }}
-      <label style="margin:0">Dans <input name="days" type="number" min="1" max="365" value="7" style="width:80px"> jours</label>
-      <label class="check" style="margin:0"><input type="checkbox" name="copy_roster" value="1" checked> avec le roster</label>
-      <label class="check" style="margin:0"><input type="checkbox" name="copy_reserves" value="1" checked> et les réserves non servies</label>
-      <button class="btn">Dupliquer</button>
-    </form>
-    <p class="muted small" style="margin-top:8px">Les joueurs gardent leurs réserves d'une semaine à l'autre, sauf l'objet qu'ils viennent d'obtenir.</p>
-  </details>
-  <details><summary>Modifier le raid</summary>
-    <form method="post" action="/raids/{{ raid.public_id }}/modifier" style="max-width:560px" data-guard>{{ csrf_field() }}
-      <div class="field"><label for="raid_detail_title">Titre</label><input id="raid_detail_title" name="title" value="{{ raid.title }}" maxlength="120"></div>
-      <div class="field"><label>Début</label><input type="datetime-local" name="starts_at" value="{{ raid.starts_at.strftime('%Y-%m-%dT%H:%M') }}"></div>
-      <div class="field"><label>Verrouillage des réserves</label><input type="datetime-local" name="lock_at" value="{{ raid.lock_at.strftime('%Y-%m-%dT%H:%M') if raid.lock_at }}"></div>
-      <div class="field"><label for="raid_detail_note">Consignes</label><textarea id="raid_detail_note" name="note" maxlength="2000" style="font-family:inherit">{{ raid.note }}</textarea></div>
-      <button class="btn">Enregistrer</button>
-    </form>
-  </details>
-</div>
-{% endif %}
 {% endblock %}

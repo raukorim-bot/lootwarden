@@ -168,3 +168,72 @@ def test_an_empty_required_field_comes_back_to_the_form_not_a_technical_page(wor
     r = world.admin.http.post("/raids/nouveau", data={"csrf": world.admin.token()},
                               headers={"referer": "https://ailleurs.example/piege"}, follow_redirects=False)
     assert r.headers["location"] == "/"
+
+
+def test_officer_pilots_the_raid_from_the_top_of_the_page(world):
+    """Le panneau de pilotage dit où en est le raid et ne montre que les gestes de l'étape en cours."""
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Alice", [1])
+    world.reserve(pid, "Bob", [])
+    admin = world.admin
+    page = admin.get(f"/raids/{pid}").text
+    assert page.index('id="gestion"') < page.index('id="butin"')  # avant la table de butin, pas tout en bas
+    assert "Pilotage du raid" not in world.players["Alice"].get(f"/raids/{pid}").text
+    assert "<b>2/40</b> inscrits" in page and "<b>1</b> jetons posés" in page and '<li class="warn"><b>1</b> sans réserve' in page
+    bob = world.char("Bob").id
+    assert f'<a href="?perso={bob}#butin" title="Poser les réserves de Bob Test à sa place">Bob Test</a>' in page
+    assert 'value="locked">Verrouiller les réserves' in page and "3. Terminer le raid" not in page
+    assert "Rappel Discord" not in page  # Discord pas branché : pas de bouton qui échouerait
+    assert 'href="/membres#invite"' in page and 'id="invite"' in admin.get("/membres").text
+    admin.post(f"/raids/{pid}/statut", {"status": "locked"})
+    page = admin.get(f"/raids/{pid}").text
+    for step in ("1. Export Gargul", "2. Raid en direct", "3. Terminer le raid", "Rouvrir les réserves"):
+        assert step in page
+    assert 'data-confirm="Terminer le raid ? Les présences sont figées' in page
+    assert "Verrouiller les réserves</button>" not in page
+    admin.post(f"/raids/{pid}/statut", {"status": "done"})
+    page = admin.get(f"/raids/{pid}").text
+    assert "Préparer le raid suivant" in page and "Rouvrir le raid" in page and "Sans réserve :" not in page
+    assert f'action="/raids/{pid}/supprimer"' in page
+
+
+def test_reminder_button_follows_discord(world, monkeypatch):
+    from app import discord_bot, notify
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Bob", [])
+    sent = []
+    monkeypatch.setattr(discord_bot, "ready", lambda: True)
+    monkeypatch.setattr(notify, "send_reminder", lambda raid: sent.append(raid.public_id))
+    page = world.admin.get(f"/raids/{pid}").text
+    assert "Envoyer un rappel sur Discord aux 1 inscrit(s) sans réserve ?" in page
+    # Le bot seul suffit (rappel en privé), sans webhook ni salon d'annonces.
+    assert "Rappel envoyé sur Discord." in world.admin.post(f"/raids/{pid}/rappel", {}).text and sent == [pid]
+
+
+def test_live_page_carries_the_evening(world):
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Alice", [1])
+    admin = world.admin
+    page = admin.get(f"/raids/{pid}/direct").text
+    assert "Réserves encore ouvertes" in page and 'value="locked">Verrouiller maintenant' in page
+    r = admin.http.post(f"/raids/{pid}/statut", data={"status": "locked", "then": "direct", "csrf": admin.token()},
+                        follow_redirects=False)
+    assert r.headers["location"] == f"/raids/{pid}/direct"  # on reste sur la page du soir
+    admin.post(f"/raids/{pid}/attribuer", {"item_id": 1, "character_id": world.char("Alice").id, "kind": "sr", "roll": "57"})
+    page = admin.get(f"/raids/{pid}/direct").text
+    assert '<span class="tag locked" title="Déjà attribué ce soir">✓ Alice Test</span>' in page
+    assert 'value="done">Terminer le raid' in page and f'href="/raids/{pid}#gestion">roster' in page
+    admin.post(f"/raids/{pid}/statut", {"status": "done"})
+    assert 'value="done">Terminer le raid' not in admin.get(f"/raids/{pid}/direct").text
+
+
+def test_new_raid_offers_to_repeat_the_last_one(world):
+    admin = world.admin
+    assert "Même raid que la dernière fois" not in admin.get("/raids/nouveau").text  # aucun raid encore
+    pid = world.new_raid("2031-03-05T21:00", lock_at="2031-03-05T18:00")
+    world.reserve(pid, "Alice", [1])
+    page = admin.get("/raids/nouveau").text
+    assert f'action="/raids/{pid}/dupliquer"' in page and 'name="days" value="7"' in page and "Ou un raid différent" in page
+    admin.post(f"/raids/{pid}/dupliquer", {"days": 7, "copy_roster": "1", "copy_reserves": "1"})
+    copy = world.raid(world.session.scalars(world.select(world.m.Raid).order_by(world.m.Raid.id.desc())).first().public_id)
+    assert f"{copy.starts_at:%Y-%m-%dT%H:%M}" == "2031-03-12T21:00" and [r.item_id for r in copy.reserves] == [1]

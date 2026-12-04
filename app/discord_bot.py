@@ -76,22 +76,22 @@ def _guarded(function, *args) -> None:
         log.exception("tâche Discord")
 
 
-def followup(token: str, content: str) -> None:
-    """Remplace la réponse « en cours… » d'une commande différée."""
+def followup(token: str, content: str, components: list | None = None) -> None:
+    """Remplace la réponse « en cours… » d'une commande différée (ou le message d'où vient un clic différé)."""
     try:
-        httpx.patch(f"{API}/webhooks/{get_settings().discord_client_id}/{token}/messages/@original",
-                    json={"content": content[:1900], "allowed_mentions": {"parse": []}}, timeout=10)
+        httpx.patch(f"{API}/webhooks/{get_settings().discord_client_id}/{token}/messages/@original", timeout=10,
+                    json={"content": content[:1900], "allowed_mentions": {"parse": []}, "components": components or []})
     except httpx.HTTPError as exc:
         log.warning("Discord injoignable : %s", type(exc).__name__)
 
 
-def dm(discord_id: str, content: str) -> bool:
+def dm(discord_id: str, content: str, components: list | None = None) -> bool:
     """Message privé à un joueur. Faux s'il a fermé ses messages privés."""
     channel = api("POST", "/users/@me/channels", {"recipient_id": discord_id})
     if channel is None or channel.status_code >= 300:
         return False
     sent = api("POST", f"/channels/{channel.json()['id']}/messages",
-               {"content": content[:1900], "allowed_mentions": {"parse": []}})
+               {"content": content[:1900], "allowed_mentions": {"parse": []}, "components": components or []})
     return sent is not None and sent.status_code < 300
 
 
@@ -125,6 +125,8 @@ def commands() -> list[dict]:
                              autocomplete=True), raid]},
         {"name": "mes-reserves", "description": "Voir ou retirer tes réserves", "type": 1, "options": [raid]},
         {"name": "bonus", "description": "Tes bonus de chance en cours", "type": 1},
+        {"name": "gestion", "description": "Officiers : état d'un raid, verrouillage, rappel", "type": 1, "options": [raid]},
+        {"name": "aide", "description": "Comment marchent les raids et les réserves", "type": 1},
         {"name": "personnage", "description": "Ajouter un personnage", "type": 1,
          "options": [_option("nom", "Prénom-Nom du personnage", required=True),
                      _option("classe", "Sa classe (inutile s'il est dans l'armurerie)", choices=CLASSES),
@@ -189,7 +191,8 @@ def announcement(raid: Raid) -> dict:
     embed = {
         "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines), "color": GOLD,
         "fields": fields[:25],
-        "footer": {"text": f"{present} inscrit(s) · {len(raid.reserves)} jeton(s) posé(s) · « · » = pas encore de réserve"},
+        "footer": {"text": f"{present} inscrit(s) · {len(raid.reserves)} jeton(s) posé(s) · « · » = pas encore de réserve"
+                           + ("" if raid.status == "done" else " · Première fois ? Clique sur S'inscrire, le bot te guide.")},
     }
     pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open"
     buttons = [
@@ -241,12 +244,19 @@ def remind(raid_id: int) -> None:
         raid = services.load_raid(db, row.public_id)
         deadline = raid.lock_at or raid.starts_at
         text = (f"⏰ **{notify._clean(raid.title)}** : les réserves ferment {notify._when(deadline)} et tu n'as encore "
-                f"rien réservé.\nRéserve avec la commande `/reserve`, ou sur {notify.raid_url(raid)}")
+                "rien réservé.")
+        # En message privé, ni les commandes ni les boutons du bot ne marchent : deux liens, vers le site et vers l'annonce.
+        links = [_link("Réserver sur le site", f"{notify.raid_url(raid)}#butin")]
+        guild = get_settings().discord_guild_id
+        if guild and raid.discord_message_id:
+            links.append(_link("Réserver dans Discord",
+                               f"https://discord.com/channels/{guild}/{raid.discord_channel_id}/{raid.discord_message_id}"))
+        links = [{"type": 1, "components": links}]
         missing = notify._missing(raid)
         reached, unreached = 0, []
         for s in missing:
             discord_id = s.character.user.discord_id
-            if discord_id.isdigit() and dm(discord_id, text):
+            if discord_id.isdigit() and dm(discord_id, text, links):
                 reached += 1
             else:
                 unreached.append(s)

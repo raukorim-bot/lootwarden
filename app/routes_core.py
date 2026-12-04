@@ -258,7 +258,8 @@ def delete_character(request: Request, char_id: int, user: User = Depends(curren
 @router.get("/butin")
 def loot_index(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
-    counts = dict(db.execute(select(InstanceItem.instance_id, func.count()).group_by(InstanceItem.instance_id)).tuples().all())
+    counts = dict(db.execute(select(InstanceItem.instance_id, func.count()).where(InstanceItem.hidden.isnot(True))
+                             .group_by(InstanceItem.instance_id)).tuples().all())
     return render(request, "loot_index.html", user, instances=instances, counts=counts,
                   foreverdb=bool(get_settings().foreverdb_api_key))
 
@@ -272,7 +273,7 @@ def _instance(db: Session, slug: str) -> Instance:
 
 def loot_by_boss(db: Session, instance: Instance) -> list[tuple[str, list[InstanceItem]]]:
     rows = db.scalars(
-        select(InstanceItem).where(InstanceItem.instance_id == instance.id)
+        select(InstanceItem).where(InstanceItem.instance_id == instance.id, InstanceItem.hidden.isnot(True))
         .options(selectinload(InstanceItem.item)).order_by(InstanceItem.id)
     ).all()
     groups: dict[str, list[InstanceItem]] = {}
@@ -288,7 +289,9 @@ def loot_instance(request: Request, slug: str, user: User = Depends(current_user
     instance = _instance(db, slug)
     groups = loot_by_boss(db, instance)
     bosses = list(dict.fromkeys(instance.boss_names + [boss for boss, _ in groups if boss]))
-    return render(request, "loot_instance.html", user, instance=instance, groups=groups, bosses=bosses,
+    removed = db.scalars(select(InstanceItem).where(InstanceItem.instance_id == instance.id, InstanceItem.hidden.is_(True))
+                         .options(selectinload(InstanceItem.item))).all() if user.is_officer else []
+    return render(request, "loot_instance.html", user, instance=instance, groups=groups, bosses=bosses, removed=removed,
                   foreverdb=bool(get_settings().foreverdb_api_key))
 
 
@@ -402,9 +405,26 @@ def remove_loot(request: Request, slug: str, row_id: int = Form(...), user: User
     row = db.get(InstanceItem, row_id)
     if row and row.instance_id == instance.id:
         audit(db, user, "butin.retrait_table", f"{instance.name} : objet {row.item_id}")
-        db.delete(row)
+        if row.manual:
+            db.delete(row)
+            flash(request, "Objet retiré de la table.")
+        else:
+            row.hidden = True  # lu chez ForeverDB : la ligne reste, masquée, sinon la synchronisation la rajouterait
+            flash(request, "Objet retiré de la table. La synchronisation ne le rajoutera pas ; il se remet en bas de page.")
         db.commit()
-        flash(request, "Objet retiré de la table.")
+    return back(f"/butin/{slug}")
+
+
+@router.post("/butin/{slug}/remettre")
+def restore_loot(request: Request, slug: str, row_id: int = Form(...), user: User = Depends(officer),
+                 db: Session = Depends(get_db)):
+    instance = _instance(db, slug)
+    row = db.get(InstanceItem, row_id)
+    if row and row.instance_id == instance.id and row.hidden:
+        row.hidden = None
+        audit(db, user, "butin.remise_table", f"{instance.name} : objet {row.item_id}")
+        db.commit()
+        flash(request, "Objet remis dans la table.")
     return back(f"/butin/{slug}")
 
 

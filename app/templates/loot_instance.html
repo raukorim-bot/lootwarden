@@ -20,6 +20,15 @@
   {% else %}<div class="empty"><p>Cette table est vide.</p>
     <p class="muted small">{% if user.is_officer %}Synchronisez-la depuis ForeverDB ou ajoutez les objets ci-dessous.{% else %}Les officiers la rempliront avant le premier raid.{% endif %}</p></div>{% endfor %}
   <p class="muted" data-filter-empty hidden>Aucun objet ne correspond.</p>
+  {% if removed %}
+  <details style="margin-top:14px"><summary>Objets retirés de la table ({{ removed|length }})</summary>
+    <p class="muted small">Lus chez ForeverDB puis retirés par un officier : la synchronisation ne les rajoute pas.</p>
+    {% for li in removed %}
+    <div class="loot-row"><div class="grow">{{ item_link(li.item) }} <span class="muted small">{{ li.boss or "Autres" }}</span></div>
+      <form method="post" action="/butin/{{ instance.slug }}/remettre" class="inline">{{ csrf_field() }}<input type="hidden" name="row_id" value="{{ li.id }}"><button class="btn small">Remettre</button></form></div>
+    {% endfor %}
+  </details>
+  {% endif %}
 </div>
 {% if user.is_officer %}
 <div class="grid g2">

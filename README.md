@@ -52,7 +52,10 @@ réglage par défaut est un bonus exponentiel : +5, +10, +20, +40, puis +80 au p
    leur bonus exact. On saisit les jets, le total (jet + bonus) désigne le gagnant, l'attribution est notée.
 6. **Terminer le raid** : les présences sont pointées, les bonus du raid suivant en découlent.
 
-D'une semaine sur l'autre, un raid se **duplique** en un clic. La page *Administration* réunit le reste :
+La page du raid ouvre, pour les officiers, sur un **panneau de pilotage** : inscrits, jetons posés, joueurs sans
+réserve (un clic sur un nom permet de réserver à leur place), et les seuls gestes de l'étape en cours.
+
+D'une semaine sur l'autre, un raid se **duplique** en un clic, depuis « Créer un raid ». La page *Administration* réunit le reste :
 règles, bonus en cours et corrections à la main (pour reprendre un ancien tableau), membres et rangs,
 transfert d'un personnage, compte bloqué, état de la configuration, tests des connexions, journal des actions.
 
@@ -156,15 +159,21 @@ Avec un bot, l'annonce d'un raid devient un message à boutons, tenu à jour à 
 
 | Commande | Ce qu'elle fait |
 |---|---|
-| `/raids` | les prochains raids, et où le joueur est inscrit |
+| `/raids` | les prochains raids, où le joueur en est, et le bouton de sa prochaine étape |
 | `/inscription`, `/absent` | s'inscrire (personnage et rôle au choix) ou se déclarer absent |
 | `/reserve objet:` | poser un jeton : on tape quelques lettres, Discord propose les objets avec le boss et le bonus |
 | `/mes-reserves` | voir ses jetons et en retirer |
 | `/bonus` | ses bonus de chance en cours |
 | `/personnage nom:` | ajouter un personnage (cherché dans l'armurerie) |
+| `/gestion` | officiers : état du raid, joueurs sans réserve, verrouiller ou rouvrir, envoyer le rappel |
+| `/aide` | le fonctionnement en cinq lignes |
+
+Un joueur qui n'a jamais ouvert le site clique sur **S'inscrire** : le bot lui demande le nom de son personnage
+(et sa classe si l'armurerie ne le connaît pas), le crée et l'inscrit dans la foulée.
 
 Les règles sont les mêmes que sur le site, puisque c'est le même code : une réserve posée dans Discord
-apparaît aussitôt sur le site, et inversement. Le rappel avant la fermeture part en message privé.
+apparaît aussitôt sur le site, et inversement. Le rappel avant la fermeture part en message privé, avec un
+lien vers le site et un lien vers l'annonce (les commandes du bot ne marchent pas en message privé).
 
 Mise en place, dans l'application Discord déjà créée pour la connexion :
 
@@ -235,7 +244,8 @@ tables y sont effacées).
   ForeverDB est repris dès la qualité `FOREVERDB_MIN_QUALITY` (rare par défaut). Tant qu'un raid n'a pas été
   ouvert, ForeverDB ne connaît que les données de Classic, non confirmées et parfois fausses : seuls les
   épiques en sont repris (`FOREVERDB_CLASSIC_MIN_QUALITY`), et la page de l'instance le signale. Un objet que
-  ForeverDB cesse de publier est retiré, sauf s'il a été saisi à la main ou réservé. Une instance absente de
+  ForeverDB cesse de publier est retiré, sauf s'il a été saisi à la main ou réservé. Un objet qu'un officier
+  retire de la table n'y revient pas à la synchronisation suivante (il se remet depuis le bas de la page). Une instance absente de
   leur base est réessayée à chaque passage ; en attendant, un officier ajoute les objets par leur numéro.
   Les objets que le jeu cache encore n'ont pas de nom : il se saisit à la main.
 - L'API Battle.net de WoW: Forever n'est pas documentée par Blizzard : la lecture de l'armurerie est écrite

@@ -58,7 +58,8 @@ def admin_home(request: Request, user: User = Depends(officer), db: Session = De
     ]
     instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
     loot_counts = dict(db.execute(
-        select(InstanceItem.instance_id, func.count()).group_by(InstanceItem.instance_id)).tuples().all())
+        select(InstanceItem.instance_id, func.count()).where(InstanceItem.hidden.isnot(True))
+        .group_by(InstanceItem.instance_id)).tuples().all())
     journal = db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(40)).all()
     return render(request, "admin.html", user, stats=stats, checks=checks, instances=instances,
                   loot_counts=loot_counts, journal=journal)

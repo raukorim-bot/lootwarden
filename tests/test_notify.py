@@ -30,7 +30,7 @@ def test_nothing_is_sent_without_a_webhook(world, monkeypatch):
     pid = world.new_raid(W1)
     world.finish(pid)
     assert posted == [] and not notify.enabled()
-    assert "webhook Discord n&#39;est pas configuré" in world.admin.post(f"/raids/{world.new_raid(W1)}/rappel", {}).text
+    assert "Discord n&#39;est pas branché" in world.admin.post(f"/raids/{world.new_raid(W1)}/rappel", {}).text
     # Une adresse qui n'est pas un webhook Discord n'est jamais appelée.
     monkeypatch.setattr(get_settings(), "discord_webhook_url", "https://exemple.org/api/webhooks/1/x")
     assert not notify.enabled()

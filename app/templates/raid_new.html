@@ -2,6 +2,19 @@
 {% block title %}Nouveau raid{% endblock %}
 {% block content %}
 <div class="head"><h1>Créer un raid</h1></div>
+{% if last and days > 0 %}
+<div class="panel guide" style="max-width:640px">
+  <h2>Même raid que la dernière fois ?</h2>
+  <form method="post" action="/raids/{{ last.public_id }}/dupliquer">{{ csrf_field() }}
+    <input type="hidden" name="days" value="{{ days }}">
+    <p class="muted" style="margin:0 0 10px">« {{ last.title }} », {{ when(start) }}, avec les mêmes consignes et les mêmes réserves fermes.</p>
+    <label class="check"><input type="checkbox" name="copy_roster" value="1" checked> Réinscrire le roster</label>
+    <label class="check"><input type="checkbox" name="copy_reserves" value="1" checked> Reprendre les réserves non servies</label>
+    <div style="margin-top:12px"><button class="btn gold">Dupliquer le dernier raid</button></div>
+  </form>
+</div>
+<h2 style="max-width:640px">Ou un raid différent</h2>
+{% endif %}
 <div class="panel" style="max-width:640px">
   <form method="post" action="/raids/nouveau">{{ csrf_field() }}
     <div class="field"><label for="instance_id">Instance</label>

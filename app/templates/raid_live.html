@@ -2,7 +2,9 @@
 {% block title %}En direct · {{ raid.title }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Raid en direct</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}">retour au raid</a></div></div>
-  {% if raid.status == 'open' %}<span class="tag open">Réserves encore ouvertes : pensez à verrouiller</span>{% endif %}</div>
+  {% if raid.status == 'open' %}<form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<input type="hidden" name="then" value="direct">
+    <span class="tag open">Réserves encore ouvertes</span> <button class="btn gold" name="status" value="locked">Verrouiller maintenant</button></form>
+  {% elif raid.status == 'locked' %}<a class="btn" href="/raids/{{ raid.public_id }}/gargul">Export Gargul</a>{% endif %}</div>
 <div class="grid cols">
   <div>
     {% if item %}
@@ -51,6 +53,7 @@
         <div class="loot-row" data-search="{{ (li.item.name ~ ' ' ~ boss)|lower }}">
           <a class="grow item q{{ li.item.quality }}" href="?objet={{ li.item_id }}">{{ li.item.name }}</a>
           {% if li.item_id in hard %}<span class="tag hard">Ferme</span>{% endif %}
+          {% if awarded.get(li.item_id) %}<span class="tag locked" title="Déjà attribué ce soir">✓ {{ awarded[li.item_id]|join(", ") }}</span>{% endif %}
           {% if reserved_counts[li.item_id] %}<span class="tag gold">{{ reserved_counts[li.item_id] }} réserve(s)</span>{% endif %}
         </div>
         {% endfor %}
@@ -66,7 +69,11 @@
         {% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</div>
       <form method="post" action="/raids/{{ raid.public_id }}/attribution/{{ a.id }}/retirer" class="inline" data-confirm="Retirer cette attribution ?">{{ csrf_field() }}<button class="btn small ghost danger">✕</button></form>
     </div>
-    {% else %}<p class="muted">Rien d'attribué pour l'instant.</p>{% endfor %}
+    {% else %}<p class="muted">Rien d'attribué pour l'instant. Choisissez à gauche l'objet qui vient de tomber.</p>{% endfor %}
+    {% if raid.status != 'done' %}
+    <div class="end-raid"><p class="muted small">Raid fini ? Pointez les présences dans le <a href="/raids/{{ raid.public_id }}#gestion">roster</a>, puis terminez : c'est ce qui fait monter le bonus des réserves non servies.</p>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" data-confirm="Terminer le raid ? Les présences sont figées et les bonus calculés.">{{ csrf_field() }}<button class="btn" name="status" value="done">Terminer le raid</button></form></div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
