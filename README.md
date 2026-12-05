@@ -114,6 +114,13 @@ Après le raid, le chemin inverse : l'export de butin de Gargul (`/gl export`) s
 Gargul » sur la page du raid. Tous ses formats sont lus (That's My BiS, DFT, personnalisé, JSON) ; un aperçu montre
 ce qui sera enregistré avant toute écriture, et recoller le même export ne crée pas de doublon.
 
+### Sans réserve : MS > OS +1
+
+La première règle, « Comment le butin est attribué », bascule la guilde (ou un seul raid, par ses règles propres) en
+**MS > OS +1** : personne ne réserve, la spé principale passe avant la spé secondaire, et un joueur déjà servi en spé
+principale ce soir-là porte un « +1 » qui le fait passer après les autres. Le site tient le compteur et garde tout le
+suivi (attributions, présences, bilan, tableau de bord). Les bonus SR+ déjà acquis ne bougent pas pendant ces raids.
+
 ## Les règles réglables
 
 Les règles se règlent pour la guilde (page *Règles*) et peuvent être changées pour un seul raid. Un raid

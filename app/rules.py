@@ -9,6 +9,8 @@ from .models import Raid, Setting
 
 
 class Rules(BaseModel):
+    # Système de butin : réserves à bonus (SR+), ou spé principale puis spé secondaire avec « +1 » (MS > OS +1)
+    loot_mode: Literal["sr", "ms_os"] = "sr"
     # Jetons
     tokens_per_raid: int = Field(2, ge=1, le=10)
     max_same_item: int = Field(1, ge=1, le=10)
@@ -94,6 +96,12 @@ def streak(outcomes: list[str], rules: Rules) -> int:
 
 # Description du formulaire : (clé, libellé, aide, choix éventuels)
 FIELDS: list[dict] = [
+    {"group": "Système de butin"},
+    {"key": "loot_mode", "label": "Comment le butin est attribué",
+     "help": "En MS > OS +1, personne ne réserve : la spé principale passe avant la spé secondaire, et un joueur déjà "
+             "servi en spé principale ce soir-là (+1) passe après ceux qui n'ont rien eu. Le site garde le suivi : "
+             "attributions, compteur +1, présences, bilan. Les bonus SR+ acquis ne bougent pas pendant ces raids.",
+     "options": {"sr": "SR+ : réserves avec bonus de chance", "ms_os": "MS > OS +1 : sans réserve, avec compteur +1"}},
     {"group": "Jetons de réserve"},
     {"key": "tokens_per_raid", "label": "Jetons par raid", "help": "Nombre de réserves qu'un personnage peut poser."},
     {"key": "max_same_item", "label": "Jetons sur un même objet",
@@ -179,6 +187,15 @@ def save_guild_rules(db: Session, rules: Rules) -> None:
         row.value = rules.model_dump()
     else:
         db.add(Setting(key="rules", value=rules.model_dump()))
+
+
+def is_ms_os(raid: Raid) -> bool:
+    """Vrai si ce raid se joue en MS > OS +1 (ses règles figées, sinon celles de la guilde)."""
+    from sqlalchemy.orm import object_session
+    if raid.rules:
+        return raid.rules.get("loot_mode") == "ms_os"
+    db = object_session(raid)
+    return bool(db) and guild_rules(db).loot_mode == "ms_os"
 
 
 def effective_rules(db: Session, raid: Raid) -> Rules:

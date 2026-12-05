@@ -17,11 +17,15 @@
       <span>{% if active %}{{ active.character.name }} · {{ ROLES[active.role] }}{% if active.status != 'signed' %} · {{ SIGNUP_STATUS[active.status] }}{% endif %}
         {% elif state.step == 'declined' %}Vous êtes noté absent{% elif state.step == 'character' %}Ajoutez d'abord un personnage
         {% elif raid.status == 'done' %}Vous n'étiez pas inscrit{% else %}À faire, ci-dessous{% endif %}</span></div></li>
+  {% if ms %}
+  <li><b>2</b><div><strong>Butin en MS &gt; OS +1</strong><span>Pas de réserve : spé principale d'abord, et qui a déjà été servi ce soir (+1) passe après.</span></div></li>
+  {% else %}
   <li class="{{ 'done' if active and state.tokens >= state.allowed else ('current' if state.step == 'reserve' else '') }}"><b>{{ '✓' if active and state.tokens >= state.allowed else '2' }}</b>
     <div><strong>Réserves</strong>
       <span>{% if active %}<a href="#butin">{{ state.tokens }}/{{ state.allowed }} jeton(s) posé(s)</a>{% else %}{{ state.allowed }} jeton(s) à poser sur la table de butin{% endif %}</span></div></li>
+  {% endif %}
   <li class="{{ 'done' if raid.status != 'open' else '' }}"><b>{{ '🔒' if raid.status != 'open' else '3' }}</b>
-    <div><strong>{{ 'Raid terminé' if raid.status == 'done' else ('Réserves verrouillées' if raid.status == 'locked' else 'Fermeture des réserves') }}</strong>
+    <div><strong>{{ 'Raid terminé' if raid.status == 'done' else (('Raid verrouillé' if ms else 'Réserves verrouillées') if raid.status == 'locked' else ('Verrouillage du raid' if ms else 'Fermeture des réserves')) }}</strong>
       <span>{% if raid.status == 'open' %}{% if raid.lock_at %}{{ when(raid.lock_at) }}{% else %}Quand un officier verrouille le raid{% endif %}
         {% elif raid.status == 'locked' %}Plus de changement possible{% else %}Le butin est dans l'historique{% endif %}</span></div></li>
 </ol>
@@ -30,18 +34,19 @@
 <div class="panel pilot" id="gestion">
   <div class="pilot-head">
     <div><h2>Pilotage du raid</h2>
-      <p class="muted small">{% if raid.status == 'open' %}Les joueurs s'inscrivent et réservent. Prochaine étape : verrouiller, puis exporter vers Gargul.
+      <p class="muted small">{% if ms and raid.status != 'done' %}Raid en MS &gt; OS +1 : personne ne réserve. Bouclez le roster, puis attribuez le butin en direct : le compteur +1 se tient tout seul.
+        {% elif raid.status == 'open' %}Les joueurs s'inscrivent et réservent. Prochaine étape : verrouiller, puis exporter vers Gargul.
         {% elif raid.status == 'locked' %}Réserves figées. Exportez vers Gargul, attribuez le butin en direct, pointez les présences, puis terminez.
         {% else %}Raid terminé : les présences sont figées et les bonus calculés.{% endif %}</p></div>
     <div class="actions">
       {% if raid.status == 'open' %}
-      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<button class="btn gold" name="status" value="locked">Verrouiller les réserves</button></form>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<button class="btn gold" name="status" value="locked">{{ "Verrouiller le raid" if ms else "Verrouiller les réserves" }}</button></form>
       {% if can_remind %}<form method="post" action="/raids/{{ raid.public_id }}/rappel" class="inline" data-confirm="Envoyer un rappel sur Discord aux {{ missing|length }} inscrit(s) sans réserve ?">{{ csrf_field() }}<button class="btn" {{ 'disabled' if not missing }}>Rappel Discord</button></form>{% endif %}
       {% elif raid.status == 'locked' %}
       <a class="btn" href="/raids/{{ raid.public_id }}/gargul">1. Export Gargul</a>
       <a class="btn gold" href="/raids/{{ raid.public_id }}/direct">2. Raid en direct</a>
       <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline" data-confirm="Terminer le raid ? Les présences sont figées : chaque inscrit présent qui n'a pas eu son objet voit son bonus monter. Vérifiez d'abord la colonne « Présent » du roster.">{{ csrf_field() }}<button class="btn" name="status" value="done">3. Terminer le raid</button></form>
-      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<button class="btn ghost" name="status" value="open">Rouvrir les réserves</button></form>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<button class="btn ghost" name="status" value="open">{{ "Rouvrir le raid" if ms else "Rouvrir les réserves" }}</button></form>
       {% else %}
       <a class="btn" href="/raids/{{ raid.public_id }}/direct">Attributions</a>
       <a class="btn" href="/raids/nouveau">Préparer le raid suivant</a>
@@ -52,9 +57,10 @@
   <ul class="pilot-stats">
     <li><b>{{ present_count }}/{{ raid.instance.size }}</b> inscrits</li>
     <li class="{{ 'warn' if raid.roster_at and tally['signed'] }}"><b>{{ tally['confirmed'] }}</b> pris · <b>{{ tally['bench'] }}</b> rempl. · <b>{{ tally['out'] }}</b> non pris{% if tally['signed'] %} · <b>{{ tally['signed'] }}</b> à classer{% endif %}</li>
-    <li><b>{{ raid.reserves|length }}</b> jetons posés</li>
+    {% if ms %}<li><b>{{ plus.values()|sum }}</b> objet(s) en spé principale (+1)</li>
+    {% else %}<li><b>{{ raid.reserves|length }}</b> jetons posés</li>
     <li class="{{ 'warn' if missing and raid.status == 'open' }}"><b>{{ missing|length }}</b> sans réserve</li>
-    <li><b>{{ raid.hard_reserves|length }}</b> réserves fermes</li>
+    <li><b>{{ raid.hard_reserves|length }}</b> réserves fermes</li>{% endif %}
     <li><b>{{ raid.awards|length }}</b> objets attribués</li>
   </ul>
   {% if missing and raid.status != 'done' %}<p class="small">Sans réserve : {% for s in missing %}<a href="?perso={{ s.character_id }}#butin" title="Poser les réserves de {{ s.character.name }} à sa place">{{ s.character.name }}</a>{{ ", " if not loop.last }}{% endfor %} <span class="muted">(cliquez un nom pour réserver à sa place)</span></p>{% endif %}
@@ -147,7 +153,7 @@
         <div class="col r-{{ key }}"><h3><span><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#{{ key }}"></use></svg>{{ label }}</span><span class="count">{{ roster[key]|length }}</span></h3>
           <ul>{% for s in roster[key] %}
             <li><span><a class="plain" href="/joueurs/{{ s.character.user_id }}">{{ char(s.character) }}</a>{% if s.note %} <span class="muted small" title="{{ s.note }}">✎</span>{% endif %}</span>
-              {% if s.status != 'signed' %}<span class="tag">{{ SIGNUP_STATUS[s.status] }}</span>{% endif %}</li>
+              <span>{% if ms and plus[s.character_id] %}<span class="tag gold" title="Objet(s) reçu(s) en spé principale ce soir">+{{ plus[s.character_id] }}</span> {% endif %}{% if s.status != 'signed' %}<span class="tag">{{ SIGNUP_STATUS[s.status] }}</span>{% endif %}</span></li>
           {% else %}<li class="muted small">—</li>{% endfor %}</ul>
         </div>
         {% endfor %}
@@ -232,9 +238,14 @@
     {% endif %}
     <div class="panel">
       <h2>Règles de ce raid</h2>
+      {% if ms %}
+      <p class="small"><strong>MS &gt; OS +1</strong>, sans réserve.<br>La spé principale passe avant la spé secondaire. Un joueur qui a déjà reçu un objet en spé principale ce soir porte un « +1 » : il passe après ceux qui n'ont rien eu.<br>
+        Vos bonus SR+ ne bougent pas pendant ce raid.</p>
+      {% else %}
       <p class="small">{{ rules.tokens_per_raid }} jeton(s) par joueur{% if rules.max_same_item > 1 %}, jusqu'à {{ rules.max_same_item }} sur le même objet{% endif %}.<br>
         Bonus {% if rules.formula == 'exponential' %}exponentiel : {{ rules.base|round|int }} puis ×{{ rules.ratio }} à chaque tentative{% elif rules.formula == 'linear' %}linéaire : +{{ rules.increment|round|int }} par tentative{% else %}par paliers : {{ rules.steps }}{% endif %}{% if rules.cap %}, plafonné à {{ rules.cap }}{% endif %}.<br>
         {{ "Changer de réserve fait perdre le bonus de l'objet." if rules.on_change == 'reset' else "Changer de réserve garde le bonus en banque." }}</p>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -242,7 +253,7 @@
 {# La barre des réserves ne colle au bas de l'écran que pendant qu'on parcourt la table de butin #}
 <div class="loot-zone">
 <div class="panel" id="butin">
-  <div class="head" style="margin-bottom:8px"><div><h2 style="margin:0">Table de butin et réserves</h2>
+  <div class="head" style="margin-bottom:8px"><div><h2 style="margin:0">{{ "Table de butin" if ms else "Table de butin et réserves" }}</h2>
       {% if active and can_reserve %}<p class="muted small" style="margin:4px 0 0">Cliquez « Réserver » sur les objets voulus, puis enregistrez dans la barre du bas.</p>{% endif %}</div>
     <input type="search" data-filter placeholder="Filtrer : objet, boss, joueur…" style="min-width:260px" aria-label="Filtrer la table de butin"></div>
   <p class="muted" data-filter-empty hidden>Aucun objet ne correspond à ce filtre.</p>
@@ -285,7 +296,7 @@
   {% endfor %}
 </div>
 
-{% if active %}
+{% if active and not ms %}
 <div class="panel reserve-bar" id="reserves" data-picker data-tokens="{{ rules.tokens_per_raid }}" data-max-same="{{ rules.max_same_item }}"
      data-chosen='{{ my_reserves|tojson }}' data-items='{{ picker_items|tojson }}' data-locked="{{ '' if can_reserve else '1' }}">
   <form method="post" action="/raids/{{ raid.public_id }}/reserves">{{ csrf_field() }}

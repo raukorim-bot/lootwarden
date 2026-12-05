@@ -293,6 +293,11 @@ def status_changed(raid: Raid) -> None:
     notify.raid_touched(raid)
 
 
+def plus_ones(raid: Raid) -> Counter:
+    """Compteur « +1 » du raid : objets reçus en spé principale par chaque personnage."""
+    return Counter(a.character_id for a in raid.awards if a.kind == "ms")
+
+
 def active_signup(raid: Raid, user: User) -> Signup | None:
     """L'inscription en cours du joueur dans ce raid (hors « absent »)."""
     mine = {c.id for c in user.characters}
@@ -304,7 +309,8 @@ def player_state(db: Session, raid: Raid, user: User) -> dict:
     mine = {c.id for c in user.characters}
     entries = [s for s in raid.signups if s.character_id in mine]
     entry = next((s for s in entries if s.status != "declined"), None) or next(iter(entries), None)
-    allowed = effective_rules(db, raid).tokens_per_raid
+    rules = effective_rules(db, raid)
+    allowed = 0 if rules.loot_mode == "ms_os" else rules.tokens_per_raid  # MS > OS +1 : rien à réserver
     tokens = sum(1 for r in raid.reserves if entry and r.character_id == entry.character_id)
     if raid.status == "done":
         step = "done"
@@ -489,6 +495,8 @@ def save_reserves(db: Session, raid: Raid, character: Character, actor: User, it
     if not any(s.character_id == character.id and s.status != "declined" for s in raid.signups):
         return Result(False, "Inscrivez d'abord ce personnage au raid.")
     rules = effective_rules(db, raid)
+    if rules.loot_mode == "ms_os":
+        return Result(False, "Ce raid se joue en MS > OS +1 : il n'y a pas de réserve à poser.")
     error = reserve_error(raid, character, item_ids, rules, loot_items(db, raid))
     if error:
         return Result(False, error)

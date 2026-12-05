@@ -3,11 +3,33 @@
 {% block content %}
 <div class="head"><div><h1>Raid en direct</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}">retour au raid</a></div></div>
   {% if raid.status == 'open' %}<form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<input type="hidden" name="then" value="direct">
-    <span class="tag open">Réserves encore ouvertes</span> <button class="btn gold" name="status" value="locked">Verrouiller maintenant</button></form>
+    <span class="tag open">{{ "Raid encore ouvert" if ms else "Réserves encore ouvertes" }}</span> <button class="btn gold" name="status" value="locked">Verrouiller maintenant</button></form>
   {% elif raid.status == 'locked' %}<a class="btn" href="/raids/{{ raid.public_id }}/gargul">Export Gargul</a>{% endif %}</div>
 <div class="grid cols">
   <div>
-    {% if item %}
+    {% if item and ms %}
+    <div class="panel">
+      <h2>{{ item_link(item) }}</h2>
+      <p class="muted small">MS &gt; OS +1 : d'abord la spé principale, parmi ceux qui ont le plus petit « +1 ». Notez le jet du gagnant si vous voulez le garder, puis attribuez.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Joueur</th><th>+1 ce soir</th><th>Jet</th><th></th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'first-pick' if r.plus == rows[0].plus }}">
+          <td>{{ char(r.character) }}</td>
+          <td>{% if r.plus %}<span class="tag gold">+{{ r.plus }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td><input form="aw{{ r.character.id }}" name="roll" type="number" min="1" max="1000" style="width:90px" inputmode="numeric" aria-label="Jet de {{ r.character.name }}"></td>
+          <td class="right"><form id="aw{{ r.character.id }}" method="post" action="/raids/{{ raid.public_id }}/attribuer" class="inline" style="justify-content:flex-end">{{ csrf_field() }}
+            <input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="character_id" value="{{ r.character.id }}">
+            <button class="btn small gold" name="kind" value="ms" title="Spé principale : compte pour un +1">MS</button>
+            <button class="btn small" name="kind" value="os" title="Spé secondaire : ne compte pas">OS</button></form></td>
+        </tr>
+        {% else %}<tr><td colspan="4" class="muted">Aucun joueur du roster ne peut porter cet objet.</td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+      <p class="muted small" style="margin:10px 0 0">Les lignes surlignées sont prioritaires en spé principale.{% if item.class_keys %} Seules les classes qui peuvent porter l'objet sont listées.{% endif %}</p>
+    </div>
+    {% elif item %}
     <div class="panel" data-live data-mode="{{ rules.bonus_mode }}">
       <h2>{{ item_link(item) }}</h2>
       {% if item.id in hard %}<p><span class="tag hard">Réserve ferme{% if hard[item.id].for_name %} : {{ hard[item.id].for_name }}{% endif %}</span></p>{% endif %}
@@ -72,7 +94,7 @@
     {% else %}<p class="muted">Rien d'attribué pour l'instant. Choisissez à gauche l'objet qui vient de tomber.</p>{% endfor %}
     <p class="small" style="margin-top:12px">Butin distribué en jeu avec Gargul ? <a href="/raids/{{ raid.public_id }}/import-gargul">Importer son export</a> plutôt que tout ressaisir.</p>
     {% if raid.status != 'done' %}
-    <div class="end-raid"><p class="muted small">Raid fini ? Pointez les présences dans le <a href="/raids/{{ raid.public_id }}#gestion">roster</a>, puis terminez : c'est ce qui fait monter le bonus des réserves non servies.</p>
+    <div class="end-raid"><p class="muted small">Raid fini ? Pointez les présences dans le <a href="/raids/{{ raid.public_id }}#gestion">roster</a>, puis terminez : {{ "c'est ce qui fixe les présences et publie le bilan." if ms else "c'est ce qui fait monter le bonus des réserves non servies." }}</p>
       <form method="post" action="/raids/{{ raid.public_id }}/statut" data-confirm="Terminer le raid ? Les présences sont figées et les bonus calculés.">{{ csrf_field() }}<button class="btn" name="status" value="done">Terminer le raid</button></form></div>
     {% endif %}
   </div>

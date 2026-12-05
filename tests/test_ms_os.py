@@ -1,0 +1,114 @@
+"""Butin en MS > OS +1 : pas de réserve, un compteur +1 par raid, et le suivi qui continue."""
+
+from app import discord_bot, insights, notify, services
+
+W1, W2, W3 = "2026-01-07T21:00", "2026-01-14T21:00", "2026-01-21T21:00"
+
+
+def _award(world, pid, name, item, kind):
+    return world.admin.post(f"/raids/{pid}/attribuer", {"item_id": item, "character_id": world.char(name).id, "kind": kind})
+
+
+def test_no_reserve_can_be_placed_and_nobody_is_late(world):
+    world.set_rules(loot_mode="ms_os")
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Alice", [1])
+    raid = world.raid(pid)
+    assert [s.character.name for s in raid.signups] == ["Alice Test"] and raid.reserves == []
+    state = services.player_state(world.session, raid, world.session.get(world.m.User, world.char("Alice").user_id))
+    assert (state["step"], state["allowed"]) == ("ready", 0)
+    assert notify._missing(raid) == []
+    page = world.players["Alice"].get(f"/raids/{pid}").text
+    assert "Butin en MS &gt; OS +1" in page and "data-picker" not in page and "data-pick=" not in page
+    buttons = discord_bot.announcement(raid)["components"][0]["components"]
+    assert next(b for b in buttons if b.get("label") == "Réserver")["disabled"] is True
+
+
+def test_plus_one_counts_main_spec_only_and_orders_the_live_page(world):
+    world.set_rules(loot_mode="ms_os")
+    pid = world.new_raid(W1)
+    for name in ("Alice", "Bob", "Cleo"):
+        world.reserve(pid, name, [])
+    _award(world, pid, "Bob", 1, "ms")
+    _award(world, pid, "Cleo", 3, "os")
+    assert _award(world, pid, "Alice", 4, "sr").status_code == 200  # refusé : pas de réserve dans ce raid
+    raid = world.raid(pid)
+    assert sorted((a.character.name, a.kind) for a in raid.awards) == [("Bob Test", "ms"), ("Cleo Test", "os")]
+    assert dict(services.plus_ones(raid)) == {world.char("Bob").id: 1}
+
+    page = world.admin.get(f"/raids/{pid}/direct?objet=4").text
+    rows = page.split("<tbody>")[1].split("</tbody>")[0]
+    assert rows.index("Alice Test") < rows.index("Cleo Test") < rows.index("Bob Test")  # Bob, déjà servi, passe après
+    assert rows.count('class="first-pick"') == 2 and 'value="ms"' in rows and 'value="os"' in rows
+    # Un objet de classe ne liste que ceux qui peuvent le porter (l'objet 2 est réservé aux mages).
+    mages = world.admin.get(f"/raids/{pid}/direct?objet=2").text.split("<tbody>")[1].split("</tbody>")[0]
+    assert "Alice Test" in mages and "Bob Test" not in mages
+    tag = '<span class="tag gold" title="Objet(s) reçu(s) en spé principale ce soir">+1</span>'
+    assert tag in world.players["Alice"].get(f"/raids/{pid}").text
+
+
+def test_ms_os_raids_leave_the_sr_bonuses_untouched(world):
+    first = world.new_raid(W1)
+    world.reserve(first, "Alice", [1])
+    world.finish(first)
+    world.set_rules(loot_mode="ms_os")
+    second = world.new_raid(W2)
+    world.reserve(second, "Alice", [])
+    world.finish(second)
+    world.set_rules(loot_mode="sr")
+    third = world.new_raid(W3)
+    world.reserve(third, "Alice", [1])
+    # Sans le raid MS > OS, Alice aurait « changé de réserve » et perdu son bonus.
+    assert world.bonuses(third)["Alice"][1] == 5
+
+
+def test_the_report_and_the_tracking_keep_working(world):
+    world.set_rules(loot_mode="ms_os")
+    pid = world.new_raid(W1)
+    for name in ("Alice", "Bob"):
+        world.reserve(pid, name, [])
+    world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
+    _award(world, pid, "Bob", 1, "ms")
+    _award(world, pid, "Bob", 3, "ms")
+    _award(world, pid, "Alice", 4, "os")
+    world.finish(pid)
+    world.session.expire_all()
+    report = insights.raid_report(world.session, world.raid(pid))
+    assert report["ms"] and [(c.name, n) for c, n in report["plus"]] == [("Bob Test", 2)] and report["changes"] == []
+    page = world.players["Alice"].get(f"/raids/{pid}/bilan").text
+    assert "Compteur +1 du soir" in page and "Bonus qui bougent" not in page
+    bob = world.session.get(world.m.User, world.char("Bob").user_id)
+    assert len(insights.player_record(world.session, bob)["awards"]) == 2
+    assert insights.dashboard(world.session)["loot"] == 3
+
+
+def test_a_single_raid_can_switch_while_the_guild_stays_in_sr(world):
+    pid = world.new_raid(W1)
+    world.set_rules(url=f"/raids/{pid}/regles", loot_mode="ms_os")
+    world.reserve(pid, "Alice", [1])
+    assert world.raid(pid).reserves == [] and notify._missing(world.raid(pid)) == []
+    other = world.new_raid(W2)
+    world.reserve(other, "Alice", [1])
+    assert len(world.raid(other).reserves) == 1
+
+
+def test_gargul_import_marks_main_and_off_spec_without_reserve(world):
+    world.set_rules(loot_mode="ms_os")
+    pid = world.new_raid("2026-12-09T21:00")
+    world.reserve(pid, "Alice", [])
+    text = chr(10).join(["dateTime,character,itemID,offspec,id", "2026-12-09,Alice Test,1,0,abcdefabcdefabcdefab",
+                         "2026-12-09,Alice Test,4,1,abcdefabcdefabcdefac"])
+    world.admin.post(f"/raids/{pid}/import-gargul", {"text": text, "apply": "1"})
+    assert sorted((a.item_id, a.kind) for a in world.raid(pid).awards) == [(1, "ms"), (4, "os")]
+
+
+def test_reserves_placed_before_the_switch_no_longer_count(world):
+    pid = world.new_raid("2026-12-09T21:00")
+    world.reserve(pid, "Alice", [1])
+    world.set_rules(url=f"/raids/{pid}/regles", loot_mode="ms_os")
+    page = world.admin.get(f"/raids/{pid}").text
+    assert "who-res" in page and ">Alice Test</span></span>" not in page
+    _award(world, pid, "Alice", 1, "sr")
+    assert world.raid(pid).awards == []
+    world.admin.post(f"/raids/{pid}/import-gargul", {"text": "1;2026-12-09 21:14;Alice Test", "apply": "1"})
+    assert [(a.item_id, a.kind, a.bonus) for a in world.raid(pid).awards] == [(1, "ms", 0)]

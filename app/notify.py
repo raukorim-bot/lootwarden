@@ -98,6 +98,9 @@ def _clean(text: str) -> str:
 
 def _missing(raid: Raid) -> list[Signup]:
     """Inscrits sans aucune réserve."""
+    from .rules import is_ms_os
+    if is_ms_os(raid):
+        return []  # raid sans réserve : personne n'est en retard
     reserved = {r.character_id for r in raid.reserves}
     return [s for s in raid.signups if s.status in ("signed", "confirmed") and s.character_id not in reserved]
 

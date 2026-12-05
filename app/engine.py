@@ -53,6 +53,8 @@ def load_history(db: Session, instance_id: int, before: datetime, rules: Rules, 
     ).all()
     raids = []
     for r in past:
+        if (r.rules or {}).get("loot_mode") == "ms_os":
+            continue  # raid sans réserve : ni tentative, ni absence, ni changement de réserve
         entry = PastRaid(at=r.starts_at)
         for s in r.signups:
             attended = bool(s.present) or (rules.bench_counts and s.status == "bench")

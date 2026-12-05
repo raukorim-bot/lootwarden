@@ -114,6 +114,8 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
                or (rules.visibility == "hidden_until_lock" and raid.status != "open"))
     by_item: dict[int, list[dict]] = defaultdict(list)
     for (char_id, item_id), b in bonuses.items():
+        if rules.loot_mode == "ms_os":
+            break  # réserves posées avant le passage en MS > OS +1 : elles ne comptent plus, on ne les montre pas
         if see_all or char_id in my_ids:
             character = next(r.character for r in raid.reserves if r.character_id == char_id)
             by_item[item_id].append({"character": character, "tokens": b.tokens, "bonus": b.bonus, "attempts": b.attempts})
@@ -154,14 +156,15 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
         proposed=Counter(proposal.values()), away=sorted(away, key=lambda a: a.user.username.lower()),
         my_signups=my_signups, active=active, my_reserves=my_reserves, my_bonus=my_bonus, by_item=by_item,
         see_all=see_all, hard={h.item_id: h for h in raid.hard_reserves}, others=others,
-        can_reserve=raid.status == "open" or user.is_officer,
+        can_reserve=(raid.status == "open" or user.is_officer) and rules.loot_mode == "sr",
+        ms=rules.loot_mode == "ms_os", plus=services.plus_ones(raid),
         items={li.item_id: li.item for _, rows in groups for li in rows},
         free_chars=[c for c in user.characters if c.id not in signed_ids],
         picker_items={str(i): {"name": it.name, "q": it.quality, "bonus": my_bonus.get(i, 0), "ok": i not in hard_ids}
                       for _, rows in groups for li in rows for i, it in [(li.item_id, li.item)]},
         present_count=sum(1 for s in raid.signups if s.status in ("signed", "confirmed")),
         state=services.player_state(db, raid, user), main_char=usual, usual_role=usual_role,
-        memo=services.memory(db, raid, active.character) if active else None,
+        memo=services.memory(db, raid, active.character) if active and rules.loot_mode == "sr" else None,
         bot=discord_bot.ready(), missing=sorted(notify._missing(raid), key=lambda s: s.character.name),
         can_remind=notify.enabled() or discord_bot.ready(),
     )
@@ -447,6 +450,12 @@ def live(request: Request, pid: str, objet: int = 0, user: User = Depends(office
                              "here": bool(s and s.status in ("signed", "confirmed") and s.present is not False)})
         rows.sort(key=lambda r: (-r["bonus"], r["character"].name))
     roster = sorted((s.character for s in raid.signups if s.status not in ("declined", "out")), key=lambda c: c.name)
+    plus = services.plus_ones(raid)
+    if rules.loot_mode == "ms_os" and objet in items:
+        # Sans réserve : tout le roster peut prétendre à l'objet ; ceux qui n'ont encore rien eu passent d'abord.
+        rows = [{"character": c, "plus": plus[c.id]} for c in roster
+                if not items[objet].class_keys or c.wow_class in items[objet].class_keys]
+        rows.sort(key=lambda r: (r["plus"], r["character"].name))
     awards = sorted(raid.awards, key=lambda a: a.created_at, reverse=True)
     awarded: dict[int, list[str]] = defaultdict(list)
     for a in reversed(awards):
@@ -454,6 +463,7 @@ def live(request: Request, pid: str, objet: int = 0, user: User = Depends(office
     return render(request, "raid_live.html", user, raid=raid, rules=rules, groups=groups, item=items.get(objet),
                   awarded=awarded,
                   rows=rows, roster=roster, awards=awards, reserved_counts=reserved_counts,
+                  ms=rules.loot_mode == "ms_os", plus=plus,
                   hard={h.item_id: h for h in raid.hard_reserves})
 
 
@@ -468,6 +478,9 @@ def award(request: Request, pid: str, item_id: int = Form(...), character_id: in
                                                    InstanceItem.item_id == item_id)):
         raise HTTPException(400, "Objet hors de la table de butin.")
     bonus = 0
+    if kind == "sr" and effective_rules(db, raid).loot_mode == "ms_os":
+        flash(request, "Ce raid se joue en MS > OS +1 : attribuez en spé principale ou secondaire.", "err")
+        return back(f"/raids/{pid}/direct?objet={item_id}")
     if kind == "sr":
         found = raid_bonuses(db, raid, effective_rules(db, raid)).get((character.id, item_id))
         if not found:
@@ -489,7 +502,8 @@ def _import_plan(db: Session, raid: Raid, text: str, all_days: bool) -> dict:
     items = {li.item_id: li.item for li in db.scalars(
         select(InstanceItem).where(InstanceItem.instance_id == raid.instance_id).options(selectinload(InstanceItem.item)))}
     signed = {s.character.name_key: s.character for s in raid.signups}
-    bonuses = raid_bonuses(db, raid, effective_rules(db, raid))
+    rules = effective_rules(db, raid)
+    bonuses = raid_bonuses(db, raid, rules) if rules.loot_mode == "sr" else {}
     already = Counter((a.character_id, a.item_id) for a in raid.awards)
     days = {raid.starts_at.date(), (raid.starts_at + timedelta(days=1)).date()}  # un raid peut passer minuit
     rows = []

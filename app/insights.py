@@ -126,7 +126,7 @@ def raid_report(db: Session, raid: Raid, rules: Rules | None = None) -> dict:
     groups: dict[str, list[Signup]] = {key: [] for key in VERDICTS}
     for s in sorted(raid.signups, key=lambda s: s.character.name):
         groups[verdict(s)].append(s)
-    before = raid_bonuses(db, raid, rules)
+    before = raid_bonuses(db, raid, rules) if rules.loot_mode == "sr" else {}
     after_history = load_history(db, raid.instance_id, raid.starts_at + timedelta(seconds=1), rules)
     won = {(a.character_id, a.item_id) for a in raid.awards}
     items = {r.item_id: r.item for r in raid.reserves}
@@ -142,7 +142,10 @@ def raid_report(db: Session, raid: Raid, rules: Rules | None = None) -> dict:
     changes.sort(key=lambda c: (-c["after"], c["character"].name, c["item"].name))
     awards = sorted(raid.awards, key=lambda a: a.id)
     upcoming = db.scalar(select(Raid).where(Raid.status != "done", Raid.starts_at > raid.starts_at).order_by(Raid.starts_at))
-    return {"groups": groups, "awards": awards, "changes": changes, "next": upcoming,
+    plus = Counter(a.character_id for a in awards if a.kind == "ms")
+    names = {a.character_id: a.character for a in awards}
+    return {"groups": groups, "awards": awards, "changes": changes, "next": upcoming, "ms": rules.loot_mode == "ms_os",
+            "plus": sorted(((names[i], n) for i, n in plus.items()), key=lambda p: (-p[1], p[0].name)),
             "served": sum(1 for a in awards if a.kind == "sr"), "reserves": len(raid.reserves)}
 
 

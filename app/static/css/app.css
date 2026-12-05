@@ -434,3 +434,4 @@ a.cal-raid:hover { text-decoration: none; filter: brightness(1.25); transform: t
 }
 .cal-raid { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .cal-legend .cal-raid { display: inline-block; }
+tr.first-pick td { background: rgba(214, 170, 80, .08); }

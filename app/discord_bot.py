@@ -200,7 +200,13 @@ def announcement(raid: Raid) -> dict:
         "footer": {"text": f"{present} inscrit(s) · {len(raid.reserves)} jeton(s) posé(s) · « · » = pas encore de réserve"
                            + ("" if raid.status == "done" else " · Première fois ? Clique sur S'inscrire, le bot te guide.")},
     }
-    pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open"
+    from .rules import is_ms_os
+    ms = is_ms_os(raid)
+    if ms:
+        embed["description"] += "\nButin en **MS > OS +1** : pas de réserve à poser."
+        hint = "" if raid.status == "done" else " · Clique sur S'inscrire, le bot te guide."
+        embed["footer"]["text"] = f"{present} inscrit(s){hint}"
+    pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open" or ms
     buttons = [
         _button("S'inscrire", f"su:{pid}", 3, done or bool(raid.roster_at)), _button("Absent", f"ab:{pid}", 4, done),
         _button("Réserver", f"rv:{pid}", 1, closed), _button("Mes réserves", f"mr:{pid}", 2, done),

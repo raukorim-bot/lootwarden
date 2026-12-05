@@ -8,8 +8,13 @@
 <div class="stats">
   <div class="stat"><b>{{ report.groups.taken|length }}</b><span>joueurs pris</span></div>
   <div class="stat"><b>{{ report.awards|length }}</b><span>objets attribués</span></div>
+  {% if report.ms %}
+  <div class="stat"><b>{{ report.plus|sum(attribute=1) }}</b><span>objet(s) en spé principale</span></div>
+  <div class="stat"><b>{{ report.awards|length - report.plus|sum(attribute=1) }}</b><span>en spé secondaire ou libre</span></div>
+  {% else %}
   <div class="stat"><b>{{ report.served }}</b><span>réserve(s) servie(s) sur {{ report.reserves }} jeton(s)</span></div>
   <div class="stat"><b>{{ report.changes|length }}</b><span>bonus qui bougent</span></div>
+  {% endif %}
 </div>
 
 <div class="grid g2">
@@ -22,6 +27,15 @@
       {% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</div>
     {% else %}<p class="muted small">Aucun objet attribué.</p>{% endfor %}
   </div>
+  {% if report.ms %}
+  <div class="panel">
+    <h2>Compteur +1 du soir</h2>
+    {% for character, n in report.plus %}
+    <div class="loot-row"><div class="grow"><a href="/joueurs/{{ character.user_id }}">{{ char(character) }}</a></div><span class="tag gold">+{{ n }}</span></div>
+    {% else %}<p class="muted small">Personne n'a reçu d'objet en spé principale.</p>{% endfor %}
+    <p class="muted small" style="margin:10px 0 0">Raid joué en MS &gt; OS +1, sans réserve : le compteur repart de zéro au raid suivant, et les bonus SR+ n'ont pas bougé.</p>
+  </div>
+  {% else %}
   <div class="panel">
     <h2>Bonus qui bougent</h2>
     {% for c in report.changes %}
@@ -30,6 +44,7 @@
     {% else %}<p class="muted small">Aucun bonus n'a changé.</p>{% endfor %}
     <p class="muted small" style="margin:10px 0 0">Une réserve non servie fait monter le bonus ; une absence ou un changement de réserve peut le faire retomber, selon les règles de la guilde.</p>
   </div>
+  {% endif %}
 </div>
 
 <div class="panel">
