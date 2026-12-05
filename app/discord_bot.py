@@ -235,12 +235,13 @@ def announcement(raid: Raid) -> dict:
     """L'annonce du raid : roster par rôle, et les boutons pour s'inscrire et réserver."""
     from .deps import to_timestamp
     from .notify import _clean, raid_url
-
+    from .rules import is_ms_os
+    ms = is_ms_os(raid)  # MS > OS +1 : aucune réserve, ni bouton ni mention
     lines = [f"**{_clean(raid.instance.name)}** — <t:{to_timestamp(raid.starts_at)}:F> (<t:{to_timestamp(raid.starts_at)}:R>)"]
     if raid.status == "open" and raid.lock_at:
-        lines.append(f"Réserves ouvertes jusqu'à <t:{to_timestamp(raid.lock_at)}:F>")
+        lines.append(f"{'Inscriptions ouvertes' if ms else 'Réserves ouvertes'} jusqu'à <t:{to_timestamp(raid.lock_at)}:F>")
     elif raid.status == "locked":
-        lines.append("🔒 Réserves verrouillées")
+        lines.append("🔒 Raid verrouillé" if ms else "🔒 Réserves verrouillées")
     elif raid.status == "done":
         lines.append("🏆 Raid terminé")
     if raid.roster_at and raid.status != "done":
@@ -250,8 +251,6 @@ def announcement(raid: Raid) -> dict:
         lines.append("")
         lines.append(note)
     from .models import CLASSES, spec_label
-    from .rules import is_ms_os
-    ms = is_ms_os(raid)
     reserved = {r.character_id for r in raid.reserves}
     # Tableau des inscrits, à la façon de Raid-Helper : les tanks, puis les soigneurs, puis les DPS par classe ;
     # devant chaque nom, l'icône de sa classe ou de sa spécialisation et son numéro d'ordre d'inscription.
@@ -341,12 +340,11 @@ def announcement(raid: Raid) -> dict:
         hint = "" if raid.status == "done" else " · Clique sur S'inscrire, le bot te guide."
         embed["footer"]["text"] = f"{present} inscrit(s){hint}"
     _fit(embed, note)
-    pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open" or ms
-    buttons = [
-        _button("S'inscrire", f"su:{pid}", 3, done or bool(raid.roster_at)), _button("Absent", f"ab:{pid}", 4, done),
-        _button("Réserver", f"rv:{pid}", 1, closed), _button("Mes réserves", f"mr:{pid}", 2, done),
-        _link("Ouvrir sur le site", raid_url(raid)),
-    ]
+    pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open"
+    buttons = [_button("S'inscrire", f"su:{pid}", 3, done or bool(raid.roster_at)), _button("Absent", f"ab:{pid}", 4, done)]
+    if not ms:
+        buttons += [_button("Réserver", f"rv:{pid}", 1, closed), _button("Mes réserves", f"mr:{pid}", 2, done)]
+    buttons.append(_link("Ouvrir sur le site", raid_url(raid)))
     return {"embeds": [embed], "components": [{"type": 1, "components": buttons}], "allowed_mentions": {"parse": []}}
 
 

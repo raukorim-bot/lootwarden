@@ -541,3 +541,35 @@ def test_helpers_keep_within_discord_limits(world, discord):
     assert Reserve and Signup and routes_discord.PAGE == 24
     long = routes_discord._say("x" * 5000)
     assert len(long["data"]["content"]) == 1900 and long["data"]["flags"] == 64
+
+
+# ---------- Butin en MS > OS +1 ----------
+
+def test_a_ms_os_raid_never_offers_a_reserve_in_discord(world, discord):
+    world.set_rules(loot_mode="ms_os")
+    pid = world.new_raid(W1, lock_at="2026-12-09T18:00")
+    embed = discord_bot_announcement(world, pid)
+    assert "Inscriptions ouvertes jusqu'à" in embed["description"] and "Réserves ouvertes" not in embed["description"]
+    reply = discord.click(ALICE, f"su:{pid}")  # l'inscription : pas de « Réserver » ni de « Mes réserves »
+    assert "MS > OS +1" in reply["data"]["content"]
+    labels = [c.get("label") for row in reply["data"]["components"] for c in row["components"]]
+    assert not {"Réserver", "Mes réserves", "Reprendre mes réserves"} & set(labels)
+    panel = discord.command(ALICE, "raids")["data"]  # un seul raid : son panneau
+    assert "jetons posés" not in panel["content"] and "rien à réserver" in panel["content"]
+    assert not {"Réserver", "Mes réserves"} & {c.get("label") for row in panel["components"] for c in row["components"]}
+    # Commandes et vieux boutons : un mot clair, et aucune réserve posée.
+    for reply in (discord.command(ALICE, "reserve", objet="1", raid=pid), discord.command(ALICE, "mes-reserves", raid=pid),
+                  discord.click(ALICE, f"rv:{pid}"), discord.click(ALICE, f"mr:{pid}"),
+                  discord.click(ALICE, f"rvi:{pid}:0", ["1"])):
+        assert "pas de réserve à poser" in reply["data"]["content"]
+    assert world.raid(pid).reserves == []
+    world.session.scalar(select(User).where(User.discord_id == ALICE)).role = "officer"
+    world.session.commit()
+    officer = discord.command(ALICE, "gestion", raid=pid)["data"]
+    assert "jetons posés" not in officer["content"] and "Tous les inscrits ont réservé" not in officer["content"]
+    labels = {c.get("label") for row in officer["components"] for c in row["components"]}
+    assert "Verrouiller le raid" in labels and "Rappel aux sans-réserve" not in labels
+
+
+def discord_bot_announcement(world, pid):
+    return bot.announcement(world.raid(pid))["embeds"][0]

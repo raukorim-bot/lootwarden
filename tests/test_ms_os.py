@@ -20,8 +20,9 @@ def test_no_reserve_can_be_placed_and_nobody_is_late(world):
     assert notify._missing(raid) == []
     page = world.players["Alice"].get(f"/raids/{pid}").text
     assert "Butin en MS &gt; OS +1" in page and "data-picker" not in page and "data-pick=" not in page
-    buttons = discord_bot.announcement(raid)["components"][0]["components"]
-    assert next(b for b in buttons if b.get("label") == "Réserver")["disabled"] is True
+    message = discord_bot.announcement(raid)
+    labels = [b["label"] for b in message["components"][0]["components"]]
+    assert labels == ["S'inscrire", "Absent", "Ouvrir sur le site"]  # ni « Réserver » ni « Mes réserves »
 
 
 def test_plus_one_counts_main_spec_only_and_orders_the_live_page(world):

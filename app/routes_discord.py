@@ -19,7 +19,7 @@ from .deps import audit, now_local, to_timestamp
 from .engine import character_bonuses
 from .models import CLASSES, RAID_STATUS, ROLES, Character, Raid, Reserve, User
 from .routes_core import loot_by_boss
-from .rules import Rules, effective_rules
+from .rules import Rules, effective_rules, is_ms_os
 
 router = APIRouter()
 PAGE = 24
@@ -215,6 +215,8 @@ def _command(db: Session, user: User, data: dict) -> dict:
         return _sign_up(db, raid, user, character, str(options.get("role") or ""))
     if name == "absent":
         return _decline(db, raid, user)
+    if name in ("reserve", "mes-reserves") and is_ms_os(raid):
+        return _no_reserve(raid)
     if name == "reserve":
         return _add_reserve(db, raid, user, str(options.get("objet") or ""))
     if name == "mes-reserves":
@@ -241,7 +243,9 @@ def _cmd_raids(db: Session, user: User) -> dict:
         present = sum(1 for s in r.signups if s.status != "declined")
         state = "" if r.status == "open" else " 🔒"
         lines.append(f"**{notify._clean(r.title)}**{state} — {_when(r.starts_at)} — {present} inscrit(s)")
-        if signed:
+        if signed and is_ms_os(r):
+            lines.append(f"　✅ inscrit avec {mine[signed.character_id].name} (butin en MS > OS +1)")
+        elif signed:
             tokens = sum(1 for x in r.reserves if x.character_id == signed.character_id)
             lines.append(f"　✅ inscrit avec {mine[signed.character_id].name}, {tokens} jeton(s) posé(s)")
         else:
@@ -272,12 +276,14 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
         lines.append("Ce raid est terminé. Tes bonus : commande `/bonus`.")
     else:
         verdict = {"confirmed": "✅ Pris", "bench": "🪑 Remplaçant", "out": "Non pris cette fois (ton bonus ne bouge pas)"}
-        lines.append(f"{verdict.get(entry.status, '✅ Inscrit')} avec **{entry.character.name}** ({ROLES[entry.role]}) — "
-                     f"jetons posés : **{state['tokens']}/{state['allowed']}**")
+        ms = is_ms_os(raid)
+        tail = "butin en **MS > OS +1**, rien à réserver" if ms else f"jetons posés : **{state['tokens']}/{state['allowed']}**"
+        lines.append(f"{verdict.get(entry.status, '✅ Inscrit')} avec **{entry.character.name}** ({ROLES[entry.role]}) — {tail}")
         if step == "reserve":
             lines.append("Il te reste des réserves à poser.")
-        buttons = [bot._button("Réserver", f"rv:{pid}", 3 if step == "reserve" else 2, step != "reserve"),
-                   bot._button("Mes réserves", f"mr:{pid}"), bot._button("Absent", f"ab:{pid}", 4, step == "locked")]
+        buttons = [] if ms else [bot._button("Réserver", f"rv:{pid}", 3 if step == "reserve" else 2, step != "reserve"),
+                                 bot._button("Mes réserves", f"mr:{pid}")]
+        buttons.append(bot._button("Absent", f"ab:{pid}", 4, step == "locked"))
     if user.is_officer:
         buttons.append(bot._button("Gestion", f"gs:{pid}"))
     buttons.append(bot._link("Sur le site", f"{_site()}/raids/{pid}"))
@@ -307,7 +313,8 @@ def _manage(db: Session, raid: Raid, user: User, update: bool = False, head: str
     by_role = " · ".join(f"{bot.ROLE_ICONS[key]} {sum(1 for s in present if s.role == key)}" for key in ROLES)
     missing = sorted(notify._clean(s.character.name) for s in notify._missing(raid))
     lines = [f"{head}**{notify._clean(raid.title)}** — {_when(raid.starts_at)} — {RAID_STATUS[raid.status].lower()}",
-             f"Inscrits : **{len(present)}/{raid.instance.size}** ({by_role}) — jetons posés : **{len(raid.reserves)}**"]
+             f"Inscrits : **{len(present)}/{raid.instance.size}** ({by_role})"
+             + (" — butin en MS > OS +1" if is_ms_os(raid) else f" — jetons posés : **{len(raid.reserves)}**")]
     if raid.status == "open" and raid.lock_at:
         lines.append(f"Verrouillage automatique : {_when(raid.lock_at)}")
     tally = {key: sum(1 for s in raid.signups if s.status == key) for key in ("signed", "confirmed", "bench", "out")}
@@ -315,15 +322,17 @@ def _manage(db: Session, raid: Raid, user: User, update: bool = False, head: str
                  f"{tally['bench']} remplaçant(s), {tally['out']} non pris, {tally['signed']} à classer")
     if missing and raid.status != "done":
         lines.append(f"Sans réserve ({len(missing)}) : {', '.join(missing[:40])}")
-    elif present and raid.status != "done":
+    elif present and raid.status != "done" and not is_ms_os(raid):
         lines.append("Tous les inscrits ont réservé.")
     pid = raid.public_id
     actions = []
-    if raid.status == "open":
+    if raid.status == "open" and is_ms_os(raid):
+        actions = [bot._button("Verrouiller le raid", f"gl:{pid}:locked", 1)]
+    elif raid.status == "open":
         actions = [bot._button("Verrouiller les réserves", f"gl:{pid}:locked", 1),
                    bot._button("Rappel aux sans-réserve", f"gr:{pid}", 2, not missing)]
     elif raid.status == "locked":
-        actions = [bot._button("Rouvrir les réserves", f"gl:{pid}:open")]
+        actions = [bot._button("Rouvrir le raid" if is_ms_os(raid) else "Rouvrir les réserves", f"gl:{pid}:open")]
     actions.append(bot._button("Actualiser", f"gs:{pid}"))
     links = _row(bot._link("Roster et présences", f"{_site()}/raids/{pid}#gestion"),
                  bot._link("Export Gargul", f"{_site()}/raids/{pid}/gargul"),
@@ -424,9 +433,10 @@ def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, r
     pid = raid.public_id
     roles = _row(*[bot._button(label, f"ro:{pid}:{character.id}:{key}", 1 if key == entry.role else 2)
                    for key, label in ROLES.items()])
-    memo = services.memory(db, raid, character)
-    actions = [bot._button("Réserver", f"rv:{pid}", 2 if memo["suggest"] else 3, raid.status != "open"),
-               bot._button("Mes réserves", f"mr:{pid}")]
+    ms = is_ms_os(raid)
+    memo = {"rows": [], "suggest": None} if ms else services.memory(db, raid, character)
+    actions = [] if ms else [bot._button("Réserver", f"rv:{pid}", 2 if memo["suggest"] else 3, raid.status != "open"),
+                             bot._button("Mes réserves", f"mr:{pid}")]
     from .models import SPECS
     specs = SPECS.get(character.wow_class, {})
     rows = [roles]
@@ -442,7 +452,15 @@ def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, r
         names = ", ".join(item.name for item, won in memo["last"]["items"] if item.id in memo["suggest"])
         text += f"\nLa dernière fois tu avais réservé : {names}."
         actions.insert(0, bot._button("Reprendre mes réserves", f"rl:{pid}", 3))
-    return _say(text, [*rows, _row(*actions)], update)
+    if ms:
+        text += "\nButin en **MS > OS +1** : rien à réserver, ta spé principale passe avant ta spé secondaire."
+    return _say(text, [*rows, _row(*actions)] if actions else rows, update)
+
+
+def _no_reserve(raid: Raid, update: bool = False) -> dict:
+    return _say(f"**{notify._clean(raid.title)}** se joue en **MS > OS +1** : pas de réserve à poser. Le butin va "
+                "d'abord à la spé principale, puis au plus petit compteur +1 de la soirée.",
+                [_row(bot._link("Règles du raid", f"{_site()}/raids/{raid.public_id}/regles"))], update)
 
 
 def _decline(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
@@ -668,6 +686,8 @@ def _component(db: Session, user: User, data: dict) -> dict:
         return _sign_up(db, raid, user, character, update=True)
     if action == "ab":
         return _decline(db, raid, user, update)
+    if action in ("rv", "rvb", "rvi", "mr", "rl", "rm") and is_ms_os(raid):
+        return _no_reserve(raid, update)  # un vieux bouton d'avant le passage en MS > OS +1
     if action == "rv":
         return _boss_menu(db, raid, user, update)
     if action == "rvb":
