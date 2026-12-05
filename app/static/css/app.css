@@ -398,6 +398,10 @@ ol.plain { margin: 0 0 12px; padding-left: 20px; } ol.plain li { margin-bottom: 
 /* ============ Suivi : calendrier, fiche de joueur, tableau de bord, bilan ============ */
 a.plain { color: inherit; } a.plain:hover { text-decoration: underline; text-decoration-color: #ffffff55; }
 .who a.me { color: var(--text); font-weight: 600; }
+/* Un nom long ne prend jamais la place du menu : il s'abrège, le nom entier reste en info-bulle. */
+.who > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.who a.me { display: inline-block; max-width: 13ch; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+@media (min-width: 761px) and (max-width: 1180px) { .who a.me { max-width: 9ch; } .who .tag { display: none; } }
 .player-head { display: flex; gap: 16px; align-items: center; } .player-head img { border-radius: 50%; border: 2px solid var(--gold); }
 .tag.v-taken { color: var(--ok); border-color: #2c6b4f; } .tag.v-bench { color: var(--warn); border-color: #7a5a1f; }
 .tag.v-out { color: var(--gold2); border-color: #7a6427; } .tag.v-absent { color: var(--muted); }
