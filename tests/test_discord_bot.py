@@ -250,7 +250,7 @@ def test_raid_announcement_is_posted_then_kept_up_to_date(world, discord):
     method, path, message = discord.announces()[-1]
     assert (method, path) == ("PATCH", f"/channels/{CHANNEL}/messages/501")
     field = message["embeds"][0]["fields"][0]
-    assert field["name"] == "Mage (1)" and field["value"] == "`01` Alice Test · Mage"
+    assert field["name"] == "Mage (1)" and field["value"] == "`01` Alice Test · Mage ✅"
     assert "1 inscrit(s) · 1 jeton(s)" in message["embeds"][0]["footer"]["text"]
     assert sum(1 for m, _, d in discord.announces() if m == "POST") == 1
     # Verrouillé : on ne réserve plus. Terminé : plus rien ne se clique.
@@ -283,7 +283,7 @@ def test_spec_menu_after_signup_sets_the_spec_and_the_role(world, discord):
     reply = discord.click(CLEO, f"sp:{pid}:{cleo}", values=["holy"], private=True)
     assert reply["type"] == 7 and "en Soigneur" in reply["data"]["content"]
     assert (world.char("Cleo").spec, world.raid(pid).signups[0].role) == ("holy", "heal")
-    assert discord.announces()[-1][2]["embeds"][0]["fields"][0]["value"] == "`01` Cleo Test · Prêtre Sacré ·"
+    assert discord.announces()[-1][2]["embeds"][0]["fields"][0]["value"] == "`01` Cleo Test · Prêtre Sacré ❌"
     # La spé du personnage d'un autre ne se règle pas.
     discord.click(ALICE, f"sp:{pid}:{cleo}", values=["shadow"], private=True)
     assert world.char("Cleo").spec == "holy"

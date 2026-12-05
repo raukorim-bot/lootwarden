@@ -20,7 +20,7 @@ log = logging.getLogger("srplus.bot")
 API = "https://discord.com/api/v10"
 GOLD = 0xD9A441
 ROLE_ICONS = {"tank": "🛡️", "heal": "💚", "melee": "⚔️", "ranged": "🏹"}
-STATUS_MARKS = {"confirmed": " ✅", "bench": " 🪑", "signed": ""}
+STATUS_MARKS = {"confirmed": " 👍", "bench": " 🪑", "signed": ""}
 _publish_lock = threading.Lock()
 
 
@@ -222,7 +222,8 @@ def announcement(raid: Raid) -> dict:
     order = {s.id: n for n, s in enumerate(active, 1)}
 
     def line(s, with_class: bool = False) -> str:
-        mark = STATUS_MARKS.get(s.status, "") + ("" if ms or s.character_id in reserved else " ·")
+        # ✅ / ❌ : ses réserves sont posées ou non (sans objet en MS > OS +1) ; 👍 : pris par un officier.
+        mark = ("" if ms else " ✅" if s.character_id in reserved else " ❌") + STATUS_MARKS.get(s.status, "")
         icon = spec_icon(s.character)
         kind = " ".join(filter(None, [CLASSES.get(s.character.wow_class, "") if with_class or not icon else "",
                                       "" if icon else spec_label(s.character)]))
@@ -265,7 +266,7 @@ def announcement(raid: Raid) -> dict:
     if left_out:
         fields.append({"name": f"Non pris ({len(left_out)})", "value": ", ".join(left_out)[:1024], "inline": False})
     present = sum(1 for s in raid.signups if s.status not in ("declined", "out"))
-    legend = "✅ = pris" if ms else "✅ = pris · « · » = pas encore de réserve"
+    legend = "👍 pris" if ms else "✅ réserves posées · ❌ pas encore de réserve · 👍 pris"
     embed = {
         "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines)[:4000], "color": GOLD,
         "fields": fields[:25],

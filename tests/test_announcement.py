@@ -36,9 +36,9 @@ def test_table_groups_tanks_then_classes_and_numbers_players_in_signup_order(wor
     _set(world, pid, "Dan", status="bench")
     fields, embed = _fields(world, pid)
     assert fields == {
-        "🛡️ Tanks (1)": "`03` Bob Test · Guerrier ·",          # « · » : pas encore de réserve
-        "Prêtre (1)": "`01` Cleo Test · Prêtre ✅",              # ✅ : pris par un officier
-        "Mage (2)": "`02` Alice Test · Mage" + chr(10) + "`04` Eve Test · Mage ·",
+        "🛡️ Tanks (1)": "`03` Bob Test · Guerrier ❌",         # ❌ : pas encore de réserve
+        "Prêtre (1)": "`01` Cleo Test · Prêtre ✅ 👍",          # ✅ : réserves posées ; 👍 : pris par un officier
+        "Mage (2)": "`02` Alice Test · Mage ✅" + chr(10) + "`04` Eve Test · Mage ❌",
         "🪑 Remplaçants (1)": "Dan Test (DPS mêlée)",
     }
     assert list(fields)[0] == "🛡️ Tanks (1)"
@@ -56,7 +56,7 @@ def test_a_long_list_spills_into_a_second_field_instead_of_being_cut(world):
     assert [f["name"] for f in fields] == ["Mage (45)", "Mage (suite)"]
     assert all(len(f["value"]) <= 1024 for f in fields)
     assert sum(f["value"].count(chr(10)) + 1 for f in fields) == 45
-    assert fields[1]["value"].endswith("`45` Joueur44xxxxxxxxxxxxxxxx Test · Mage ·")
+    assert fields[1]["value"].endswith("`45` Joueur44xxxxxxxxxxxxxxxx Test · Mage ❌")
 
 
 # ---------- Spécialisations ----------
@@ -68,7 +68,7 @@ def test_a_spec_shows_in_the_table_and_sets_the_role(world):
     assert services.set_spec(world.session, cleo, "holy", world.raid(pid)) is True
     assert (world.char("Cleo").spec, world.char("Cleo").role, world.raid(pid).signups[0].role) == ("holy", "heal", "heal")
     fields, _ = _fields(world, pid)
-    assert fields == {"Prêtre (1)": "`01` Cleo Test · Prêtre Sacré"}
+    assert fields == {"Prêtre (1)": "`01` Cleo Test · Prêtre Sacré ✅"}
     # Une spé d'une autre classe est refusée, et vider la spé ne touche pas au rôle.
     assert services.set_spec(world.session, world.char("Cleo"), "frost") is False
     assert services.set_spec(world.session, world.char("Cleo"), "") is True
@@ -132,8 +132,8 @@ def test_icons_are_uploaded_once_then_used_in_front_of_each_name(world, monkeypa
     fields, _ = _fields(world, pid)
     holy = discord_bot._icons["srp_s_priest_holy"]
     assert fields == {
-        f"{discord_bot._icons['srp_c_priest']} Prêtre (1)": f"{holy} `02` Cleo Test",
-        "<:srp_c_mage:900> Mage (1)": "<:srp_c_mage:900> `01` Alice Test",  # sans spé : l'icône de la classe
+        f"{discord_bot._icons['srp_c_priest']} Prêtre (1)": f"{holy} `02` Cleo Test ✅",
+        "<:srp_c_mage:900> Mage (1)": "<:srp_c_mage:900> `01` Alice Test ✅",  # sans spé : l'icône de la classe
     }
 
 
