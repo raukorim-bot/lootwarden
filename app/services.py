@@ -101,6 +101,23 @@ def create_character(db: Session, user: User, name: str, wow_class: str = "", ro
     return Result(True, f"{name} ajouté" + (" depuis l'armurerie." if found else "."), warnings, character)
 
 
+def set_spec(db: Session, character: Character, spec: str, raid: Raid | None = None) -> bool:
+    """Pose la spécialisation (vide = aucune). Elle donne aussi le rôle : au personnage, et à son inscription à `raid`."""
+    from .models import SPECS
+    known = SPECS.get(character.wow_class, {})
+    if spec and spec not in known:
+        return False
+    changed = (character.spec or "") != spec
+    character.spec = spec or None
+    if spec and changed:
+        character.role = known[spec][1]
+        entry = next((s for s in raid.signups if s.character_id == character.id), None) if raid else None
+        if entry:
+            entry.role = character.role
+    db.commit()
+    return True
+
+
 def main_character(user: User) -> Character | None:
     return next((c for c in user.characters if c.is_main), None) or next(iter(user.characters), None)
 

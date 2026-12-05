@@ -18,6 +18,29 @@ CLASSES = {
 ROLES = {"tank": "Tank", "heal": "Soigneur", "melee": "DPS mêlée", "ranged": "DPS distance"}
 SIGNUP_STATUS = {"signed": "Inscrit", "confirmed": "Pris", "bench": "Remplaçant", "out": "Non pris", "declined": "Absent"}
 RAID_STATUS = {"open": "Ouvert", "locked": "Verrouillé", "done": "Terminé"}
+# Spécialisations par classe : clé -> (nom affiché, rôle qu'elle tient en raid).
+SPECS: dict[str, dict[str, tuple[str, str]]] = {
+    "warrior": {"arms": ("Armes", "melee"), "fury": ("Fureur", "melee"), "protection": ("Protection", "tank")},
+    "paladin": {"holy": ("Sacré", "heal"), "protection": ("Protection", "tank"), "retribution": ("Vindicte", "melee")},
+    "hunter": {"beast": ("Maîtrise des bêtes", "ranged"), "marksmanship": ("Précision", "ranged"),
+               "survival": ("Survie", "ranged")},
+    "rogue": {"assassination": ("Assassinat", "melee"), "combat": ("Combat", "melee"), "subtlety": ("Finesse", "melee")},
+    "priest": {"discipline": ("Discipline", "heal"), "holy": ("Sacré", "heal"), "shadow": ("Ombre", "ranged")},
+    "shaman": {"elemental": ("Élémentaire", "ranged"), "enhancement": ("Amélioration", "melee"),
+               "restoration": ("Restauration", "heal")},
+    "mage": {"arcane": ("Arcanes", "ranged"), "fire": ("Feu", "ranged"), "frost": ("Givre", "ranged")},
+    "warlock": {"affliction": ("Affliction", "ranged"), "demonology": ("Démonologie", "ranged"),
+                "destruction": ("Destruction", "ranged")},
+    "druid": {"balance": ("Équilibre", "ranged"), "feral": ("Farouche", "melee"), "guardian": ("Farouche (tank)", "tank"),
+              "restoration": ("Restauration", "heal")},
+}
+
+
+def spec_label(character) -> str:
+    """Nom de la spécialisation du personnage, ou vide si elle n'est pas renseignée (ou plus valable pour sa classe)."""
+    return SPECS.get(character.wow_class, {}).get(character.spec or "", ("", ""))[0]
+
+
 AWARD_KINDS = {"sr": "Réserve", "ms": "Spé principale", "os": "Spé secondaire", "free": "Libre"}
 USER_ROLES = {"member": "Membre", "officer": "Officier", "admin": "Administrateur", "blocked": "Bloqué"}
 
@@ -55,6 +78,8 @@ class Character(Base):
     name_key: Mapped[str] = mapped_column(String(64), unique=True)
     wow_class: Mapped[str] = mapped_column(String(16))
     role: Mapped[str] = mapped_column(String(16), default="melee")
+    # Spécialisation (clé de SPECS pour sa classe), facultative.
+    spec: Mapped[str | None] = mapped_column(String(24), nullable=True)
     level: Mapped[int] = mapped_column(Integer, default=0)
     item_level: Mapped[int] = mapped_column(Integer, default=0)
     is_main: Mapped[bool] = mapped_column(Boolean, default=False)

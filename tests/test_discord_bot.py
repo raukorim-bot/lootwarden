@@ -45,6 +45,8 @@ class Discord:
         monkeypatch.setattr(bot, "api", self.api)
         monkeypatch.setattr(bot, "later", lambda function, *args: function(*args))
         monkeypatch.setattr(bot, "followup", self.followup)
+        monkeypatch.setattr(bot, "_icons", {})  # (pas d'icône : les annonces se lisent en texte)
+        monkeypatch.setattr("app.badges.official", lambda icon: None)  # jamais de réseau dans la suite
 
     def followup(self, token, content, components=None):
         self.followups.append(content)
@@ -248,7 +250,7 @@ def test_raid_announcement_is_posted_then_kept_up_to_date(world, discord):
     method, path, message = discord.announces()[-1]
     assert (method, path) == ("PATCH", f"/channels/{CHANNEL}/messages/501")
     field = message["embeds"][0]["fields"][0]
-    assert field["name"] == "⚔️ DPS mêlée (1)" and field["value"] == "`01` Alice Test · Mage"
+    assert field["name"] == "Mage (1)" and field["value"] == "`01` Alice Test · Mage"
     assert "1 inscrit(s) · 1 jeton(s)" in message["embeds"][0]["footer"]["text"]
     assert sum(1 for m, _, d in discord.announces() if m == "POST") == 1
     # Verrouillé : on ne réserve plus. Terminé : plus rien ne se clique.
@@ -271,6 +273,22 @@ def test_raid_announcement_is_posted_then_kept_up_to_date(world, discord):
 
 # ---------- Inscription ----------
 
+def test_spec_menu_after_signup_sets_the_spec_and_the_role(world, discord):
+    pid = world.new_raid(W1)
+    reply = discord.click(CLEO, f"su:{pid}")  # prêtresse, DPS mêlée par défaut
+    cleo = world.char("Cleo").id
+    menu = next(c for row in reply["data"]["components"] for c in row["components"] if c.get("custom_id") == f"sp:{pid}:{cleo}")
+    assert [o["value"] for o in menu["options"]] == ["discipline", "holy", "shadow"]
+    assert "spécialisation" in reply["data"]["content"]
+    reply = discord.click(CLEO, f"sp:{pid}:{cleo}", values=["holy"], private=True)
+    assert reply["type"] == 7 and "en Soigneur" in reply["data"]["content"]
+    assert (world.char("Cleo").spec, world.raid(pid).signups[0].role) == ("holy", "heal")
+    assert discord.announces()[-1][2]["embeds"][0]["fields"][0]["value"] == "`01` Cleo Test · Prêtre Sacré ·"
+    # La spé du personnage d'un autre ne se règle pas.
+    discord.click(ALICE, f"sp:{pid}:{cleo}", values=["shadow"], private=True)
+    assert world.char("Cleo").spec == "holy"
+
+
 def test_signup_button_role_change_and_absence(world, discord):
     pid = world.new_raid(W1)
     reply = discord.click(ALICE, f"su:{pid}")
@@ -280,7 +298,7 @@ def test_signup_button_role_change_and_absence(world, discord):
     reply = discord.click(ALICE, f"ro:{pid}:{world.char('Alice').id}:heal", private=True)
     assert reply["type"] == 7 and "en Soigneur" in reply["data"]["content"]
     assert world.raid(pid).signups[0].role == "heal"
-    assert discord.announces()[-1][2]["embeds"][0]["fields"][0]["name"] == "💚 Soigneur (1)"
+    assert "💚 Soigneur **1**" in discord.announces()[-1][2]["embeds"][0]["description"]
     # Le personnage d'un autre ne se manipule pas.
     discord.click(BOB, f"ro:{pid}:{world.char('Alice').id}:tank", private=True)
     assert world.raid(pid).signups[0].role == "heal"
@@ -476,9 +494,9 @@ def test_reminder_goes_in_private_and_falls_back_to_a_mention(world, discord):
 
 def test_commands_are_registered_on_the_guild(world, discord):
     ok, message = bot.register_commands()
-    assert ok and message == "9 commandes enregistrées."
-    method, path, payload = discord.calls[-1]
-    assert (method, path) == ("PUT", f"/applications/77/guilds/{GUILD}/commands")
+    assert ok and message == "9 commandes enregistrées, 9 icônes de classe et de spécialisation prêtes."
+    method, path, payload = next(c for c in discord.calls if c[0] == "PUT")
+    assert path == f"/applications/77/guilds/{GUILD}/commands"
     names = [c["name"] for c in payload]
     assert names == ["raids", "inscription", "absent", "reserve", "mes-reserves", "bonus", "gestion", "aide", "personnage"]
     reserve = next(c for c in payload if c["name"] == "reserve")
@@ -486,7 +504,7 @@ def test_commands_are_registered_on_the_guild(world, discord):
                                      "description": reserve["options"][0]["description"]}
     assert all(len(c["description"]) <= 100 and len(o["description"]) <= 100 for c in payload for o in c.get("options", []))
     page = world.admin.post("/admin/discord/commandes", {}).text
-    assert "Bot Discord : 9 commandes enregistrées." in page and "/discord/interactions</code>" in page
+    assert "Bot Discord : 9 commandes enregistrées" in page and "/discord/interactions</code>" in page
     assert world.players["Alice"].post("/admin/discord/commandes", {}).status_code == 403
     bot.api = lambda *a, **k: Answer(403)
     assert "pas encore invité" in world.admin.post("/admin/discord/commandes", {}).text

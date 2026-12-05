@@ -8,7 +8,6 @@ Sans DISCORD_BOT_TOKEN et DISCORD_PUBLIC_KEY, rien de tout cela n'est actif.
 import logging
 import threading
 import time
-from collections import Counter
 
 import httpx
 from cryptography.exceptions import InvalidSignature
@@ -148,7 +147,42 @@ def register_commands() -> tuple[bool, str]:
         return False, "Discord refuse : jeton du bot faux, ou bot pas encore invité sur le serveur avec les commandes."
     if r.status_code >= 300:
         return False, f"Discord a répondu {r.status_code}."
-    return True, f"{len(commands())} commandes enregistrées."
+    count = sync_icons()
+    return True, f"{len(commands())} commandes enregistrées, {count} icônes de classe et de spécialisation prêtes."
+
+
+# ---------- Icônes de classe et de spécialisation ----------
+
+_icons: dict[str, str] = {}  # nom d'émoji -> « <:srp_c_mage:123> », rempli par sync_icons()
+
+
+def sync_icons() -> int:
+    """Téléverse les icônes manquantes comme émojis de l'application, et retient leurs identifiants."""
+    from . import badges
+    base = f"/applications/{get_settings().discord_client_id}/emojis"
+    r = api("GET", base)
+    data = r.json() if r is not None and r.status_code < 300 else {}
+    known = {e.get("name"): e.get("id") for e in (data.get("items") or [] if isinstance(data, dict) else [])}
+    for name, icon in badges.emoji_names().items():
+        if name not in known:
+            image = badges.official(icon)
+            if not image and name.startswith("srp_c_"):
+                image = badges.disc(name[6:])  # serveur d'images muet : pastille à la couleur de la classe
+            made = api("POST", base, {"name": name, "image": image}) if image else None
+            if made is not None and made.status_code < 300:
+                known[name] = made.json().get("id")
+        if known.get(name):
+            _icons[name] = f"<:{name}:{known[name]}>"
+    return len(_icons)
+
+
+def class_icon(wow_class: str) -> str:
+    return _icons.get(f"srp_c_{wow_class}", "")
+
+
+def spec_icon(character) -> str:
+    """L'icône de la spécialisation du personnage ; à défaut, celle de sa classe."""
+    return _icons.get(f"srp_s_{character.wow_class}_{character.spec}", "") or class_icon(character.wow_class)
 
 
 # ---------- Annonce d'un raid ----------
@@ -178,22 +212,27 @@ def announcement(raid: Raid) -> dict:
     if raid.note:
         lines.append("")
         lines.append(_clean(raid.note)[:600])
-    from .models import CLASSES
+    from .models import CLASSES, spec_label
     from .rules import is_ms_os
     ms = is_ms_os(raid)
     reserved = {r.character_id for r in raid.reserves}
-    # Tableau des inscrits, à la façon de Raid-Helper : numéro d'ordre d'inscription, nom, classe, par rôle.
+    # Tableau des inscrits, à la façon de Raid-Helper : les tanks ensemble, puis un groupe par classe ;
+    # devant chaque nom, l'icône de sa spécialisation et son numéro d'ordre d'inscription.
     active = sorted((s for s in raid.signups if s.status in ("signed", "confirmed")), key=lambda s: (s.created_at, s.id))
     order = {s.id: n for n, s in enumerate(active, 1)}
 
-    def line(s) -> str:
+    def line(s, with_class: bool = False) -> str:
         mark = STATUS_MARKS.get(s.status, "") + ("" if ms or s.character_id in reserved else " ·")
-        return f"`{order.get(s.id, 0):02d}` {_clean(s.character.name)} · {CLASSES.get(s.character.wow_class, '')}{mark}"
+        icon = spec_icon(s.character)
+        kind = " ".join(filter(None, [CLASSES.get(s.character.wow_class, "") if with_class or not icon else "",
+                                      "" if icon else spec_label(s.character)]))
+        head = f"{icon + ' ' if icon else ''}`{order.get(s.id, 0):02d}` {_clean(s.character.name)}"
+        return f"{head}{' · ' + kind if kind else ''}{mark}"
 
-    def table(title: str, rows: list) -> list[dict]:
+    def table(title: str, texts: list[str]) -> list[dict]:
         """Un champ par tranche de 1 024 caractères : une longue liste déborde sur un champ « suite »."""
         chunks, current = [], ""
-        for text in (line(s) for s in rows):
+        for text in texts:
             if current and len(current) + len(text) + 1 > 1024:
                 chunks.append(current)
                 current = ""
@@ -203,15 +242,18 @@ def announcement(raid: Raid) -> dict:
                 for i, chunk in enumerate(chunks)]
 
     fields = []
-    for key, label in ROLES.items():
-        rows = [s for s in active if s.role == key]
+    tanks = [s for s in active if s.role == "tank"]
+    if tanks:
+        fields += table(f"{ROLE_ICONS['tank']} Tanks ({len(tanks)})", [line(s, with_class=True) for s in tanks])
+    for key, label in CLASSES.items():
+        rows = [s for s in active if s.role != "tank" and s.character.wow_class == key]
         if rows:
-            fields += table(f"{ROLE_ICONS[key]} {label} ({len(rows)})", rows)
+            icon = class_icon(key)
+            fields += table(f"{icon + ' ' if icon else ''}{label} ({len(rows)})", [line(s) for s in rows])
     if active:
-        by_role = " · ".join(f"{ROLE_ICONS[key]} {sum(1 for s in active if s.role == key)}" for key in ROLES)
-        classes = Counter(s.character.wow_class for s in active)
-        lines += ["", f"👥 **{len(active)}/{raid.instance.size}** · {by_role}",
-                  " · ".join(f"{CLASSES.get(key, key)} {n}" for key, n in classes.most_common())]
+        counts = {key: sum(1 for s in active if s.role == key) for key in ROLES}
+        lines += ["", f"👥 **{len(active)}/{raid.instance.size}**",
+                  " · ".join(f"{ROLE_ICONS[key]} {ROLES[key]} **{counts[key]}**" for key in ROLES)]
     bench = sorted((s for s in raid.signups if s.status == "bench"), key=lambda s: s.character.name)
     if bench:
         names = ", ".join(f"{_clean(s.character.name)} ({ROLES[s.role]})" for s in bench)

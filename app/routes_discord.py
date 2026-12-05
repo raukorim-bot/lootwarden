@@ -427,14 +427,22 @@ def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, r
     memo = services.memory(db, raid, character)
     actions = [bot._button("Réserver", f"rv:{pid}", 2 if memo["suggest"] else 3, raid.status != "open"),
                bot._button("Mes réserves", f"mr:{pid}")]
-    text += "\nChange de rôle ci-dessous si besoin."
+    from .models import SPECS
+    specs = SPECS.get(character.wow_class, {})
+    rows = [roles]
+    if specs:
+        options = [{"label": label, "value": key, "description": f"Rôle : {ROLES[role]}", "default": character.spec == key}
+                   for key, (label, role) in specs.items()]
+        rows.append(_row(_select(f"sp:{pid}:{character.id}", "Ta spécialisation", options)))
+    text += ("\nChange de rôle ci-dessous si besoin." if character.spec or not specs
+             else "\nChoisis ta **spécialisation** ci-dessous : elle s'affiche dans l'annonce et règle ton rôle.")
     if memo["rows"] and raid.status == "open":
         text += "\nTes bonus ici : " + ", ".join(f"{r['item'].name} **+{r['bonus']}**" for r in memo["rows"][:5])
     if memo["suggest"]:
         names = ", ".join(item.name for item, won in memo["last"]["items"] if item.id in memo["suggest"])
         text += f"\nLa dernière fois tu avais réservé : {names}."
         actions.insert(0, bot._button("Reprendre mes réserves", f"rl:{pid}", 3))
-    return _say(text, [roles, _row(*actions)], update)
+    return _say(text, [*rows, _row(*actions)], update)
 
 
 def _decline(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
@@ -652,6 +660,12 @@ def _component(db: Session, user: User, data: dict) -> dict:
     if action == "ro" and len(parts) == 3:
         character = _own(user, parts[1])
         return _sign_up(db, raid, user, character, parts[2], update=True) if character else _no_character(raid.public_id, True)
+    if action == "sp" and len(parts) == 2:  # spécialisation choisie : elle règle aussi le rôle de l'inscription
+        character = _own(user, parts[1])
+        if not character:
+            return _no_character(raid.public_id, True)
+        services.set_spec(db, character, values[0] if values else "", raid)
+        return _sign_up(db, raid, user, character, update=True)
     if action == "ab":
         return _decline(db, raid, user, update)
     if action == "rv":

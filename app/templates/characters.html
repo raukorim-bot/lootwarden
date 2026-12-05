@@ -8,7 +8,7 @@
   <div class="panel">
     {% if user.characters %}
     <div class="scroll"><table>
-      <thead><tr><th>Personnage</th><th>Classe</th><th>Rôle</th><th>Niveau</th><th></th></tr></thead>
+      <thead><tr><th>Personnage</th><th>Classe</th><th>Spécialisation et rôle</th><th>Niveau</th><th></th></tr></thead>
       <tbody>
       {% for c in user.characters %}
       <tr>
@@ -17,6 +17,7 @@
         <td class="c-{{ c.wow_class }}">{{ CLASSES[c.wow_class] }}</td>
         <td>
           <form method="post" action="/personnages/{{ c.id }}/modifier" class="inline">{{ csrf_field() }}
+            <select name="spec" data-autosubmit aria-label="Spécialisation de {{ c.name }}"><option value="">Spé…</option>{% for key, s in SPECS.get(c.wow_class, {}).items() %}<option value="{{ key }}" {{ 'selected' if c.spec == key }}>{{ s[0] }}</option>{% endfor %}</select>
             <select name="role" data-autosubmit aria-label="Rôle de {{ c.name }}">{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if c.role == key }}>{{ label }}</option>{% endfor %}</select>
             <button class="btn small" data-autosubmit-hide>OK</button>
             {% if not c.is_main %}<button class="btn small ghost" name="make_main" value="1">Principal</button>{% endif %}

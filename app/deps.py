@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import get_db
-from .models import AWARD_KINDS, CLASSES, RAID_STATUS, ROLES, SIGNUP_STATUS, USER_ROLES, AuditLog, User
+from .models import AWARD_KINDS, CLASSES, RAID_STATUS, ROLES, SIGNUP_STATUS, SPECS, USER_ROLES, AuditLog, User, spec_label
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
@@ -38,7 +38,8 @@ def _item_link(item) -> Markup:
 
 
 def _char(c) -> Markup:
-    return Markup('<span class="char c-{}" title="{}">{}</span>').format(c.wow_class, CLASSES.get(c.wow_class, ""), c.name)
+    title = " · ".join(filter(None, [CLASSES.get(c.wow_class, ""), spec_label(c)]))
+    return Markup('<span class="char c-{}" title="{}">{}</span>').format(c.wow_class, title, c.name)
 
 
 def _when(value: datetime | None) -> Markup:
@@ -53,7 +54,8 @@ def _csrf_field(ctx) -> Markup:
     return Markup('<input type="hidden" name="csrf" value="{}">').format(escape(ctx.get("csrf", "")))
 
 
-templates.env.globals.update(item_link=_item_link, char=_char, csrf_field=_csrf_field, when=_when)
+templates.env.globals.update(item_link=_item_link, char=_char, csrf_field=_csrf_field, when=_when, spec_label=spec_label,
+                              SPECS=SPECS)
 templates.env.globals.update(
     CLASSES=CLASSES, ROLES=ROLES, SIGNUP_STATUS=SIGNUP_STATUS, RAID_STATUS=RAID_STATUS,
     AWARD_KINDS=AWARD_KINDS, USER_ROLES=USER_ROLES,

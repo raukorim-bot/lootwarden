@@ -256,12 +256,20 @@ def _own_character(db: Session, user: User, char_id: int) -> Character:
 
 @router.post("/personnages/{char_id}/modifier")
 def edit_character(request: Request, char_id: int, role: str = Form("melee"), wow_class: str = Form(""),
-                   make_main: str = Form(""), user: User = Depends(current_user), db: Session = Depends(get_db)):
+                   spec: str | None = Form(None), make_main: str = Form(""), user: User = Depends(current_user),
+                   db: Session = Depends(get_db)):
     character = _own_character(db, user, char_id)
+    new_role = role in ROLES and role != character.role
     if role in ROLES:
         character.role = role
     if wow_class in CLASSES and character.source == "manual":
         character.wow_class = wow_class
+    if spec is not None:
+        # Une spé qui vient d'être choisie donne le rôle, sauf si le joueur a changé le rôle dans le même envoi.
+        kept = character.role
+        services.set_spec(db, character, spec[:24])
+        if new_role:
+            character.role = kept
     if make_main:
         for other in character.user.characters:
             other.is_main = other.id == character.id
