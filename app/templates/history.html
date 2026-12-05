@@ -7,7 +7,7 @@
   <thead><tr><th>Date</th><th>Objet</th><th>Personnage</th><th>Type</th><th>Jet</th><th>Bonus</th><th>Raid</th></tr></thead>
   <tbody>
   {% for a in awards %}
-  <tr><td class="muted small nowrap">{{ a.raid.starts_at.strftime('%d/%m/%Y') }}</td><td>{{ item_link(a.item) }}</td><td>{{ char(a.character) }}</td>
+  <tr><td class="muted small nowrap">{{ a.raid.starts_at.strftime('%d/%m/%Y') }}</td><td>{{ item_link(a.item) }}</td><td><a class="plain" href="/joueurs/{{ a.character.user_id }}">{{ char(a.character) }}</a></td>
     <td>{{ AWARD_KINDS[a.kind] }}</td><td>{{ a.roll or "—" }}</td><td>{% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% else %}—{% endif %}</td>
     <td><a href="/raids/{{ a.raid.public_id }}">{{ a.raid.title }}</a></td></tr>
   {% else %}<tr><td colspan="7" class="muted">Aucune attribution.</td></tr>{% endfor %}

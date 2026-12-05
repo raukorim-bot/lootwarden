@@ -4,6 +4,8 @@
 <div class="head"><div><h1>{{ instance.name }}</h1>
   <div class="sub">{{ instance.size }} joueurs · <a href="/butin">toutes les instances</a>{% if instance.sync_status %} · {{ instance.sync_status }}{% endif %}</div></div>
   <input type="search" data-filter placeholder="Filtrer : objet ou boss…" aria-label="Filtrer la table de butin"></div>
+{% if wisher %}<p class="muted small" style="margin:-8px 0 14px">☆ marque un objet que vous visez{% if user.characters|length > 1 %} avec
+  {% for c in user.characters %}<a href="?perso={{ c.id }}" class="{{ 'on' if c.id == wisher.id }}">{{ c.name }}</a>{{ " / " if not loop.last }}{% endfor %}{% endif %} ; « ★ 3 » = trois joueurs le souhaitent encore. <a href="/moi#souhaits">Ma liste</a></p>{% endif %}
 <div class="panel">
   {% for boss, rows in groups %}
   <div class="boss" data-boss><h3>{{ boss }}</h3>
@@ -11,7 +13,11 @@
     <div class="loot-row" data-search="{{ (li.item.name ~ ' ' ~ boss)|lower }}">
       <div class="grow">{{ item_link(li.item) }} {% if li.item.slot %}<span class="muted small">{{ li.item.slot }}</span>{% endif %}
         {% for k in li.item.class_keys|sort %}<span class="small c-{{ k }}">{{ CLASSES[k] }}</span> {% endfor %}</div>
+      {% if demand.get(li.item_id) %}<span class="wanted small" title="Souhaité par {% for c in demand[li.item_id] %}{{ c.name }}{{ ', ' if not loop.last }}{% endfor %}">★ {{ demand[li.item_id]|length }}</span>{% endif %}
       {% if li.chance %}<span class="muted small">{{ li.chance }} %</span>{% endif %}
+      {% if wisher %}<form method="post" action="/souhaits" class="inline">{{ csrf_field() }}<input type="hidden" name="character_id" value="{{ wisher.id }}"><input type="hidden" name="item_id" value="{{ li.item_id }}"><input type="hidden" name="next_url" value="/butin/{{ instance.slug }}?perso={{ wisher.id }}">
+        {% if li.item_id in wished %}<button class="btn small star on" title="Retirer de mes souhaits" aria-label="Retirer {{ li.item.name }} de mes souhaits">★</button>
+        {% else %}<button class="btn small ghost star" name="on" value="1" title="Ajouter à mes souhaits" aria-label="Ajouter {{ li.item.name }} à mes souhaits">☆</button>{% endif %}</form>{% endif %}
       {% if li.manual %}<span class="tag">saisi</span>{% endif %}
       {% if user.is_officer %}<form method="post" action="/butin/{{ instance.slug }}/retirer" class="inline" data-confirm="Retirer {{ li.item.name }} de la table ?">{{ csrf_field() }}<input type="hidden" name="row_id" value="{{ li.id }}"><button class="btn small ghost danger">✕</button></form>{% endif %}
     </div>

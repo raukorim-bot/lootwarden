@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Tableau de bord</h1><div class="sub">Ce que disent les {{ d.raids }} raid(s) terminé(s) : présence, butin, demande.</div></div></div>
+{% include "_admin_nav.html" %}
+{% if not d.raids %}
+<div class="panel empty"><img src="/static/img/empty.svg" alt="" width="160" height="110"><p>Les chiffres arrivent avec le premier raid terminé.</p></div>
+{% else %}
+<div class="stats">
+  <div class="stat"><b>{{ d.raids }}</b><span>raids terminés</span></div>
+  <div class="stat"><b>{{ d.average }}</b><span>joueurs pris en moyenne</span></div>
+  <div class="stat"><b>{{ d.rate ~ " %" if d.rate is not none else "—" }}</b><span>d'assiduité moyenne</span></div>
+  <div class="stat"><b>{{ d.loot }}</b><span>objets attribués</span></div>
+  <div class="stat"><b>{{ d.served ~ " %" if d.served is not none else "—" }}</b><span>du butin parti sur une réserve</span></div>
+</div>
+
+<div class="grid g2">
+  <div class="panel">
+    <h2>Présence, raid par raid</h2>
+    {% for r in d.per_raid %}
+    <a class="meter" href="/raids/{{ r.raid.public_id }}/bilan">
+      <span class="meter-label">{{ r.raid.starts_at.strftime('%d/%m') }} <span class="muted">{{ r.raid.title }}</span></span>
+      <span class="meter-bar"><i style="width: {{ r.fill }}%"></i></span>
+      <span class="meter-value"><b>{{ r.taken }}</b>/{{ r.raid.instance.size }}{% if r.bench %} · {{ r.bench }} rempl.{% endif %}{% if r.out %} · {{ r.out }} non pris{% endif %}{% if r.absent %} · {{ r.absent }} abs.{% endif %}</span>
+    </a>
+    {% endfor %}
+  </div>
+  <div class="panel">
+    <h2>Quel soir, quels rôles</h2>
+    {% for name, count, average in d.days %}
+    <div class="meter"><span class="meter-label">{{ name }} <span class="muted">{{ count }} raid(s)</span></span>
+      <span class="meter-bar"><i style="width: {{ [100, (100 * average / d.peak)|int]|min }}%"></i></span>
+      <span class="meter-value"><b>{{ average }}</b> pris en moyenne</span></div>
+    {% endfor %}
+    <h3 style="margin-top:18px">Composition moyenne d'un raid</h3>
+    <ul class="pilot-stats">{% for label, average in d.roles %}<li><b>{{ average }}</b> {{ label }}</li>{% endfor %}</ul>
+    <h3>Classes présentes <span class="muted small">(cumul des raids)</span></h3>
+    {% for key, count in d.classes %}
+    <div class="meter"><span class="meter-label c-{{ key }}">{{ CLASSES[key] }}</span>
+      <span class="meter-bar"><i style="width: {{ (100 * count / d.class_max)|int }}%"></i></span><span class="meter-value"><b>{{ count }}</b></span></div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Joueur par joueur</h2>
+  <p class="muted small">Pour composer équitablement : qui vient, qui a été écarté, qui a déjà reçu du butin.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Joueur</th><th>Assiduité</th><th>Pris</th><th>Remplaçant</th><th>Non pris</th><th>Absent</th><th>Objets</th><th>Dernier objet</th></tr></thead>
+    <tbody>
+    {% for r in d.roster %}
+    <tr><td><a href="/joueurs/{{ r.user.id }}">{{ r.user.username }}</a></td>
+      <td>{% if r.rate is not none %}<span class="meter-bar mini"><i style="width: {{ r.rate }}%"></i></span> {{ r.rate }} %{% else %}—{% endif %}</td>
+      <td>{{ r.taken }}</td><td>{{ r.bench or "—" }}</td><td>{% if r.out %}<b class="owed">{{ r.out }}</b>{% else %}—{% endif %}</td><td>{{ r.absent or "—" }}</td>
+      <td>{{ r.loot or "—" }}</td><td class="muted small">{{ r.last_loot.strftime('%d/%m/%Y') if r.last_loot else "—" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="grid g3">
+  <div class="panel">
+    <h2>Butin par boss</h2>
+    {% for instance, boss, count in d.bosses %}
+    <div class="loot-row"><div class="grow">{{ boss }} <span class="muted small">{{ instance }}</span></div><b>{{ count }}</b></div>
+    {% else %}<p class="muted small">Aucun objet attribué.</p>{% endfor %}
+  </div>
+  <div class="panel">
+    <h2>Les plus réservés</h2>
+    <p class="muted small">Sur les raids à venir.</p>
+    {% for item, count in d.reserved %}
+    <div class="loot-row"><div class="grow">{{ item_link(item) }}</div><b>{{ count }}</b></div>
+    {% else %}<p class="muted small">Aucune réserve en cours.</p>{% endfor %}
+  </div>
+  <div class="panel">
+    <h2>Les plus souhaités</h2>
+    <p class="muted small">Dans les listes de souhaits, hors joueurs déjà servis.</p>
+    {% for item, count in d.wished %}
+    <div class="loot-row"><div class="grow">{{ item_link(item) }}</div><b>{{ count }}</b></div>
+    {% else %}<p class="muted small">Aucun souhait pour l'instant.</p>{% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

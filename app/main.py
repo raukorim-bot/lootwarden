@@ -13,7 +13,7 @@ from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import discord_bot, loot, notify, routes_admin, routes_core, routes_discord, routes_raids
+from . import discord_bot, loot, notify, routes_admin, routes_core, routes_discord, routes_insights, routes_raids
 from .config import get_settings
 from .db import init_engine
 from .deps import NeedLogin, back, csrf_check, flash, render
@@ -56,6 +56,7 @@ def create_app(background: bool = True) -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
     app.include_router(routes_core.router)
     app.include_router(routes_raids.router)
+    app.include_router(routes_insights.router)
     app.include_router(routes_admin.router)
     app.include_router(routes_discord.router)
 

@@ -56,6 +56,9 @@ Le bot Discord fait les mêmes rappels.
    Deux aides : le **décompte d'équité** (combien de fois chacun a été pris, remplaçant, non pris) et une
    **proposition de roster** par rôle, que l'officier corrige avant d'enregistrer. Les joueurs annoncent leurs
    **absences** par période (page Absences) : ils sont notés absents des raids qui tombent dedans.
+   Autour des raids : un **calendrier** (avec flux d'agenda personnel), une **fiche par joueur** (assiduité, butin,
+   bonus), des **listes de souhaits** (★ dans les tables de butin), un **tableau de bord** pour les officiers et un
+   **bilan** publié à la fin de chaque raid, sur le site et sur Discord.
 3. **Verrouiller** : les réserves et les règles du raid sont figées à cet instant.
 4. **Exporter vers Gargul** : un clic produit la chaîne à coller dans l'addon.
 5. **Attribuer en direct** : la page « Raid en direct » liste, pour chaque objet, ceux qui l'ont réservé avec

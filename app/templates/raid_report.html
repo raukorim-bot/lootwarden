@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Bilan · {{ raid.title }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Bilan : {{ raid.title }}</h1>
+  <div class="sub">{{ raid.instance.name }} · {{ raid.starts_at.strftime('%d/%m/%Y') }} · <a href="/raids/{{ raid.public_id }}">page du raid</a></div></div>
+  {% if report.next %}<a class="btn gold" href="/raids/{{ report.next.public_id }}">Prochain raid : {{ report.next.starts_at.strftime('%d/%m') }}</a>{% endif %}</div>
+
+<div class="stats">
+  <div class="stat"><b>{{ report.groups.taken|length }}</b><span>joueurs pris</span></div>
+  <div class="stat"><b>{{ report.awards|length }}</b><span>objets attribués</span></div>
+  <div class="stat"><b>{{ report.served }}</b><span>réserve(s) servie(s) sur {{ report.reserves }} jeton(s)</span></div>
+  <div class="stat"><b>{{ report.changes|length }}</b><span>bonus qui bougent</span></div>
+</div>
+
+<div class="grid g2">
+  <div class="panel">
+    <h2>Butin</h2>
+    {% for a in report.awards %}
+    <div class="loot-row"><div class="grow">{{ item_link(a.item) }}</div>
+      <a href="/joueurs/{{ a.character.user_id }}">{{ char(a.character) }}</a>
+      <span class="muted small">{{ AWARD_KINDS[a.kind] }}{% if a.roll %} · jet {{ a.roll }}{% endif %}</span>
+      {% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</div>
+    {% else %}<p class="muted small">Aucun objet attribué.</p>{% endfor %}
+  </div>
+  <div class="panel">
+    <h2>Bonus qui bougent</h2>
+    {% for c in report.changes %}
+    <div class="loot-row"><div class="grow"><a href="/joueurs/{{ c.character.user_id }}">{{ char(c.character) }}</a> <span class="muted small">sur</span> {{ item_link(c.item) }}</div>
+      <span class="muted small">+{{ c.before }}</span> → <span class="tag {{ 'bonus' if c.after > c.before }}">+{{ c.after }}</span></div>
+    {% else %}<p class="muted small">Aucun bonus n'a changé.</p>{% endfor %}
+    <p class="muted small" style="margin:10px 0 0">Une réserve non servie fait monter le bonus ; une absence ou un changement de réserve peut le faire retomber, selon les règles de la guilde.</p>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Présences</h2>
+  {% for key, label in verdicts.items() %}{% if report.groups[key] %}
+  <p><span class="tag v-{{ key }}">{{ label }} · {{ report.groups[key]|length }}</span>
+    {% for s in report.groups[key] %}<a href="/joueurs/{{ s.character.user_id }}">{{ char(s.character) }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
+  {% endif %}{% endfor %}
+</div>
+{% endblock %}

@@ -34,6 +34,8 @@ class User(Base):
     avatar: Mapped[str] = mapped_column(String(300), default="")
     role: Mapped[str] = mapped_column(String(16), default="member")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Clé secrète de son flux d'agenda (/calendrier.ics) : créée à la demande, remplaçable.
+    calendar_token: Mapped[str | None] = mapped_column(String(48), nullable=True, unique=True)
     characters: Mapped[list["Character"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     @property
@@ -205,6 +207,19 @@ class Absence(Base):
     note: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     user: Mapped["User"] = relationship()
+
+
+class Wish(Base):
+    """Un objet qu'un personnage vise, au-delà des réserves du prochain raid."""
+
+    __tablename__ = "wishes"
+    __table_args__ = (UniqueConstraint("character_id", "item_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id", ondelete="CASCADE"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    character: Mapped["Character"] = relationship()
+    item: Mapped["Item"] = relationship()
 
 
 class Adjustment(Base):

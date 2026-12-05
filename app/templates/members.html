@@ -9,7 +9,7 @@
     <thead><tr><th>Joueur</th><th>Personnages</th><th title="Sur les raids terminés">Raids</th><th>Rang</th></tr></thead>
     <tbody>
     {% for u in users %}
-    <tr data-search="{{ (u.username ~ ' ' ~ u.characters|map(attribute='name')|join(' '))|lower }}"><td>{{ u.username }}{% if u.discord_id.startswith('guest-') %} <span class="tag">sans compte</span>{% endif %}</td>
+    <tr data-search="{{ (u.username ~ ' ' ~ u.characters|map(attribute='name')|join(' '))|lower }}"><td><a href="/joueurs/{{ u.id }}">{{ u.username }}</a>{% if u.discord_id.startswith('guest-') %} <span class="tag">sans compte</span>{% endif %}</td>
       <td>
         {% for c in u.characters %}
         <div class="member-char">{{ char(c) }}{% if c.is_main %}<span class="muted small"> (principal)</span>{% endif %}

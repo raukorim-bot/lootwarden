@@ -335,14 +335,20 @@ def loot_by_boss(db: Session, instance: Instance) -> list[tuple[str, list[Instan
 
 
 @router.get("/butin/{slug}")
-def loot_instance(request: Request, slug: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def loot_instance(request: Request, slug: str, perso: int = 0, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
     instance = _instance(db, slug)
     groups = loot_by_boss(db, instance)
     bosses = list(dict.fromkeys(instance.boss_names + [boss for boss, _ in groups if boss]))
     removed = db.scalars(select(InstanceItem).where(InstanceItem.instance_id == instance.id, InstanceItem.hidden.is_(True))
                          .options(selectinload(InstanceItem.item))).all() if user.is_officer else []
+    from . import insights
+    mine = {c.id: c for c in user.characters}
+    wisher = mine.get(perso) or services.usual_character(db, user)
+    item_ids = {li.item_id for _, rows in groups for li in rows}
     return render(request, "loot_instance.html", user, instance=instance, groups=groups, bosses=bosses, removed=removed,
-                  foreverdb=bool(get_settings().foreverdb_api_key))
+                  foreverdb=bool(get_settings().foreverdb_api_key), wisher=wisher, demand=insights.demand(db, item_ids),
+                  wished={w["item"].id for w in insights.wishes_of(db, {wisher.id})} if wisher else set())
 
 
 @router.post("/butin")

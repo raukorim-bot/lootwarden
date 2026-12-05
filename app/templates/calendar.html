@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Calendrier{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Calendrier</h1><div class="sub">Les raids et les absences annoncées de {{ settings.guild_name }}.</div></div>
+  <div class="actions">
+    <a class="btn" href="/absences#ajouter">Prévenir d'une absence</a>
+    {% if user.is_officer %}<a class="btn gold" href="/raids/nouveau">Créer un raid</a>{% endif %}
+  </div></div>
+<div class="panel cal">
+  <div class="cal-head">
+    <a class="btn small" href="/calendrier?mois={{ view.previous }}" aria-label="Mois précédent">←</a>
+    <h2>{{ view.title }}</h2>
+    <a class="btn small" href="/calendrier?mois={{ view.following }}" aria-label="Mois suivant">→</a>
+    <a class="btn small ghost" href="/calendrier">Aujourd'hui</a>
+  </div>
+  <div class="cal-grid">
+    {% for name in weekdays %}<div class="cal-dow">{{ name[:3] }}</div>{% endfor %}
+    {% for week in view.weeks %}{% for d in week %}
+    <div class="cal-day {{ 'other' if d.day.month != view.month }} {{ 'today' if d.day == today }} {{ 'past' if d.day < today }} {{ 'has' if d.raids or d.away }}">
+      <div class="cal-num"><span class="cal-long">{{ weekdays[d.day.weekday()] }} </span>{{ d.day.day }}</div>
+      {% for r in d.raids %}
+      <a class="cal-raid s-{{ r.raid.status }}" href="/raids/{{ r.raid.public_id }}" title="{{ r.raid.instance.name }} · {{ RAID_STATUS[r.raid.status] }}">
+        <b>{{ r.raid.starts_at.strftime('%H:%M') }}</b> {{ r.raid.title }}{% if r.signed %} <span class="ok" title="Vous êtes inscrit">✓</span>{% endif %}</a>
+      {% endfor %}
+      {% if d.away %}
+      <div class="cal-away {{ 'me' if d.me_away }}" title="{% for a in d.away %}{{ a.user.username }}{{ ', ' if not loop.last }}{% endfor %}">
+        {% if d.away|length <= 2 %}{% for a in d.away %}{{ a.user.username }}{{ ", " if not loop.last }}{% endfor %}{% else %}{{ d.away|length }} absents{% endif %}</div>
+      {% endif %}
+    </div>
+    {% endfor %}{% endfor %}
+  </div>
+  {% if not view.busy %}<p class="muted small" style="margin:14px 0 0">Rien de prévu ce mois-ci.</p>{% endif %}
+  <p class="cal-legend muted small"><span class="cal-raid s-open">Raid ouvert</span> <span class="cal-raid s-locked">Verrouillé</span>
+    <span class="cal-raid s-done">Terminé</span> <span class="cal-away">Absence annoncée</span> <span class="cal-away me">La vôtre</span></p>
+</div>
+<div class="panel" id="abonnement">
+  <h2>Dans votre agenda</h2>
+  <p class="muted">Abonnez votre agenda (Google Agenda, téléphone, Outlook) à cette adresse : les raids y apparaissent et se mettent à jour tout seuls, avec vos absences.</p>
+  {% if feed %}
+  <div class="code" id="feed">{{ feed }}</div>
+  <div class="actions" style="margin-top:10px">
+    <button class="btn gold" data-copy="#feed">Copier l'adresse</button>
+    <form method="post" action="/calendrier/lien" class="inline" data-confirm="Remplacer l'adresse ? L'ancienne cessera de fonctionner dans vos agendas.">{{ csrf_field() }}<button class="btn ghost">Changer d'adresse</button></form>
+  </div>
+  <p class="muted small" style="margin:10px 0 0">Cette adresse est personnelle : qui la connaît voit les raids de la guilde et vos absences. Si elle a fuité, changez-la.</p>
+  {% else %}
+  <form method="post" action="/calendrier/lien">{{ csrf_field() }}<button class="btn gold">Créer mon adresse d'abonnement</button></form>
+  {% endif %}
+</div>
+{% endblock %}

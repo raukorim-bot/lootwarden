@@ -281,7 +281,15 @@ def status_changed(raid: Raid) -> None:
     if raid.status == "locked":
         notify.dispatch(notify.raid_locked(raid))
     elif raid.status == "done":
-        notify.dispatch(notify.raid_done(raid))
+        from sqlalchemy.orm import object_session
+
+        from . import insights  # (import tardif : insights s'appuie sur ce module-ci)
+        db = object_session(raid)
+        rules = effective_rules(db, raid)
+        report = insights.raid_report(db, raid, rules) if db else None
+        if report and rules.visibility == "officers":
+            report["changes"] = []  # bonus réservés aux officiers : rien dans un salon public
+        notify.dispatch(notify.raid_done(raid, report))
     notify.raid_touched(raid)
 
 

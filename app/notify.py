@@ -157,15 +157,27 @@ def roster_locked(raid: Raid) -> dict:
     return payload("\n".join(lines)[:1900], ids)
 
 
-def raid_done(raid: Raid) -> dict:
+def raid_done(raid: Raid, report: dict | None = None) -> dict:
+    """Le bilan du soir : butin, bonus qui montent, prochain raid. `report` vient de `insights.raid_report`."""
     lines = [f"🏆 **{_clean(raid.title)}** terminé."]
+    if report:
+        lines[0] += f" {len(report['groups']['taken'])} joueur(s), {len(raid.awards)} objet(s)."
     for a in sorted(raid.awards, key=lambda a: a.id):
         bonus = f" (bonus +{a.bonus})" if a.bonus else ""
         lines.append(f"• {_clean(a.item.name)} → {_clean(a.character.name)}{bonus}")
     if not raid.awards:
         lines.append("Aucun objet attribué.")
-    lines.append(f"Historique : {get_settings().public_url.rstrip('/')}/historique")
-    return payload("\n".join(lines))
+    rises = [c for c in (report or {}).get("changes", []) if c["after"] > c["before"]]
+    if rises:
+        lines.append("📈 **Bonus en hausse**")
+        for c in rises[:12]:
+            lines.append(f"• {_clean(c['character'].name)} : {_clean(c['item'].name)} +{c['before']} → **+{c['after']}**")
+        if len(rises) > 12:
+            lines.append(f"… et {len(rises) - 12} autre(s)")
+    if report and report.get("next"):
+        lines.append(f"📅 Prochain raid : {_clean(report['next'].title)}, {_when(report['next'].starts_at)}")
+    lines.append(f"Bilan complet : {raid_url(raid)}/bilan")
+    return payload("\n".join(lines)[:1950])
 
 
 def send_due_reminders(db: Session, now) -> int:
