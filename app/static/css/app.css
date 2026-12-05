@@ -140,7 +140,7 @@ details > summary { cursor: pointer; color: var(--gold2); font-weight: 600; marg
   .top .wrap { flex-wrap: wrap; height: auto; padding: 8px 14px; gap: 6px 12px; }
   .brand { flex: 1; min-width: 0; white-space: nowrap; }
   .nav { order: 3; flex: 0 0 100%; }
-  .who .tag { display: none; }
+  .who a.me { max-width: 18ch; }
   .wrap { padding: 0 14px; }
   h1 { font-size: 1.5rem; }
   .panel { padding: 14px; }
@@ -398,10 +398,13 @@ ol.plain { margin: 0 0 12px; padding-left: 20px; } ol.plain li { margin-bottom: 
 /* ============ Suivi : calendrier, fiche de joueur, tableau de bord, bilan ============ */
 a.plain { color: inherit; } a.plain:hover { text-decoration: underline; text-decoration-color: #ffffff55; }
 .who a.me { color: var(--text); font-weight: 600; }
-/* Un nom long ne prend jamais la place du menu : il s'abrège, le nom entier reste en info-bulle. */
+/* Le compte a son propre bandeau, au-dessus du menu : un nom long ne lui prend plus de place. */
+.account { background: #090b0f; border-bottom: 1px solid var(--line); font-size: .85rem; }
+.account .wrap { display: flex; justify-content: flex-end; align-items: center; min-height: 38px; }
+.account .who { min-width: 0; gap: 8px; }
+.account .who img { width: 24px; height: 24px; }
 .who > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.who a.me { display: inline-block; max-width: 13ch; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
-@media (min-width: 761px) and (max-width: 1180px) { .who a.me { max-width: 9ch; } .who .tag { display: none; } }
+.who a.me { display: inline-block; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .player-head { display: flex; gap: 16px; align-items: center; } .player-head img { border-radius: 50%; border: 2px solid var(--gold); }
 .tag.v-taken { color: var(--ok); border-color: #2c6b4f; } .tag.v-bench { color: var(--warn); border-color: #7a5a1f; }
 .tag.v-out { color: var(--gold2); border-color: #7a6427; } .tag.v-absent { color: var(--muted); }

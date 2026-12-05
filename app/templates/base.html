@@ -13,10 +13,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/app.css?v=24">
+  <link rel="stylesheet" href="/static/css/app.css?v=25">
 </head>
 <body>
 <a class="skip" href="#contenu">Aller au contenu</a>
+{% if user %}
+<div class="account" aria-label="Votre compte">
+  <div class="wrap">
+    <div class="who">
+      {% if user.avatar %}<img src="{{ user.avatar }}" alt="">{% endif %}
+      <span><a class="me" href="/moi" title="{{ user.username }}">{{ user.username }}</a>{% if user.is_officer %} <span class="tag gold">{{ USER_ROLES[user.role] }}</span>{% endif %}</span>
+      <form method="post" action="/auth/logout">{{ csrf_field() }}<button class="btn small ghost">Quitter</button></form>
+    </div>
+  </div>
+</div>
+{% endif %}
 <header class="top">
   <div class="wrap">
     <a class="brand" href="/"><img class="sigil" src="/static/img/favicon.svg" alt="" width="30" height="30">{{ settings.guild_name }}</a>
@@ -33,13 +44,6 @@
       {% endif %}
       {% endif %}
     </nav>
-    {% if user %}
-    <div class="who">
-      {% if user.avatar %}<img src="{{ user.avatar }}" alt="">{% endif %}
-      <span><a class="me" href="/moi" title="{{ user.username }}">{{ user.username }}</a>{% if user.is_officer %} <span class="tag gold">{{ USER_ROLES[user.role] }}</span>{% endif %}</span>
-      <form method="post" action="/auth/logout">{{ csrf_field() }}<button class="btn small ghost">Quitter</button></form>
-    </div>
-    {% endif %}
   </div>
 </header>
 <main id="contenu">
