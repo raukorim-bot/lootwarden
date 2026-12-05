@@ -8,6 +8,7 @@ Sans DISCORD_BOT_TOKEN et DISCORD_PUBLIC_KEY, rien de tout cela n'est actif.
 import logging
 import threading
 import time
+from collections import Counter
 
 import httpx
 from cryptography.exceptions import InvalidSignature
@@ -177,16 +178,44 @@ def announcement(raid: Raid) -> dict:
     if raid.note:
         lines.append("")
         lines.append(_clean(raid.note)[:600])
+    from .models import CLASSES
+    from .rules import is_ms_os
+    ms = is_ms_os(raid)
     reserved = {r.character_id for r in raid.reserves}
+    # Tableau des inscrits, à la façon de Raid-Helper : numéro d'ordre d'inscription, nom, classe, par rôle.
+    active = sorted((s for s in raid.signups if s.status in ("signed", "confirmed")), key=lambda s: (s.created_at, s.id))
+    order = {s.id: n for n, s in enumerate(active, 1)}
+
+    def line(s) -> str:
+        mark = STATUS_MARKS.get(s.status, "") + ("" if ms or s.character_id in reserved else " ·")
+        return f"`{order.get(s.id, 0):02d}` {_clean(s.character.name)} · {CLASSES.get(s.character.wow_class, '')}{mark}"
+
+    def table(title: str, rows: list) -> list[dict]:
+        """Un champ par tranche de 1 024 caractères : une longue liste déborde sur un champ « suite »."""
+        chunks, current = [], ""
+        for text in (line(s) for s in rows):
+            if current and len(current) + len(text) + 1 > 1024:
+                chunks.append(current)
+                current = ""
+            current += ("\n" if current else "") + text
+        chunks.append(current)
+        return [{"name": title if i == 0 else f"{title.split(' (')[0]} (suite)", "value": chunk, "inline": True}
+                for i, chunk in enumerate(chunks)]
+
     fields = []
     for key, label in ROLES.items():
-        rows = sorted((s for s in raid.signups if s.role == key and s.status not in ("declined", "out")),
-                      key=lambda s: s.character.name)
-        if not rows:
-            continue
-        names = [f"{_clean(s.character.name)}{STATUS_MARKS.get(s.status, '')}{'' if s.character_id in reserved else ' ·'}"
-                 for s in rows]
-        fields.append({"name": f"{ROLE_ICONS[key]} {label} ({len(rows)})", "value": "\n".join(names)[:1024], "inline": True})
+        rows = [s for s in active if s.role == key]
+        if rows:
+            fields += table(f"{ROLE_ICONS[key]} {label} ({len(rows)})", rows)
+    if active:
+        by_role = " · ".join(f"{ROLE_ICONS[key]} {sum(1 for s in active if s.role == key)}" for key in ROLES)
+        classes = Counter(s.character.wow_class for s in active)
+        lines += ["", f"👥 **{len(active)}/{raid.instance.size}** · {by_role}",
+                  " · ".join(f"{CLASSES.get(key, key)} {n}" for key, n in classes.most_common())]
+    bench = sorted((s for s in raid.signups if s.status == "bench"), key=lambda s: s.character.name)
+    if bench:
+        names = ", ".join(f"{_clean(s.character.name)} ({ROLES[s.role]})" for s in bench)
+        fields.append({"name": f"🪑 Remplaçants ({len(bench)})", "value": names[:1024], "inline": False})
     declined = sorted(_clean(s.character.name) for s in raid.signups if s.status == "declined")
     if declined:
         fields.append({"name": f"Absents ({len(declined)})", "value": ", ".join(declined)[:1024], "inline": False})
@@ -194,14 +223,13 @@ def announcement(raid: Raid) -> dict:
     if left_out:
         fields.append({"name": f"Non pris ({len(left_out)})", "value": ", ".join(left_out)[:1024], "inline": False})
     present = sum(1 for s in raid.signups if s.status not in ("declined", "out"))
+    legend = "✅ = pris" if ms else "✅ = pris · « · » = pas encore de réserve"
     embed = {
-        "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines), "color": GOLD,
+        "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines)[:4000], "color": GOLD,
         "fields": fields[:25],
-        "footer": {"text": f"{present} inscrit(s) · {len(raid.reserves)} jeton(s) posé(s) · « · » = pas encore de réserve"
+        "footer": {"text": f"{present} inscrit(s) · {len(raid.reserves)} jeton(s) posé(s) · {legend}"
                            + ("" if raid.status == "done" else " · Première fois ? Clique sur S'inscrire, le bot te guide.")},
     }
-    from .rules import is_ms_os
-    ms = is_ms_os(raid)
     if ms:
         embed["description"] += "\nButin en **MS > OS +1** : pas de réserve à poser."
         hint = "" if raid.status == "done" else " · Clique sur S'inscrire, le bot te guide."

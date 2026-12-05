@@ -248,7 +248,7 @@ def test_raid_announcement_is_posted_then_kept_up_to_date(world, discord):
     method, path, message = discord.announces()[-1]
     assert (method, path) == ("PATCH", f"/channels/{CHANNEL}/messages/501")
     field = message["embeds"][0]["fields"][0]
-    assert field["name"] == "⚔️ DPS mêlée (1)" and field["value"] == "Alice Test"
+    assert field["name"] == "⚔️ DPS mêlée (1)" and field["value"] == "`01` Alice Test · Mage"
     assert "1 inscrit(s) · 1 jeton(s)" in message["embeds"][0]["footer"]["text"]
     assert sum(1 for m, _, d in discord.announces() if m == "POST") == 1
     # Verrouillé : on ne réserve plus. Terminé : plus rien ne se clique.
