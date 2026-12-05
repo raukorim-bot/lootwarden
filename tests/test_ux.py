@@ -287,3 +287,18 @@ def test_signup_takes_the_role_and_character_of_last_time(world):
     assert "Je m&#39;inscris avec Alice Bis</button>" in page and "En DPS distance, comme à votre dernière inscription" in page
     alice.post(f"/raids/{pid}/inscription", {"character_id": bis.id})
     assert [(s.character.name, s.role) for s in world.raid(pid).signups] == [("Alice Bis", "ranged")]
+
+
+def test_delete_button_sits_in_the_pilot_bar_with_a_clear_confirmation(world):
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Alice", [1, 3])
+    page = world.admin.get(f"/raids/{pid}").text
+    pilot = page[page.index('id="gestion"'):page.index("<details", page.index('id="gestion"'))]
+    # Visible sans rien déplier : dans la barre « Pilotage du raid », avant les volets repliés.
+    assert f'action="/raids/{pid}/supprimer"' in pilot and "Supprimer le raid</button>" in pilot
+    assert page.count(f'action="/raids/{pid}/supprimer"') == 1
+    assert "Ses 1 inscription(s) et ses 2 réserve(s) partent avec lui. C'est définitif." in pilot
+    assert "Supprimer le raid" not in world.players["Alice"].get(f"/raids/{pid}").text  # pas pour un membre
+    world.finish(pid, winners={"Alice": 1})
+    page = world.admin.get(f"/raids/{pid}").text
+    assert f'action="/raids/{pid}/supprimer"' not in page and "retirez-les avant de le supprimer" in page
