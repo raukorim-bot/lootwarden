@@ -21,6 +21,9 @@ API = "https://discord.com/api/v10"
 GOLD = 0xD9A441
 ROLE_ICONS = {"tank": "🛡️", "heal": "💚", "melee": "⚔️", "ranged": "🏹"}
 STATUS_MARKS = {"confirmed": " 👍", "bench": " 🪑", "signed": ""}
+BLANK = {"name": "​", "value": "​", "inline": True}  # case vide de la grille
+EMBED_BUDGET = 5800  # Discord refuse un embed de plus de 6 000 caractères : marge pour son propre décompte
+NAME_WIDTH = 14  # au-delà, un nom passe à la ligne dans une colonne d'un tiers de largeur
 _publish_lock = threading.Lock()
 
 
@@ -195,6 +198,39 @@ def _link(label: str, url: str) -> dict:
     return {"type": 2, "style": 5, "label": label, "url": url}
 
 
+def _short(name: str) -> str:
+    from .notify import _clean
+    name = _clean(name)
+    return name if len(name) <= NAME_WIDTH else name[:NAME_WIDTH - 1].rstrip() + "…"
+
+
+def _size(embed: dict) -> int:
+    return (len(embed["title"]) + len(embed["description"]) + len(embed["footer"]["text"])
+            + sum(len(f["name"]) + len(f["value"]) for f in embed["fields"]))
+
+
+def _fit(embed: dict, note: str) -> None:
+    """Tient l'embed sous la limite de Discord (sinon il refuse l'annonce, qui ne se met plus à jour) :
+    on abrège d'abord les non pris et les absents, puis la note, puis les remplaçants ; jamais le roster."""
+    if len(embed["fields"]) > 25:
+        embed["fields"] = [f for f in embed["fields"] if f != BLANK][:25]
+
+    def shorten(text: str, excess: int) -> str:
+        return text[:max(0, len(text) - excess - 1)].rstrip(" ,") + "…"
+
+    for target in ("Non pris", "Absents", "note", "🪑 Remplaçants"):
+        excess = _size(embed) - EMBED_BUDGET
+        if excess <= 0:
+            return
+        if target == "note":
+            if note:
+                embed["description"] = embed["description"].replace(note, shorten(note, excess), 1)
+            continue
+        for field in embed["fields"]:
+            if field["name"].startswith(target + " ("):
+                field["value"] = shorten(field["value"], excess)
+
+
 def announcement(raid: Raid) -> dict:
     """L'annonce du raid : roster par rôle, et les boutons pour s'inscrire et réserver."""
     from .deps import to_timestamp
@@ -209,25 +245,34 @@ def announcement(raid: Raid) -> dict:
         lines.append("🏆 Raid terminé")
     if raid.roster_at and raid.status != "done":
         lines.append("📋 Roster bouclé : pour une place, voir un officier")
-    if raid.note:
+    note = _clean(raid.note)[:600] if raid.note else ""
+    if note:
         lines.append("")
-        lines.append(_clean(raid.note)[:600])
+        lines.append(note)
     from .models import CLASSES, spec_label
     from .rules import is_ms_os
     ms = is_ms_os(raid)
     reserved = {r.character_id for r in raid.reserves}
-    # Tableau des inscrits, à la façon de Raid-Helper : les tanks ensemble, puis un groupe par classe ;
-    # devant chaque nom, l'icône de sa spécialisation et son numéro d'ordre d'inscription.
+    # Tableau des inscrits, à la façon de Raid-Helper : les tanks, puis les soigneurs, puis les DPS par classe ;
+    # devant chaque nom, l'icône de sa classe ou de sa spécialisation et son numéro d'ordre d'inscription.
     active = sorted((s for s in raid.signups if s.status in ("signed", "confirmed")), key=lambda s: (s.created_at, s.id))
     order = {s.id: n for n, s in enumerate(active, 1)}
 
-    def line(s, with_class: bool = False) -> str:
+    def line(s, in_role_column: bool) -> str:
         # ✅ / ❌ : ses réserves sont posées ou non (sans objet en MS > OS +1) ; 👍 : pris par un officier.
         mark = ("" if ms else " ✅" if s.character_id in reserved else " ❌") + STATUS_MARKS.get(s.status, "")
-        icon = spec_icon(s.character)
-        kind = " ".join(filter(None, [CLASSES.get(s.character.wow_class, "") if with_class or not icon else "",
-                                      "" if icon else spec_label(s.character)]))
-        head = f"{icon + ' ' if icon else ''}`{order.get(s.id, 0):02d}` {_clean(s.character.name)}"
+        c = s.character
+        cls_icon = class_icon(c.wow_class)
+        own = _icons.get(f"srp_s_{c.wow_class}_{c.spec}", "")
+        if cls_icon:
+            # Tanks et soigneurs : la classe, puis la spé ; dans une colonne de classe, la classe est dans le titre.
+            icons = [cls_icon, own] if in_role_column else [own]
+            kind = ""
+        else:
+            icons = [own] if own else []
+            kind = " ".join(filter(None, [CLASSES.get(c.wow_class, "") if in_role_column or not own else "",
+                                          "" if own else spec_label(c)]))
+        head = "".join(i + " " for i in icons if i) + f"`{order.get(s.id, 0):02d}` {_short(c.name)}"
         return f"{head}{' · ' + kind if kind else ''}{mark}"
 
     def table(title: str, texts: list[str]) -> list[dict]:
@@ -242,23 +287,41 @@ def announcement(raid: Raid) -> dict:
         return [{"name": title if i == 0 else f"{title.split(' (')[0]} (suite)", "value": chunk, "inline": True}
                 for i, chunk in enumerate(chunks)]
 
-    fields = []
-    tanks = [s for s in active if s.role == "tank"]
-    if tanks:
-        fields += table(f"{ROLE_ICONS['tank']} Tanks ({len(tanks)})", [line(s, with_class=True) for s in tanks])
+    def padded(row: list[dict]) -> list[dict]:
+        """Complète la rangée à un multiple de trois colonnes : Discord étire sinon la dernière sur toute la largeur."""
+        return row + [dict(BLANK) for _ in range(-len(row) % 3)]
+
+    by_role = {"tank": [], "heal": []}
+    for s in active:
+        if s.role in by_role:
+            by_role[s.role].append(s)
+    roles_row = []
+    for key, title in (("tank", "Tanks"), ("heal", "Soigneurs")):
+        if by_role[key]:
+            roles_row += table(f"{ROLE_ICONS[key]} {title} ({len(by_role[key])})", [line(s, True) for s in by_role[key]])
+    classes_row = []
     for key, label in CLASSES.items():
-        rows = [s for s in active if s.role != "tank" and s.character.wow_class == key]
+        rows = [s for s in active if s.role not in by_role and s.character.wow_class == key]
         if rows:
             icon = class_icon(key)
-            fields += table(f"{icon + ' ' if icon else ''}{label} ({len(rows)})", [line(s) for s in rows])
+            classes_row += table(f"{icon + ' ' if icon else ''}{label} ({len(rows)})", [line(s, False) for s in rows])
+    fields = padded(roles_row) + padded(classes_row)
     if active:
         counts = {key: sum(1 for s in active if s.role == key) for key in ROLES}
         lines += ["", f"👥 **{len(active)}/{raid.instance.size}**",
                   " · ".join(f"{ROLE_ICONS[key]} {ROLES[key]} **{counts[key]}**" for key in ROLES)]
+        per_class = [(key, sum(1 for s in active if s.character.wow_class == key)) for key in CLASSES]
+        lines.append(" · ".join(
+            f"{class_icon(key) or CLASSES[key]} **{n}**" for key, n in per_class if n))
     bench = sorted((s for s in raid.signups if s.status == "bench"), key=lambda s: s.character.name)
     if bench:
-        names = ", ".join(f"{_clean(s.character.name)} ({ROLES[s.role]})" for s in bench)
-        fields.append({"name": f"🪑 Remplaçants ({len(bench)})", "value": names[:1024], "inline": False})
+        def benched(s) -> str:
+            icon = class_icon(s.character.wow_class)
+            who = f"{icon} {_short(s.character.name)}" if icon else \
+                f"{_short(s.character.name)} ({CLASSES.get(s.character.wow_class, '?')}"
+            return f"{who} {ROLE_ICONS[s.role]}" + ("" if icon else ")")
+        fields.append({"name": f"🪑 Remplaçants ({len(bench)})", "value": ", ".join(map(benched, bench))[:1024],
+                       "inline": False})
     declined = sorted(_clean(s.character.name) for s in raid.signups if s.status == "declined")
     if declined:
         fields.append({"name": f"Absents ({len(declined)})", "value": ", ".join(declined)[:1024], "inline": False})
@@ -269,7 +332,7 @@ def announcement(raid: Raid) -> dict:
     legend = "👍 pris" if ms else "✅ réserves posées · ❌ pas encore de réserve · 👍 pris"
     embed = {
         "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines)[:4000], "color": GOLD,
-        "fields": fields[:25],
+        "fields": fields,
         "footer": {"text": f"{present} inscrit(s) · {len(raid.reserves)} jeton(s) posé(s) · {legend}"
                            + ("" if raid.status == "done" else " · Première fois ? Clique sur S'inscrire, le bot te guide.")},
     }
@@ -277,6 +340,7 @@ def announcement(raid: Raid) -> dict:
         embed["description"] += "\nButin en **MS > OS +1** : pas de réserve à poser."
         hint = "" if raid.status == "done" else " · Clique sur S'inscrire, le bot te guide."
         embed["footer"]["text"] = f"{present} inscrit(s){hint}"
+    _fit(embed, note)
     pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open" or ms
     buttons = [
         _button("S'inscrire", f"su:{pid}", 3, done or bool(raid.roster_at)), _button("Absent", f"ab:{pid}", 4, done),

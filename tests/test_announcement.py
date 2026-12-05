@@ -22,10 +22,10 @@ def _set(world, pid, name, **values):
 
 def _fields(world, pid):
     embed = discord_bot.announcement(world.raid(pid))["embeds"][0]
-    return {f["name"]: f["value"] for f in embed["fields"]}, embed
+    return {f["name"]: f["value"] for f in embed["fields"] if f != discord_bot.BLANK}, embed
 
 
-def test_table_groups_tanks_then_classes_and_numbers_players_in_signup_order(world):
+def test_table_groups_tanks_then_heals_then_classes_and_numbers_players_in_signup_order(world):
     world.add_player("Dan", "rogue")
     world.add_player("Eve", "mage")
     pid = world.new_raid(W1)
@@ -37,13 +37,18 @@ def test_table_groups_tanks_then_classes_and_numbers_players_in_signup_order(wor
     fields, embed = _fields(world, pid)
     assert fields == {
         "🛡️ Tanks (1)": "`03` Bob Test · Guerrier ❌",         # ❌ : pas encore de réserve
-        "Prêtre (1)": "`01` Cleo Test · Prêtre ✅ 👍",          # ✅ : réserves posées ; 👍 : pris par un officier
+        "💚 Soigneurs (1)": "`01` Cleo Test · Prêtre ✅ 👍",    # ✅ : réserves posées ; 👍 : pris par un officier
         "Mage (2)": "`02` Alice Test · Mage ✅" + chr(10) + "`04` Eve Test · Mage ❌",
-        "🪑 Remplaçants (1)": "Dan Test (DPS mêlée)",
+        "🪑 Remplaçants (1)": "Dan Test (Voleur ⚔️)",
     }
-    assert list(fields)[0] == "🛡️ Tanks (1)"
+    # Grille alignée : la rangée des rôles, puis celle des classes, chacune complétée à trois colonnes.
+    blank = discord_bot.BLANK["name"]
+    assert [f["name"] for f in embed["fields"]] == [
+        "🛡️ Tanks (1)", "💚 Soigneurs (1)", blank, "Mage (2)", blank, blank, "🪑 Remplaçants (1)"]
+    assert sum(1 for f in embed["fields"] if f["inline"]) % 3 == 0
     assert "👥 **4/40**" in embed["description"]
     assert "🛡️ Tank **1** · 💚 Soigneur **1** · ⚔️ DPS mêlée **2** · 🏹 DPS distance **0**" in embed["description"]
+    assert "Guerrier **1** · Prêtre **1** · Mage **2**" in embed["description"]  # composition par classe
     assert "5 inscrit(s)" in embed["footer"]["text"]
 
 
@@ -53,10 +58,11 @@ def test_a_long_list_spills_into_a_second_field_instead_of_being_cut(world):
         world.add_player(f"Joueur{i:02d}xxxxxxxxxxxxxxxx", "mage")
         world.reserve(pid, f"Joueur{i:02d}xxxxxxxxxxxxxxxx", [])
     fields = discord_bot.announcement(world.raid(pid))["embeds"][0]["fields"]
+    fields = [f for f in fields if f != discord_bot.BLANK]
     assert [f["name"] for f in fields] == ["Mage (45)", "Mage (suite)"]
     assert all(len(f["value"]) <= 1024 for f in fields)
     assert sum(f["value"].count(chr(10)) + 1 for f in fields) == 45
-    assert fields[1]["value"].endswith("`45` Joueur44xxxxxxxxxxxxxxxx Test · Mage ❌")
+    assert fields[1]["value"].endswith("`45` Joueur44xxxxx… · Mage ❌")  # nom abrégé : il tient sur une ligne
 
 
 # ---------- Spécialisations ----------
@@ -68,7 +74,7 @@ def test_a_spec_shows_in_the_table_and_sets_the_role(world):
     assert services.set_spec(world.session, cleo, "holy", world.raid(pid)) is True
     assert (world.char("Cleo").spec, world.char("Cleo").role, world.raid(pid).signups[0].role) == ("holy", "heal", "heal")
     fields, _ = _fields(world, pid)
-    assert fields == {"Prêtre (1)": "`01` Cleo Test · Prêtre Sacré ✅"}
+    assert fields == {"💚 Soigneurs (1)": "`01` Cleo Test · Prêtre Sacré ✅"}
     # Une spé d'une autre classe est refusée, et vider la spé ne touche pas au rôle.
     assert services.set_spec(world.session, world.char("Cleo"), "frost") is False
     assert services.set_spec(world.session, world.char("Cleo"), "") is True
@@ -125,16 +131,60 @@ def test_icons_are_uploaded_once_then_used_in_front_of_each_name(world, monkeypa
     assert posted["srp_c_druid"].startswith("data:image/png;base64,")  # serveur d'images muet : pastille de repli
     assert all(path.endswith("/emojis") for _, path, _ in calls)
 
+    world.add_player("Dan", "rogue")
+    world.add_player("Fay", "warrior")
     pid = world.new_raid(W1)
-    world.reserve(pid, "Alice", [1])
-    world.reserve(pid, "Cleo", [1])
+    for name in ("Alice", "Cleo", "Dan", "Fay"):
+        world.reserve(pid, name, [1])
     services.set_spec(world.session, world.char("Cleo"), "holy", world.raid(pid))
-    fields, _ = _fields(world, pid)
-    holy = discord_bot._icons["srp_s_priest_holy"]
+    services.set_spec(world.session, world.char("Fay"), "fury", world.raid(pid))
+    _set(world, pid, "Dan", status="bench")
+    fields, embed = _fields(world, pid)
+    icons = discord_bot._icons
     assert fields == {
-        f"{discord_bot._icons['srp_c_priest']} Prêtre (1)": f"{holy} `02` Cleo Test ✅",
-        "<:srp_c_mage:900> Mage (1)": "<:srp_c_mage:900> `01` Alice Test ✅",  # sans spé : l'icône de la classe
+        # Soigneurs (et tanks) : l'icône de la classe, puis celle de la spé ; plus de nom de classe en texte.
+        "💚 Soigneurs (1)": f"{icons['srp_c_priest']} {icons['srp_s_priest_holy']} `02` Cleo Test ✅",
+        # Colonne de classe : la classe est dans le titre ; seule la spé, si elle est connue, précède le nom.
+        f"{icons['srp_c_warrior']} Guerrier (1)": f"{icons['srp_s_warrior_fury']} `03` Fay Test ✅",
+        "<:srp_c_mage:900> Mage (1)": "`01` Alice Test ✅",
+        "🪑 Remplaçants (1)": f"{icons['srp_c_rogue']} Dan Test ⚔️",
     }
+    assert f"{icons['srp_c_warrior']} **1** · {icons['srp_c_priest']} **1** · <:srp_c_mage:900> **1**" in embed["description"]
+
+
+# ---------- Limites de Discord ----------
+
+def _embed(fields, note=""):
+    description = "Raid" + (chr(10) + note if note else "")
+    return {"title": "Raid", "description": description, "footer": {"text": "pied"}, "fields": fields}
+
+
+def test_an_oversized_embed_loses_the_side_lists_first_never_the_roster():
+    roster = [{"name": f"Classe {i} (5)", "value": "x" * 500, "inline": True} for i in range(8)]  # 4 000 caractères
+    absents = {"name": "Absents (90)", "value": "a, " * 400, "inline": False}
+    left_out = {"name": "Non pris (90)", "value": "n, " * 400, "inline": False}
+    note = "note " * 120
+    embed = _embed([dict(f) for f in roster] + [absents, left_out], note)
+    assert discord_bot._size(embed) > 6000
+    discord_bot._fit(embed, note)
+    assert discord_bot._size(embed) <= discord_bot.EMBED_BUDGET
+    assert embed["fields"][:8] == roster and note in embed["description"]  # roster et note intacts
+    assert embed["fields"][9]["value"].endswith("…")                         # les non pris abrégés d'abord
+    # Plus serré encore : les absents puis la note y passent, le roster jamais.
+    big = [{"name": f"Classe {i} (9)", "value": "x" * 640, "inline": True} for i in range(8)]
+    embed = _embed([dict(f) for f in big] + [dict(absents), dict(left_out)], note)
+    discord_bot._fit(embed, note)
+    assert discord_bot._size(embed) <= discord_bot.EMBED_BUDGET
+    assert embed["fields"][:8] == big and note not in embed["description"]
+
+
+def test_blank_cells_go_first_when_discord_s_25_fields_would_be_exceeded():
+    fields = []
+    for i in range(10):
+        fields += [{"name": f"Classe {i} (1)", "value": "x", "inline": True}, dict(discord_bot.BLANK), dict(discord_bot.BLANK)]
+    embed = _embed(fields)
+    discord_bot._fit(embed, "")
+    assert len(embed["fields"]) == 10 and discord_bot.BLANK not in embed["fields"]
 
 
 def test_the_fallback_disc_is_a_valid_png():
