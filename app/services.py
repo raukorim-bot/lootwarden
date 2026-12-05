@@ -61,8 +61,20 @@ def upsert_user(db: Session, identity: dict) -> User:
         user.role = "admin"
     elif roles is not None and settings.officer_role_ids and user.role not in ("admin", "blocked"):
         user.role = "officer" if set(roles) & settings.officer_role_ids else "member"
+    if roles is not None:
+        user.raider = bool(set(roles) & settings.raider_role_ids)
     db.commit()
     return user
+
+
+NOT_A_RAIDER = ("Il faut le rôle de raideur sur le Discord de la guilde pour s'inscrire aux raids : "
+                "demande-le à un officier.")
+
+
+def can_raid(user: User) -> bool:
+    """Droit de s'inscrire soi-même à un raid : le rôle de raideur, si la guilde en a désigné un.
+    Officiers et administrateurs passent toujours ; des rôles encore jamais lus ne bloquent personne."""
+    return not get_settings().raider_role_ids or user.is_officer or user.raider is not False
 
 
 # ---------- Personnages ----------
@@ -350,6 +362,8 @@ def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: st
             note: str | None = None) -> Result:
     if raid.status == "done" and not actor.is_officer:
         return Result(False, "Ce raid est terminé.")
+    if status != "declined" and not can_raid(actor):
+        return Result(False, NOT_A_RAIDER)
     known = next((s for s in raid.signups if s.character_id == character.id), None)
     if raid.roster_at and not actor.is_officer and status != "declined" and (not known or known.status == "declined"):
         return Result(False, "Le roster de ce raid est bouclé : demandez une place à un officier.")

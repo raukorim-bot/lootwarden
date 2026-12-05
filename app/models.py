@@ -59,6 +59,8 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     # Clé secrète de son flux d'agenda (/calendrier.ics) : créée à la demande, remplaçable.
     calendar_token: Mapped[str | None] = mapped_column(String(48), nullable=True, unique=True)
+    # A-t-il un rôle de raideur sur le Discord de la guilde ? None : ses rôles n'ont pas encore été lus.
+    raider: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     characters: Mapped[list["Character"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     @property

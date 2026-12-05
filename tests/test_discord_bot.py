@@ -573,3 +573,33 @@ def test_a_ms_os_raid_never_offers_a_reserve_in_discord(world, discord):
 
 def discord_bot_announcement(world, pid):
     return bot.announcement(world.raid(pid))["embeds"][0]
+
+
+# ---------- Rôle de raideur ----------
+
+def test_only_raiders_may_sign_up_once_the_guild_names_the_role(world, discord, monkeypatch):
+    pid = world.new_raid(W1)
+    assert "inscrit" in discord.click(ALICE, f"su:{pid}")["data"]["content"]  # pas de rôle désigné : tout le monde
+    monkeypatch.setattr(get_settings(), "discord_raider_role_ids", "555")
+    monkeypatch.setattr(get_settings(), "discord_officer_role_ids", "777")
+    pid2 = world.new_raid(W2)
+    # Bob n'a pas le rôle : ni bouton, ni commande, ni site ; il peut toujours se dire absent.
+    denied = discord.send({"type": 3, **discord.member(BOB, "Bob", roles=["123"]),
+                           "message": {"flags": 0}, "data": {"custom_id": f"su:{pid2}", "values": []}}).json()
+    assert "rôle de raideur" in denied["data"]["content"]
+    bob = world.session.scalar(select(User).where(User.discord_id == BOB))
+    world.session.refresh(bob)
+    assert bob.raider is False
+    page = world.players["Bob"].get(f"/raids/{pid2}").text
+    assert "rôle de raideur" in page and "Je m&#39;inscris avec" not in page and "Je m'inscris avec" not in page
+    world.players["Bob"].post(f"/raids/{pid2}/inscription", {"character_id": world.char("Bob").id, "status": "signed"})
+    assert world.raid(pid2).signups == []
+    assert "absent" in discord.send({"type": 3, **discord.member(BOB, "Bob", roles=["123"]), "message": {"flags": 0},
+                                      "data": {"custom_id": f"ab:{pid2}", "values": []}}).json()["data"]["content"]
+    # Cleo a le rôle ; Alice est officière sans l'avoir : toutes deux s'inscrivent.
+    for who, roles in ((CLEO, ["555"]), (ALICE, ["777"])):
+        reply = discord.send({"type": 3, **discord.member(who, "X", roles=roles), "message": {"flags": 0},
+                              "data": {"custom_id": f"su:{pid2}", "values": []}}).json()
+        assert "rôle de raideur" not in reply["data"]["content"], who
+    statuses = sorted((s.character.name, s.status) for s in world.raid(pid2).signups)
+    assert statuses == [("Alice Test", "signed"), ("Bob Test", "declined"), ("Cleo Test", "signed")]

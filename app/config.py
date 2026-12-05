@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     discord_client_secret: str = ""
     discord_guild_id: str = ""
     discord_officer_role_ids: str = ""
+    # Rôles Discord qui donnent le droit de s'inscrire aux raids (vide = tout membre du serveur).
+    discord_raider_role_ids: str = ""
     # Sans DISCORD_GUILD_ID, la connexion est refusée, sauf si ce réglage l'ouvre à tout compte Discord.
     discord_open_login: bool = False
     admin_discord_ids: str = ""
@@ -69,6 +71,10 @@ class Settings(BaseSettings):
     @property
     def officer_role_ids(self) -> set[str]:
         return self._ids(self.discord_officer_role_ids)
+
+    @property
+    def raider_role_ids(self) -> set[str]:
+        return self._ids(self.discord_raider_role_ids)
 
     @property
     def admin_ids(self) -> set[str]:

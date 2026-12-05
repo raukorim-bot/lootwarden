@@ -46,6 +46,8 @@ def admin_home(request: Request, user: User = Depends(officer), db: Session = De
          "DISCORD_GUILD_ID — sans lui, tout compte Discord peut se connecter"),
         ("Rôles d'officier Discord", bool(settings.officer_role_ids),
          "DISCORD_OFFICER_ROLE_IDS — sans eux, les rangs se donnent à la main"),
+        ("Rôles de raideur Discord", bool(settings.raider_role_ids),
+         "DISCORD_RAIDER_ROLE_IDS — sans eux, tout membre du serveur peut s'inscrire aux raids"),
         ("Administrateurs désignés", bool(settings.admin_ids), "ADMIN_DISCORD_IDS"),
         ("Armurerie Battle.net", settings.blizzard_ready, "BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET"),
         ("Tables de butin ForeverDB", bool(settings.foreverdb_api_key), "FOREVERDB_API_KEY"),

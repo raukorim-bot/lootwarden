@@ -178,7 +178,9 @@
       <p>{{ char(s.character) }} — {{ ROLES[s.role] }} <span class="tag {{ 'open' if s.status in ['signed', 'confirmed'] }}">{{ SIGNUP_STATUS[s.status] }}</span></p>
       {% endfor %}
       {% for s in my_signups if s.status == 'out' %}<p class="muted small">Vous n'êtes pas pris pour ce raid. Votre bonus ne bouge pas : il ne monte pas, il ne retombe pas.</p>{% endfor %}
-      {% if raid.roster_at and not user.is_officer and (not my_signups or state.step == 'declined') %}
+      {% if not can_raid %}
+      <p class="muted">{{ not_a_raider }}</p>
+      {% elif raid.roster_at and not user.is_officer and (not my_signups or state.step == 'declined') %}
       <p class="muted">Le roster de ce raid est bouclé. Pour une place, demandez à un officier.</p>
       {% elif not my_signups or state.step == 'declined' %}
       {% set quick = (state.signup.character if state.signup else main_char) %}

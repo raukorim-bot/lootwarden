@@ -152,6 +152,7 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
     hard_ids = {h.item_id for h in raid.hard_reserves}
     return render(
         request, "raid_detail.html", user, raid=raid, rules=rules, groups=groups, roster=roster, declined=declined,
+        can_raid=services.can_raid(user), not_a_raider=services.NOT_A_RAIDER,
         left_out=left_out, tally=tally, fair=fair, owed=owed, plan=plan, proposal=proposal,
         proposed=Counter(proposal.values()), away=sorted(away, key=lambda a: a.user.username.lower()),
         my_signups=my_signups, active=active, my_reserves=my_reserves, my_bonus=my_bonus, by_item=by_item,

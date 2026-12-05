@@ -160,7 +160,7 @@ le conteneur. La page *Administration* indique ce qui est prêt et ce qui manque
 
 | Service | Où créer les clés | Variables |
 |---|---|---|
-| Discord (connexion) | <https://discord.com/developers/applications> — redirection `PUBLIC_URL/auth/callback` | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`, `DISCORD_OFFICER_ROLE_IDS`, `ADMIN_DISCORD_IDS` |
+| Discord (connexion) | <https://discord.com/developers/applications> — redirection `PUBLIC_URL/auth/callback` | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`, `DISCORD_OFFICER_ROLE_IDS`, `DISCORD_RAIDER_ROLE_IDS`, `ADMIN_DISCORD_IDS` |
 | Discord (annonces) | Paramètres du salon, Intégrations, Webhooks | `DISCORD_WEBHOOK_URL`, `REMINDER_HOURS` |
 | Battle.net | <https://develop.battle.net> | `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET` |
 | Discord (bot) | même application, onglets Bot et General Information | `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`, `DISCORD_CHANNEL_ID` |
