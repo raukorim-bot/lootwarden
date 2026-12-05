@@ -5,6 +5,7 @@
   <noscript>Ce site a besoin de JavaScript pour vous connecter : activez-le, puis rechargez la page.</noscript></div>
 {% endif %}
 <section class="hero">
+  <img class="hero-sigil" src="/static/img/favicon.svg" alt="" width="84" height="84">
   <h1>{{ settings.guild_name }}</h1>
   <p>Raids, rosters et réserves SR+ pour World of Warcraft: Forever. Plusieurs jetons par raid, un bonus de chance
     qui grandit à chaque tentative, et un export prêt pour Gargul.</p>
@@ -34,8 +35,8 @@
   </ol>
 </div>
 <div class="grid g3">
-  <div class="panel feature"><h3>Plusieurs jetons</h3><p class="muted">Chaque joueur pose ses réserves sur la table de butin du raid, doublons compris si la guilde les autorise.</p></div>
-  <div class="panel feature"><h3>Bonus exponentiel</h3><p class="muted">Réserver le même objet sans l'obtenir fait grandir le bonus, selon une formule que la guilde règle elle-même.</p></div>
-  <div class="panel feature"><h3>Compatible Gargul</h3><p class="muted">Un clic produit la chaîne à coller dans l'addon ; les attributions alimentent l'historique.</p></div>
+  <div class="panel feature"><span class="badge"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#coins"></use></svg></span><h3>Plusieurs jetons</h3><p class="muted">Chaque joueur pose ses réserves sur la table de butin du raid, doublons compris si la guilde les autorise.</p></div>
+  <div class="panel feature"><span class="badge"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#dice"></use></svg></span><h3>Bonus exponentiel</h3><p class="muted">Réserver le même objet sans l'obtenir fait grandir le bonus, selon une formule que la guilde règle elle-même.</p></div>
+  <div class="panel feature"><span class="badge"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#scroll"></use></svg></span><h3>Compatible Gargul</h3><p class="muted">Un clic produit la chaîne à coller dans l'addon ; les attributions alimentent l'historique.</p></div>
 </div>
 {% endblock %}

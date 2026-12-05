@@ -142,7 +142,7 @@
       <h2>Roster <span class="muted small">{{ present_count }}/{{ raid.instance.size }}</span>{% if raid.roster_at and raid.status != 'done' %} <span class="tag">Bouclé</span>{% endif %}</h2>
       <div class="roster">
         {% for key, label in ROLES.items() %}
-        <div class="col"><h3><span>{{ label }}</span><span>{{ roster[key]|length }}</span></h3>
+        <div class="col r-{{ key }}"><h3><span><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#{{ key }}"></use></svg>{{ label }}</span><span class="count">{{ roster[key]|length }}</span></h3>
           <ul>{% for s in roster[key] %}
             <li><span>{{ char(s.character) }}{% if s.note %} <span class="muted small" title="{{ s.note }}">✎</span>{% endif %}</span>
               {% if s.status != 'signed' %}<span class="tag">{{ SIGNUP_STATUS[s.status] }}</span>{% endif %}</li>

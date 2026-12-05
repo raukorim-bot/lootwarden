@@ -141,7 +141,7 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
     proposal = {}
     if proposer and raid.status != "done":  # affichée dans le seul panneau des officiers
         proposal = services.propose_roster(db, raid, plan["tanks"], plan["heals"], plan["bench"])
-    busy = {s.character.user_id for s in raid.signups if s.status != "declined"}
+    busy = {s.character.user_id for s in raid.signups}  # inscrit ou déjà noté absent : il est dans une autre liste
     away = [a for uid, a in services.absences_on(db, raid.starts_at.date()).items() if uid not in busy]
     # Les inscrits le plus souvent écartés (non pris, puis remplaçants) : à prendre en premier.
     owed = sorted((s for s in raid.signups if s.status != "declined" and fair.get(s.character.user_id, {}).get("out")),

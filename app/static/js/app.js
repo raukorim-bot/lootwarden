@@ -1,4 +1,20 @@
 (() => {
+  // ---------- Confort : ombre de l'en-tête au défilement, barre de chargement entre deux pages ----------
+  const top = document.querySelector(".top");
+  const shade = () => top && top.classList.toggle("scrolled", window.scrollY > 8);
+  window.addEventListener("scroll", shade, { passive: true }); shade();
+  const loader = document.createElement("div"); loader.className = "loading-bar"; document.body.append(loader);
+  const loading = (on) => document.documentElement.classList.toggle("is-loading", on);
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.hasAttribute("download")) return;
+    const url = new URL(a.href, location.href);
+    if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search)) return;
+    loading(true);
+  });
+  document.addEventListener("submit", (e) => { if (!e.defaultPrevented) loading(true); });
+  window.addEventListener("pageshow", () => loading(false));
+
   // ---------- Notifications : fermeture, et disparition des simples confirmations ----------
   document.querySelectorAll(".toasts .flash").forEach((toast) => {
     const close = document.createElement("button");
@@ -28,8 +44,36 @@
 
   // ---------- Formulaires ----------
   // Confirmation avant une action destructrice
+  // (une fenêtre du site plutôt que celle du navigateur ; `window.confirm` reste le repli)
+  const ask = (message, danger) => new Promise((resolve) => {
+    if (!window.HTMLDialogElement) return resolve(window.confirm(message));
+    const box = document.createElement("dialog");
+    box.className = "confirm";
+    const text = document.createElement("p"); text.textContent = message;
+    const row = document.createElement("div"); row.className = "actions";
+    const no = document.createElement("button"); no.type = "button"; no.className = "btn ghost"; no.textContent = "Annuler";
+    const yes = document.createElement("button"); yes.type = "button"; yes.className = "btn " + (danger ? "danger" : "gold"); yes.textContent = "Confirmer";
+    row.append(no, yes); box.append(text, row); document.body.append(box);
+    const done = (answer) => { box.close(); box.remove(); resolve(answer); };
+    no.addEventListener("click", () => done(false));
+    yes.addEventListener("click", () => done(true));
+    box.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
+    box.addEventListener("click", (e) => { if (e.target === box) done(false); });
+    box.showModal(); yes.focus();
+  });
   document.querySelectorAll("form[data-confirm]").forEach((form) => {
-    form.addEventListener("submit", (e) => { if (!window.confirm(form.dataset.confirm)) e.preventDefault(); });
+    let agreed = false;
+    form.addEventListener("submit", (e) => {
+      if (agreed) { agreed = false; return; }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const submitter = e.submitter;
+      ask(form.dataset.confirm, !!form.querySelector(".danger")).then((yes) => {
+        if (!yes) return;
+        agreed = true;
+        if (form.requestSubmit) form.requestSubmit(submitter); else form.submit();
+      });
+    });
   });
   // Un seul envoi : le bouton se grise le temps que la page réponde
   document.querySelectorAll("form[method=post]").forEach((form) => {
@@ -224,6 +268,7 @@
         if (chosen[i] !== undefined) {
           const it = items[chosen[i]] || { name: "Objet " + chosen[i], q: 1, bonus: 0 };
           slot.classList.add("full");
+          if (draw.shown !== undefined && i >= draw.shown) slot.classList.add("pop");
           const label = document.createElement("span");
           label.className = "item q" + it.q;
           label.textContent = it.name;
@@ -248,6 +293,7 @@
         }
         slots.append(slot);
       }
+      draw.shown = chosen.length;
       if (count) count.textContent = chosen.length + "/" + max;
       // Un bonus acquis sur un objet qu'on ne réserve pas : le dire avant l'enregistrement.
       const forgot = picker.querySelector("[data-forgotten]");

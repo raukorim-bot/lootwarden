@@ -27,7 +27,7 @@
 
 <div class="grid g3">
   {% for r in raids %}{% include "_raid_card.html" %}{% else %}
-  <div class="panel empty"><p>Aucun raid prévu pour l'instant.</p>
+  <div class="panel empty"><img src="/static/img/empty.svg" alt="" width="160" height="110"><p>Aucun raid prévu pour l'instant.</p>
     {% if user.is_officer %}<a class="btn" href="/raids/nouveau">Créer le premier raid</a>{% else %}<p class="muted small">Les officiers annonceront le prochain ici{{ " et sur Discord" if bot }}.</p>{% endif %}</div>
   {% endfor %}
 </div>

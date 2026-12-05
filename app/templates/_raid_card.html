@@ -1,11 +1,11 @@
-<a class="raid-card" href="/raids/{{ r.public_id }}">
-  <div class="when">{{ when(r.starts_at) }}</div>
+<a class="raid-card s-{{ r.status }}" href="/raids/{{ r.public_id }}">
+  <div class="when"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#{{ 'lock' if r.status == 'locked' else 'calendar' }}"></use></svg>{{ when(r.starts_at) }}</div>
   <h3>{{ r.title }}</h3>
   {% set n = r.signups|selectattr('status', 'in', ['signed', 'confirmed'])|list|length %}
   <div class="meta">
     <span class="tag {{ r.status }}">{{ RAID_STATUS[r.status] }}</span>
     <span>{{ r.instance.name }}</span>
-    <span>{{ n }}/{{ r.instance.size }} inscrits</span>
+    <span class="people"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#users"></use></svg>{{ n }}/{{ r.instance.size }}</span>
   </div>
   <div class="bar"><i style="width: {{ [100, (100 * n / r.instance.size)|int]|min }}%"></i></div>
   {% if states is defined and states.get(r.id) %}
