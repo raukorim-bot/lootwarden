@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Import Gargul · {{ raid.title }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Importer le butin de Gargul</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}/direct">retour au raid en direct</a></div></div></div>
+<div class="grid cols">
+  <div class="panel">
+    <h2>{{ "Aperçu : rien n'est encore enregistré" if plan else "Coller l'export" }}</h2>
+    <form method="post" action="/raids/{{ raid.public_id }}/import-gargul">{{ csrf_field() }}
+      <textarea name="text" aria-label="Export Gargul" required placeholder="18205;2026-12-09 21:14;Nomdupersonnage" {{ 'rows=4' if plan }}>{{ text }}</textarea>
+      <label class="check" style="margin:10px 0"><input type="checkbox" name="all_days" value="1" {{ 'checked' if all_days }}> Prendre aussi les lignes d'un autre jour que celui du raid</label>
+      <div class="actions">
+        <button class="btn {{ '' if plan and plan.todo else 'gold' }}">{{ "Relire" if plan else "Voir l'aperçu" }}</button>
+        {% if plan and plan.todo %}<button class="btn gold" name="apply" value="1">Enregistrer {{ plan.todo|length }} attribution(s)</button>{% endif %}
+      </div>
+    </form>
+    {% if plan %}
+    {% if not plan.rows %}<p class="flash warn" style="margin-top:14px">Aucune attribution lue dans ce texte.</p>{% endif %}
+    {% if plan.other_days %}<p class="muted small" style="margin-top:12px">Des lignes datent d'un autre jour que le raid : elles sont laissées de côté, sauf si vous cochez la case ci-dessus.</p>{% endif %}
+    {% if plan.rows %}
+    <div class="scroll" style="margin-top:14px"><table>
+      <thead><tr><th>Objet</th><th>Gagnant</th><th>Ce qui sera fait</th></tr></thead>
+      <tbody>
+      {% for r in plan.rows %}
+      <tr class="{{ 'skipped' if r.skip else 'proposed' }}">
+        <td>{% if r.item %}{{ item_link(r.item) }}{% else %}<span class="muted">objet {{ r.line.item_id }}</span>{% endif %}</td>
+        <td>{% if r.character %}{{ char(r.character) }}{% else %}<span class="muted">{{ r.line.winner }}</span>{% endif %}</td>
+        <td>{% if r.skip %}<span class="muted">Laissé de côté : {{ r.skip }}</span>{% else %}{{ AWARD_KINDS[r.kind] }}{% if r.bonus %} <span class="tag bonus">+{{ r.bonus }}</span>{% endif %}{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+    {% if plan.unread %}<p class="muted small" style="margin-top:12px">{{ plan.unread|length }} ligne(s) non comprise(s) : {% for u in plan.unread[:5] %}<code>{{ u }}</code>{{ " " if not loop.last }}{% endfor %}</p>{% endif %}
+    {% endif %}
+  </div>
+  <div class="panel">
+    <h2>Comment faire</h2>
+    <ol class="plain">
+      <li>En jeu, ouvrez l'export de Gargul : <code>/gl export</code>, ou Maj + clic droit sur son bouton de la mini-carte.</li>
+      <li>Choisissez le jour du raid, copiez tout le texte.</li>
+      <li>Collez-le ici, vérifiez l'aperçu, enregistrez.</li>
+    </ol>
+    <p class="muted small">Tous les formats de Gargul sont lus (That's My BiS, DFT, personnalisé, JSON). Le site retrouve l'objet par son numéro et le gagnant par son nom.</p>
+    <p class="muted small">Un gagnant qui avait réservé l'objet est noté « Réserve », avec son bonus du soir. Recoller le même export ne crée pas de doublon. Une erreur se retire ensuite d'un clic dans « Attributions du raid ».</p>
+  </div>
+</div>
+{% endblock %}

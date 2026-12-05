@@ -59,6 +59,7 @@
   {% if missing and raid.status != 'done' %}<p class="small">Sans réserve : {% for s in missing %}<a href="?perso={{ s.character_id }}#butin" title="Poser les réserves de {{ s.character.name }} à sa place">{{ s.character.name }}</a>{{ ", " if not loop.last }}{% endfor %} <span class="muted">(cliquez un nom pour réserver à sa place)</span></p>{% endif %}
   <div class="actions pilot-links">
     {% if raid.status != 'locked' %}<a href="/raids/{{ raid.public_id }}/gargul">Export Gargul</a><a href="/raids/{{ raid.public_id }}/direct">Raid en direct</a>{% endif %}
+    <a href="/raids/{{ raid.public_id }}/import-gargul">Importer le butin de Gargul</a>
     <a href="/raids/{{ raid.public_id }}/regles">Règles du raid{{ " (propres à ce raid)" if raid.custom_rules }}</a>
     <a href="/butin/{{ raid.instance.slug }}">Table de butin</a>
   </div>

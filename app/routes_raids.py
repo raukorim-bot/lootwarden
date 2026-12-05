@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from . import discord_bot, gargul, notify, services
+from . import discord_bot, external, gargul, gargul_import, notify, services
 from .config import get_settings
 from .db import get_db
 from .deps import audit, back, current_user, flash, now_local, officer, render, to_timestamp
@@ -480,6 +480,74 @@ def award(request: Request, pid: str, item_id: int = Form(...), character_id: in
     audit(db, user, "butin.attribution", f"{raid.title} : objet {item_id} à {character.name} (bonus {bonus})")
     db.commit()
     flash(request, f"Attribué à {character.name}.")
+    return back(f"/raids/{pid}/direct")
+
+
+def _import_plan(db: Session, raid: Raid, text: str, all_days: bool) -> dict:
+    """Ce que l'export Gargul collé ferait : une ligne par attribution, avec ce qui en serait fait et pourquoi."""
+    lines, unread = gargul_import.parse(text)
+    items = {li.item_id: li.item for li in db.scalars(
+        select(InstanceItem).where(InstanceItem.instance_id == raid.instance_id).options(selectinload(InstanceItem.item)))}
+    signed = {s.character.name_key: s.character for s in raid.signups}
+    bonuses = raid_bonuses(db, raid, effective_rules(db, raid))
+    already = Counter((a.character_id, a.item_id) for a in raid.awards)
+    days = {raid.starts_at.date(), (raid.starts_at + timedelta(days=1)).date()}  # un raid peut passer minuit
+    rows = []
+    for line in lines:
+        row = {"line": line, "item": None, "character": None, "kind": "", "bonus": 0, "skip": ""}
+        item_id = line.item_id if line.item_id in items else gargul_import.ALIASES.get(line.item_id, 0)
+        row["item"] = items.get(item_id)
+        if line.winner == gargul_import.DISENCHANTED:
+            row["skip"] = "désenchanté"
+        elif line.day and line.day not in days and not all_days:
+            row["skip"] = f"autre jour ({line.day:%d/%m})"
+        elif not row["item"]:
+            row["skip"] = "objet hors de la table de butin"
+        else:
+            # « Nom-Royaume » ou « Prénom-Nom » : on essaie le nom entier, puis sans son dernier morceau.
+            parts, character = external.character_slug(line.winner).split("-"), None
+            while parts and not character:
+                key = "-".join(parts)
+                character = signed.get(key) or db.scalar(select(Character).where(Character.name_key == key))
+                parts.pop()
+            row["character"] = character
+            if not character:
+                row["skip"] = "personnage inconnu du site"
+            elif already[(character.id, item_id)] > 0:
+                already[(character.id, item_id)] -= 1
+                row["skip"] = "déjà attribué"
+            else:
+                found = bonuses.get((character.id, item_id))
+                row["kind"] = "sr" if found else ("os" if line.offspec else "ms")
+                row["bonus"] = found.bonus if found else 0
+        rows.append(row)
+    return {"rows": rows, "unread": unread, "todo": [r for r in rows if not r["skip"]],
+            "other_days": any(r["skip"].startswith("autre jour") for r in rows)}
+
+
+@router.get("/{pid}/import-gargul")
+def gargul_import_form(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
+    return render(request, "raid_import.html", user, raid=_raid(db, pid), plan=None, text="", all_days=False)
+
+
+@router.post("/{pid}/import-gargul")
+def gargul_import_run(request: Request, pid: str, text: str = Form(""), all_days: str = Form(""), apply: str = Form(""),
+                      user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Premier envoi : aperçu, rien n'est écrit. Second (apply) : les attributions sont créées."""
+    raid = _raid(db, pid)
+    text = text[:200_000]
+    plan = _import_plan(db, raid, text, bool(all_days))
+    if not apply:
+        return render(request, "raid_import.html", user, raid=raid, plan=plan, text=text, all_days=bool(all_days))
+    for row in plan["todo"]:
+        db.add(Award(raid_id=raid.id, item_id=row["item"].id, character_id=row["character"].id, kind=row["kind"],
+                     bonus=row["bonus"], by_user_id=user.id))
+    if plan["todo"]:
+        audit(db, user, "butin.import", f"{raid.title} : {len(plan['todo'])} attribution(s) lues dans l'export Gargul")
+    db.commit()
+    skipped = len(plan["rows"]) - len(plan["todo"])
+    flash(request, f"{len(plan['todo'])} attribution(s) importée(s) de Gargul"
+                   + (f", {skipped} ligne(s) laissée(s) de côté." if skipped else "."), "ok" if plan["todo"] else "warn")
     return back(f"/raids/{pid}/direct")
 
 

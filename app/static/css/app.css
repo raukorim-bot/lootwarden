@@ -392,3 +392,5 @@ dialog.confirm p { margin: 0 0 18px; font-size: 1.02rem; } dialog.confirm .actio
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 dialog.confirm p { text-wrap: pretty; }
+tr.skipped td { opacity: .6; }
+ol.plain { margin: 0 0 12px; padding-left: 20px; } ol.plain li { margin-bottom: 6px; }

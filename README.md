@@ -107,6 +107,10 @@ Quand un joueur a des bonus différents selon l'objet, la page « Raid en direct
 Dans le jeu : ouvrir la fenêtre des réserves de Gargul (`/gl sr`), choisir l'import, coller la chaîne copiée
 depuis la page du raid.
 
+Après le raid, le chemin inverse : l'export de butin de Gargul (`/gl export`) se colle dans « Importer le butin de
+Gargul » sur la page du raid. Tous ses formats sont lus (That's My BiS, DFT, personnalisé, JSON) ; un aperçu montre
+ce qui sera enregistré avant toute écriture, et recoller le même export ne crée pas de doublon.
+
 ## Les règles réglables
 
 Les règles se règlent pour la guilde (page *Règles*) et peuvent être changées pour un seul raid. Un raid

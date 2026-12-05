@@ -70,6 +70,7 @@
       <form method="post" action="/raids/{{ raid.public_id }}/attribution/{{ a.id }}/retirer" class="inline" data-confirm="Retirer cette attribution ?">{{ csrf_field() }}<button class="btn small ghost danger">✕</button></form>
     </div>
     {% else %}<p class="muted">Rien d'attribué pour l'instant. Choisissez à gauche l'objet qui vient de tomber.</p>{% endfor %}
+    <p class="small" style="margin-top:12px">Butin distribué en jeu avec Gargul ? <a href="/raids/{{ raid.public_id }}/import-gargul">Importer son export</a> plutôt que tout ressaisir.</p>
     {% if raid.status != 'done' %}
     <div class="end-raid"><p class="muted small">Raid fini ? Pointez les présences dans le <a href="/raids/{{ raid.public_id }}#gestion">roster</a>, puis terminez : c'est ce qui fait monter le bonus des réserves non servies.</p>
       <form method="post" action="/raids/{{ raid.public_id }}/statut" data-confirm="Terminer le raid ? Les présences sont figées et les bonus calculés.">{{ csrf_field() }}<button class="btn" name="status" value="done">Terminer le raid</button></form></div>
