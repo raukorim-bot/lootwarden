@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import discord_bot, external, loot, services, verif
+from . import charter, discord_bot, external, loot, services, verif
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, current_user, flash, now_local, officer, optional_user, render
@@ -55,7 +55,7 @@ def browser_token(request: Request) -> Response:
 
 @router.get("/robots.txt", include_in_schema=False)
 def robots():
-    lines = ["User-agent: *", "Allow: /$", "Allow: /confidentialite$", "Allow: /static/",
+    lines = ["User-agent: *", "Allow: /$", "Allow: /confidentialite$", "Allow: /charte$", "Allow: /static/",
              "Allow: /.well-known/foreverdb.txt", "Disallow: /"]
     return PlainTextResponse(chr(10).join(lines) + chr(10), headers={"Cache-Control": "public, max-age=86400"})
 
@@ -73,6 +73,13 @@ def foreverdb_proof():
 def privacy(request: Request, user: User | None = Depends(optional_user)):
     """Information sur les cookies et les données : lisible sans compte."""
     return render(request, "privacy.html", user)
+
+
+@router.get("/charte")
+def charter_page(request: Request, user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    """Charte de raid de la guilde : lisible sans compte, écrite par les officiers dans l'administration."""
+    page = charter.load(db)
+    return render(request, "charter.html", user, body=charter.render(page["text"]), page=page)
 
 
 @router.get("/auth/login")

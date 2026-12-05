@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Charte de raid{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Charte de raid</h1>
+  <div class="sub">Comment se passent nos raids et comment le butin est partagé.{% if page.updated_at %} Mise à jour le {{ page.updated_at[8:10] }}/{{ page.updated_at[5:7] }}/{{ page.updated_at[:4] }}.{% endif %}</div></div>
+  {% if user and user.is_officer %}<a class="btn" href="/admin/charte">Modifier la charte</a>{% endif %}</div>
+<article class="panel prose">
+{{ body }}
+</article>
+{% if not user %}<p class="muted small">Membre de la guilde ? <a href="/">Connectez-vous</a> pour vous inscrire aux raids.</p>{% endif %}
+{% endblock %}

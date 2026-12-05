@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Re
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from . import discord_bot, external, loot, notify
+from . import charter, discord_bot, external, loot, notify
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, flash, now_local, officer, render
@@ -134,6 +134,28 @@ def sync_everything(request: Request, tasks: BackgroundTasks, user: User = Depen
 
 def _bonus_url(instance: str) -> str:
     return "/admin/bonus?instance=" + quote(external.slugify(instance)[:64])
+
+
+@router.get("/admin/charte")
+def charter_edit(request: Request, user: User = Depends(officer), db: Session = Depends(get_db)):
+    page = charter.load(db)
+    return render(request, "admin_charter.html", user, page=page, preview=charter.render(page["text"]),
+                  max_length=charter.MAX_LENGTH)
+
+
+@router.post("/admin/charte")
+def charter_save(request: Request, text: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
+    if not text.strip():
+        flash(request, "La charte ne peut pas être vide.", "err")
+        return back("/admin/charte")
+    if len(text) > charter.MAX_LENGTH:
+        flash(request, f"La charte dépasse {charter.MAX_LENGTH} caractères.", "err")
+        return back("/admin/charte")
+    charter.save(db, text, user.username, now_local())
+    audit(db, user, "charte.modification", f"{len(text)} caractères")
+    db.commit()
+    flash(request, "Charte enregistrée : elle est en ligne sur /charte.")
+    return back("/admin/charte")
 
 
 @router.get("/admin/bonus")
