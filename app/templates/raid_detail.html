@@ -239,6 +239,8 @@
   </div>
 </div>
 
+{# La barre des réserves ne colle au bas de l'écran que pendant qu'on parcourt la table de butin #}
+<div class="loot-zone">
 <div class="panel" id="butin">
   <div class="head" style="margin-bottom:8px"><div><h2 style="margin:0">Table de butin et réserves</h2>
       {% if active and can_reserve %}<p class="muted small" style="margin:4px 0 0">Cliquez « Réserver » sur les objets voulus, puis enregistrez dans la barre du bas.</p>{% endif %}</div>
@@ -303,5 +305,6 @@
   </form>
 </div>
 {% endif %}
+</div>
 
 {% endblock %}

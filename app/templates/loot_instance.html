@@ -15,10 +15,10 @@
         {% for k in li.item.class_keys|sort %}<span class="small c-{{ k }}">{{ CLASSES[k] }}</span> {% endfor %}</div>
       {% if demand.get(li.item_id) %}<span class="wanted small" title="Souhaité par {% for c in demand[li.item_id] %}{{ c.name }}{{ ', ' if not loop.last }}{% endfor %}">★ {{ demand[li.item_id]|length }}</span>{% endif %}
       {% if li.chance %}<span class="muted small">{{ li.chance }} %</span>{% endif %}
+      {% if li.manual %}<span class="tag">saisi</span>{% endif %}
       {% if wisher %}<form method="post" action="/souhaits" class="inline">{{ csrf_field() }}<input type="hidden" name="character_id" value="{{ wisher.id }}"><input type="hidden" name="item_id" value="{{ li.item_id }}"><input type="hidden" name="next_url" value="/butin/{{ instance.slug }}?perso={{ wisher.id }}">
         {% if li.item_id in wished %}<button class="btn small star on" title="Retirer de mes souhaits" aria-label="Retirer {{ li.item.name }} de mes souhaits">★</button>
         {% else %}<button class="btn small ghost star" name="on" value="1" title="Ajouter à mes souhaits" aria-label="Ajouter {{ li.item.name }} à mes souhaits">☆</button>{% endif %}</form>{% endif %}
-      {% if li.manual %}<span class="tag">saisi</span>{% endif %}
       {% if user.is_officer %}<form method="post" action="/butin/{{ instance.slug }}/retirer" class="inline" data-confirm="Retirer {{ li.item.name }} de la table ?">{{ csrf_field() }}<input type="hidden" name="row_id" value="{{ li.id }}"><button class="btn small ghost danger">✕</button></form>{% endif %}
     </div>
     {% endfor %}

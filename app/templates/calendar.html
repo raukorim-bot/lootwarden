@@ -20,7 +20,7 @@
       <div class="cal-num"><span class="cal-long">{{ weekdays[d.day.weekday()] }} </span>{{ d.day.day }}</div>
       {% for r in d.raids %}
       <a class="cal-raid s-{{ r.raid.status }}" href="/raids/{{ r.raid.public_id }}" title="{{ r.raid.instance.name }} · {{ RAID_STATUS[r.raid.status] }}">
-        <b>{{ r.raid.starts_at.strftime('%H:%M') }}</b> {{ r.raid.title }}{% if r.signed %} <span class="ok" title="Vous êtes inscrit">✓</span>{% endif %}</a>
+        {% if r.signed %}<span class="ok" title="Vous êtes inscrit">✓</span> {% endif %}<b>{{ r.raid.starts_at.strftime('%H:%M') }}</b> {{ r.raid.title }}</a>
       {% endfor %}
       {% if d.away %}
       <div class="cal-away {{ 'me' if d.me_away }}" title="{% for a in d.away %}{{ a.user.username }}{{ ', ' if not loop.last }}{% endfor %}">
