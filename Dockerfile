@@ -1,4 +1,6 @@
 FROM python:3.12-slim
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="Rollcall"       org.opencontainers.image.description="Raids, rosters, soft reserves and loot tracking for World of Warcraft guilds"       org.opencontainers.image.source="https://github.com/raukorim-bot/raid-srplus"       org.opencontainers.image.licenses="MIT"       org.opencontainers.image.version="${VERSION}"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /srv
 COPY requirements.txt .

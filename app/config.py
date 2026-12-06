@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    site_name: str = "Raid SR+"
+    site_name: str = "Rollcall"
     # Langue de toute l'installation (site, annonces, bot) : fr ou en. Voir app/i18n.py pour en ajouter une.
     language: str = "fr"
     guild_name: str = "Ma guilde"

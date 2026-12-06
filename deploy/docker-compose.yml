@@ -1,0 +1,34 @@
+# Rollcall — release compose file: runs the published image and its database.
+# Install: https://github.com/raukorim-bot/raid-srplus/blob/main/docs/installation.md
+services:
+  app:
+    image: ghcr.io/raukorim-bot/raid-srplus:${ROLLCALL_VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8097}:8000"
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: srplus
+      POSTGRES_DB: srplus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing from .env}
+    volumes:
+      - srplus_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U srplus -d srplus"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  srplus_db:

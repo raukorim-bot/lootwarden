@@ -1,0 +1,89 @@
+name: Release
+
+# Pushing a tag vX.Y.Z builds the image for amd64 and arm64, publishes it on GitHub Container Registry,
+# and creates the GitHub release with the files needed to install.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check app tests tools
+      - run: pytest -q
+
+  image:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare the install files
+        run: |
+          mkdir dist
+          cp deploy/docker-compose.yml dist/docker-compose.yml
+          cp .env.example dist/env.example
+          cp deploy/install.sh dist/install.sh
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/docker-compose.yml
+            dist/env.example
+            dist/install.sh
+          body: |
+            ## Install
+
+            ```sh
+            curl -fsSL https://github.com/${{ github.repository }}/releases/latest/download/install.sh | sh
+            cd rollcall && nano .env && docker compose up -d
+            ```
+
+            Image: `ghcr.io/${{ github.repository }}:${{ github.ref_name }}` (linux/amd64, linux/arm64).
+            Guide: [Installation](https://github.com/${{ github.repository }}/blob/main/docs/installation.md).
+
+            ## Update
+
+            ```sh
+            docker compose pull && docker compose up -d
+            ```
