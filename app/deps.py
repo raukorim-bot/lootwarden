@@ -57,7 +57,9 @@ def _csrf_field(ctx) -> Markup:
 
 templates.env.globals.update(item_link=_item_link, char=_char, csrf_field=_csrf_field, when=_when, spec_label=spec_label,
                               SPECS=SPECS)
-templates.env.globals.update(_=t, _h=th)
+# Dans un gabarit, `_()` rend du HTML sûr : le texte du catalogue est écrit par nous (une apostrophe reste une
+# apostrophe), et les valeurs qu'on lui passe sont échappées.
+templates.env.globals.update(_=th)
 templates.env.globals.update(
     CLASSES=CLASSES, ROLES=ROLES, SIGNUP_STATUS=SIGNUP_STATUS, RAID_STATUS=RAID_STATUS,
     AWARD_KINDS=AWARD_KINDS, USER_ROLES=USER_ROLES,
