@@ -13,17 +13,18 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import get_db
+from .i18n import Words, js_strings, language, t, th
 from .models import AWARD_KINDS, CLASSES, RAID_STATUS, ROLES, SIGNUP_STATUS, SPECS, USER_ROLES, AuditLog, User, spec_label
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
-_DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
+_DAYS = Words(["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."])
 
 
 def _dt(value: datetime | None) -> str:
     if not value:
         return ""
-    return f"{_DAYS[value.weekday()]} {value:%d/%m/%Y} à {value:%H:%M}"
+    return t("{day} {date} à {time}", day=_DAYS[value.weekday()], date=f"{value:%d/%m/%Y}", time=f"{value:%H:%M}")
 
 
 templates.env.filters["dt"] = _dt
@@ -56,6 +57,7 @@ def _csrf_field(ctx) -> Markup:
 
 templates.env.globals.update(item_link=_item_link, char=_char, csrf_field=_csrf_field, when=_when, spec_label=spec_label,
                               SPECS=SPECS)
+templates.env.globals.update(_=t, _h=th)
 templates.env.globals.update(
     CLASSES=CLASSES, ROLES=ROLES, SIGNUP_STATUS=SIGNUP_STATUS, RAID_STATUS=RAID_STATUS,
     AWARD_KINDS=AWARD_KINDS, USER_ROLES=USER_ROLES,
@@ -138,7 +140,7 @@ def render(request: Request, name: str, user: User | None = None, status_code: i
     settings = get_settings()
     ctx.update(
         user=user, settings=settings, csrf=csrf_token(request),
-        flashes=request.session.pop("flash", []), path=request.url.path,
+        flashes=request.session.pop("flash", []), path=request.url.path, lang=language(), js_i18n=js_strings(),
     )
     return templates.TemplateResponse(request, name, ctx, status_code=status_code)
 

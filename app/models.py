@@ -3,8 +3,10 @@ from datetime import date, datetime
 from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
+from .i18n import Labels, t
+
 # Clés de classe : celles que Gargul attend (anglais, minuscules).
-CLASSES = {
+CLASSES = Labels({
     "warrior": "Guerrier",
     "paladin": "Paladin",
     "hunter": "Chasseur",
@@ -14,10 +16,10 @@ CLASSES = {
     "mage": "Mage",
     "warlock": "Démoniste",
     "druid": "Druide",
-}
-ROLES = {"tank": "Tank", "heal": "Soigneur", "melee": "DPS mêlée", "ranged": "DPS distance"}
-SIGNUP_STATUS = {"signed": "Inscrit", "confirmed": "Pris", "bench": "Remplaçant", "out": "Non pris", "declined": "Absent"}
-RAID_STATUS = {"open": "Ouvert", "locked": "Verrouillé", "done": "Terminé"}
+})
+ROLES = Labels({"tank": "Tank", "heal": "Soigneur", "melee": "DPS mêlée", "ranged": "DPS distance"})
+SIGNUP_STATUS = Labels({"signed": "Inscrit", "confirmed": "Pris", "bench": "Remplaçant", "out": "Non pris", "declined": "Absent"})
+RAID_STATUS = Labels({"open": "Ouvert", "locked": "Verrouillé", "done": "Terminé"})
 # Spécialisations par classe : clé -> (nom affiché, rôle qu'elle tient en raid).
 SPECS: dict[str, dict[str, tuple[str, str]]] = {
     "warrior": {"arms": ("Armes", "melee"), "fury": ("Fureur", "melee"), "protection": ("Protection", "tank")},
@@ -38,11 +40,12 @@ SPECS: dict[str, dict[str, tuple[str, str]]] = {
 
 def spec_label(character) -> str:
     """Nom de la spécialisation du personnage, ou vide si elle n'est pas renseignée (ou plus valable pour sa classe)."""
-    return SPECS.get(character.wow_class, {}).get(character.spec or "", ("", ""))[0]
+    label = SPECS.get(character.wow_class, {}).get(character.spec or "", ("", ""))[0]
+    return t(label) if label else ""
 
 
-AWARD_KINDS = {"sr": "Réserve", "ms": "Spé principale", "os": "Spé secondaire", "free": "Libre"}
-USER_ROLES = {"member": "Membre", "officer": "Officier", "admin": "Administrateur", "blocked": "Bloqué"}
+AWARD_KINDS = Labels({"sr": "Réserve", "ms": "Spé principale", "os": "Spé secondaire", "free": "Libre"})
+USER_ROLES = Labels({"member": "Membre", "officer": "Officier", "admin": "Administrateur", "blocked": "Bloqué"})
 
 
 class Base(DeclarativeBase):

@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     site_name: str = "Raid SR+"
+    # Langue de toute l'installation (site, annonces, bot) : fr ou en. Voir app/i18n.py pour en ajouter une.
+    language: str = "fr"
     guild_name: str = "Ma guilde"
     public_url: str = "http://127.0.0.1:8000"
     secret_key: str = ""

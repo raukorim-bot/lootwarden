@@ -13,13 +13,14 @@ from sqlalchemy.orm import Session, selectinload
 from .config import get_settings
 from .deps import to_timestamp
 from .engine import attempts_for, load_history, owner_of, raid_bonuses
+from .i18n import Labels, Words
 from .models import ROLES, Absence, Award, Character, InstanceItem, Item, Raid, Reserve, Signup, User, Wish
 from .rules import Rules, bonus_for, effective_rules
 
-VERDICTS = {"taken": "Pris", "bench": "Remplaçant", "out": "Non pris", "absent": "Absent"}
-WEEKDAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
-MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
-          "décembre"]
+VERDICTS = Labels({"taken": "Pris", "bench": "Remplaçant", "out": "Non pris", "absent": "Absent"})
+WEEKDAYS = Words(["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"])
+MONTHS = Words(["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
+          "décembre"])
 
 
 def verdict(signup: Signup) -> str:
