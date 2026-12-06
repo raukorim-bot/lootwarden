@@ -76,7 +76,7 @@ jobs:
 
             ```sh
             curl -fsSL https://github.com/${{ github.repository }}/releases/latest/download/install.sh | sh
-            cd rollcall && nano .env && docker compose up -d
+            cd lootwarden && nano .env && docker compose up -d
             ```
 
             Image: `ghcr.io/${{ github.repository }}:${{ github.ref_name }}` (linux/amd64, linux/arm64).

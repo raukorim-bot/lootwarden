@@ -15,7 +15,7 @@ import httpx
 from .config import get_settings
 from .i18n import Labels, t
 
-USER_AGENT = "raid-srplus/1.0 (outil de guilde ; https://github.com/raukorim-bot/raid-srplus)"
+USER_AGENT = "lootwarden/1.0 (outil de guilde ; https://github.com/raukorim-bot/lootwarden)"
 DISCORD_API = "https://discord.com/api/v10"
 BLIZZARD_CLASS_IDS = {1: "warrior", 2: "paladin", 3: "hunter", 4: "rogue", 5: "priest", 7: "shaman",
                       8: "mage", 9: "warlock", 11: "druid"}

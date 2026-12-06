@@ -11,7 +11,7 @@ hand.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SITE_NAME` | `Rollcall` | name shown in the page title and footer |
+| `SITE_NAME` | `Lootwarden` | name shown in the page title and footer |
 | `GUILD_NAME` | `My guild` | your guild's name, shown in the header |
 | `LANGUAGE` | `fr` | language of the whole installation — website, Discord announcements, bot: `en` or `fr` |
 | `PUBLIC_URL` | — | public address of the site, e.g. `https://raid.example.org` |
@@ -30,7 +30,7 @@ hand.
 | `POSTGRES_PASSWORD` | — | password of the bundled Postgres |
 | `DATABASE_URL` | built from the above | SQLAlchemy URL; change it only to use an external database |
 | `APP_BIND`, `APP_PORT` | `127.0.0.1`, `8097` | host address and port the app is published on |
-| `ROLLCALL_VERSION` | `latest` | image tag to run (release compose file only) |
+| `LOOTWARDEN_VERSION` | `latest` | image tag to run (release compose file only) |
 
 ## Discord
 

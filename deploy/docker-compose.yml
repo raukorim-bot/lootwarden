@@ -1,8 +1,8 @@
-# Rollcall — release compose file: runs the published image and its database.
-# Install: https://github.com/raukorim-bot/raid-srplus/blob/main/docs/installation.md
+# Lootwarden — release compose file: runs the published image and its database.
+# Install: https://github.com/raukorim-bot/lootwarden/blob/main/docs/installation.md
 services:
   app:
-    image: ghcr.io/raukorim-bot/raid-srplus:${ROLLCALL_VERSION:-latest}
+    image: ghcr.io/raukorim-bot/lootwarden:${LOOTWARDEN_VERSION:-latest}
     restart: unless-stopped
     env_file: .env
     read_only: true

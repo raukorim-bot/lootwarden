@@ -1,6 +1,6 @@
 # Installation
 
-Rollcall ships as a Docker image (`linux/amd64` and `linux/arm64`) with a Postgres database in a second
+Lootwarden ships as a Docker image (`linux/amd64` and `linux/arm64`) with a Postgres database in a second
 container. You need:
 
 - a Linux host with Docker and the Compose plugin;
@@ -10,10 +10,10 @@ container. You need:
 ## One-line install
 
 ```sh
-curl -fsSL https://github.com/raukorim-bot/raid-srplus/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/raukorim-bot/lootwarden/releases/latest/download/install.sh | sh
 ```
 
-This creates a `rollcall/` directory containing:
+This creates a `lootwarden/` directory containing:
 
 - `docker-compose.yml` — the app (published image) and its database;
 - `.env` — the commented settings file, with `SECRET_KEY` and `POSTGRES_PASSWORD` already generated
@@ -25,7 +25,7 @@ in an existing directory refreshes `docker-compose.yml` and never touches your `
 Then:
 
 ```sh
-cd rollcall
+cd lootwarden
 nano .env             # at least PUBLIC_URL, GUILD_NAME, LANGUAGE and the Discord sign-in keys
 docker compose up -d
 docker compose logs -f app    # the app refuses to start on an unsafe configuration and says why
@@ -34,9 +34,9 @@ docker compose logs -f app    # the app refuses to start on an unsafe configurat
 ## Manual install
 
 ```sh
-mkdir rollcall && cd rollcall
-curl -fsSLO https://github.com/raukorim-bot/raid-srplus/releases/latest/download/docker-compose.yml
-curl -fsSL -o .env https://github.com/raukorim-bot/raid-srplus/releases/latest/download/env.example
+mkdir lootwarden && cd lootwarden
+curl -fsSLO https://github.com/raukorim-bot/lootwarden/releases/latest/download/docker-compose.yml
+curl -fsSL -o .env https://github.com/raukorim-bot/lootwarden/releases/latest/download/env.example
 chmod 600 .env
 ```
 
@@ -85,29 +85,29 @@ Set `PUBLIC_URL` to the public address (`https://raid.example.org`) and keep `CO
 ## Updating
 
 ```sh
-cd rollcall
+cd lootwarden
 docker compose pull && docker compose up -d
 ```
 
 The database schema is created at start-up and new optional columns are added automatically. To pin a version,
-set `ROLLCALL_VERSION=1.0.0` in `.env` (default: `latest`).
+set `LOOTWARDEN_VERSION=1.0.0` in `.env` (default: `latest`).
 
 ## Backups
 
 Everything lives in the Postgres volume. Dump it regularly:
 
 ```sh
-docker compose exec -T db pg_dump -U srplus srplus | gzip > rollcall-$(date +%F).sql.gz
+docker compose exec -T db pg_dump -U srplus srplus | gzip > lootwarden-$(date +%F).sql.gz
 ```
 
 Restore into an empty database with
-`gunzip -c rollcall-2026-12-06.sql.gz | docker compose exec -T db psql -U srplus srplus`.
+`gunzip -c lootwarden-2026-12-06.sql.gz | docker compose exec -T db psql -U srplus srplus`.
 Keep a copy of `.env` as well: it holds the secrets.
 
 ## From source
 
 ```sh
-git clone https://github.com/raukorim-bot/raid-srplus.git && cd raid-srplus
+git clone https://github.com/raukorim-bot/lootwarden.git && cd lootwarden
 cp .env.example .env
 docker compose up -d --build
 ```

@@ -37,7 +37,7 @@ visitors: what is stored (Discord account, characters, raid activity, announced 
 see it, and how to have it erased. Three optional settings complete it: `LEGAL_CONTACT` (who to write to),
 `LEGAL_OWNER` (who answers for the site) and `LEGAL_HOST` (the hosting provider).
 
-**If you install Rollcall for your guild, you are responsible for this information: read that page and adapt
+**If you install Lootwarden for your guild, you are responsible for this information: read that page and adapt
 the settings.** The text was written with EU rules (GDPR) in mind.
 
 Fonts are loaded from Google Fonts, which receives the visitor's IP address; the page says so.

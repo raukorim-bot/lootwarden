@@ -1,4 +1,6 @@
-# Rollcall (anciennement Raid SR+)
+# Lootwarden
+
+**Réserves SR+, roster et suivi du butin pour les raids WoW, compatible Gargul.** (Anciennement *Raid SR+*.)
 
 > 🇬🇧 [English documentation](README.md) · L'interface existe en français et en anglais (`LANGUAGE=fr` ou `en`).
 
@@ -146,8 +148,8 @@ verrouillé garde celles qu'il avait à ce moment-là.
 ## Installation (Docker)
 
 ```sh
-curl -fsSL https://github.com/raukorim-bot/raid-srplus/releases/latest/download/install.sh | sh
-cd rollcall
+curl -fsSL https://github.com/raukorim-bot/lootwarden/releases/latest/download/install.sh | sh
+cd lootwarden
 nano .env               # PUBLIC_URL, GUILD_NAME, LANGUAGE=fr, les clés Discord
 docker compose up -d
 ```

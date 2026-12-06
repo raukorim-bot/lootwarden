@@ -3,7 +3,7 @@
 ## Running from source
 
 ```sh
-git clone https://github.com/raukorim-bot/raid-srplus.git && cd raid-srplus
+git clone https://github.com/raukorim-bot/lootwarden.git && cd lootwarden
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 DEV_LOGIN=true SECRET_KEY=dev LANGUAGE=en .venv/bin/uvicorn app.main:app --reload
 ```
@@ -50,7 +50,7 @@ The database schema is created at start-up; new optional columns are added autom
 ## Releases
 
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: it builds the multi-architecture image, pushes it
-to `ghcr.io/raukorim-bot/raid-srplus` (tags `X.Y.Z`, `X.Y` and `latest`), and creates the GitHub release with
+to `ghcr.io/raukorim-bot/lootwarden` (tags `X.Y.Z`, `X.Y` and `latest`), and creates the GitHub release with
 `docker-compose.yml`, `env.example` and `install.sh` attached. Every push and pull request runs the tests and
 the linter (`ci.yml`).
 

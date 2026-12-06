@@ -1,7 +1,7 @@
 # Gargul
 
 [Gargul](https://github.com/papa-smurf/Gargul) is the in-game loot addon most guilds use to run soft reserves.
-Rollcall talks to it in both directions.
+Lootwarden talks to it in both directions.
 
 ## Before the raid: export the reserves
 

@@ -1,14 +1,16 @@
-# Rollcall
+# Lootwarden
 
-**Raids, rosters, soft reserves and loot tracking for World of Warcraft guilds** — a self-hosted web app with a
+**Self-hosted WoW raid manager: soft reserves (SR+), roster, loot history, Discord bot. Works with Gargul.**
+
+Raids, rosters, soft reserves and loot tracking for World of Warcraft guilds — a self-hosted web app with a
 Discord bot, built for *World of Warcraft: Forever* and compatible with the [Gargul](https://github.com/papa-smurf/Gargul) addon.
 
-Rollcall runs your raid nights from sign-up to loot: players sign up and place their reserves from the website
+Lootwarden runs your raid nights from sign-up to loot: players sign up and place their reserves from the website
 or straight from Discord, officers build the roster, lock, hand out loot, and everyone gets a summary at the end.
 It supports **SR+** (soft reserve with a luck bonus that grows each time you miss your item) and **MS > OS +1**.
 
 > Free software (MIT) made by the guild **[Le Refuge](https://lerefuge.raukorim.fr)**. If you install it for your
-> guild, a word or a link back is always appreciated. Formerly known as *Raid SR+*.
+> guild, a word or a link back is always appreciated. Formerly known as *Raid SR+* and *Rollcall*.
 >
 > 🇫🇷 [Documentation en français](README.fr.md) · The interface ships in **English and French**
 > ([add your language](docs/translating.md)).
@@ -43,8 +45,8 @@ You need a Linux host with Docker, a domain name served over HTTPS (a reverse pr
 and a Discord application for sign-in.
 
 ```sh
-curl -fsSL https://github.com/raukorim-bot/raid-srplus/releases/latest/download/install.sh | sh
-cd rollcall
+curl -fsSL https://github.com/raukorim-bot/lootwarden/releases/latest/download/install.sh | sh
+cd lootwarden
 nano .env               # PUBLIC_URL, GUILD_NAME, LANGUAGE, the Discord keys
 docker compose up -d
 ```
@@ -54,7 +56,7 @@ The installer downloads `docker-compose.yml` and a commented `.env`, and generat
 Prefer to do it by hand? See [Installation](docs/installation.md).
 
 The image is published for `linux/amd64` and `linux/arm64`:
-`ghcr.io/raukorim-bot/raid-srplus:latest` (or a fixed version such as `:1.0.0`).
+`ghcr.io/raukorim-bot/lootwarden:latest` (or a fixed version such as `:1.0.0`).
 
 ## Documentation
 

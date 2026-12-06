@@ -1,13 +1,13 @@
 #!/bin/sh
-# Rollcall installer: downloads the compose file and a commented .env, and generates the two secrets.
-#   curl -fsSL https://github.com/raukorim-bot/raid-srplus/releases/latest/download/install.sh | sh
-#   … | sh -s -- my-directory      (default directory: rollcall)
+# Lootwarden installer: downloads the compose file and a commented .env, and generates the two secrets.
+#   curl -fsSL https://github.com/raukorim-bot/lootwarden/releases/latest/download/install.sh | sh
+#   … | sh -s -- my-directory      (default directory: lootwarden)
 # Running it again refreshes docker-compose.yml and never touches an existing .env.
 set -eu
 
-REPO="raukorim-bot/raid-srplus"
+REPO="raukorim-bot/lootwarden"
 BASE="https://github.com/${REPO}/releases/latest/download"
-DIR="${1:-rollcall}"
+DIR="${1:-lootwarden}"
 
 command -v curl >/dev/null 2>&1 || { echo "curl is required." >&2; exit 1; }
 command -v docker >/dev/null 2>&1 || echo "Warning: docker was not found on this machine; install it before starting the app." >&2

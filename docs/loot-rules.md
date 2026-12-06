@@ -1,6 +1,6 @@
 # Loot systems and rules
 
-Rollcall supports two loot systems. The guild picks one in **Admin → Rules**, and any single raid can use the
+Lootwarden supports two loot systems. The guild picks one in **Admin → Rules**, and any single raid can use the
 other through its own *Raid rules*.
 
 ## SR+ — soft reserve with a luck bonus
