@@ -117,7 +117,8 @@ def test_foreverdb(request: Request, ref: str = Form(...), user: User = Depends(
         return back("/admin#diagnostic")
     flash(request, t("ForeverDB : « {ref} » (n° {id}), {bosses} boss, {items} objets publiés par l'API ({seen} vus "
                      "dans Forever, {classic} connus de Classic). Rien n'a été enregistré.",
-                     ref=sheet['name'] or ref, id=sheet['id'], bosses=len(sheet['bosses']), items=len(sheet['items']), seen=sheet['seen'], classic=sheet['classic']))
+                     ref=sheet['name'] or ref, id=sheet['id'], bosses=len(sheet['bosses']), items=len(sheet['items']),
+                     seen=sheet['seen'], classic=sheet['classic']))
     return back("/admin#diagnostic")
 
 

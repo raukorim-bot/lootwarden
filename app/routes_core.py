@@ -471,9 +471,8 @@ def add_loot_item(request: Request, slug: str, item_id: int = Form(...), name: s
     added = loot.upsert_loot(db, instance, [row], manual=True)
     audit(db, user, "butin.objet", f"{instance.name} : {name}")
     db.commit()
-    flash(request, t("{name} ajouté à la table.", name=name) if added else t("{name} était déjà dans la table : sa fiche est mise "
-                                                                  "à jour.",
-                                                                  name=name))
+    flash(request, t("{name} ajouté à la table.", name=name) if added
+          else t("{name} était déjà dans la table : sa fiche est mise à jour.", name=name))
     return back(f"/butin/{slug}#ajouter")
 
 

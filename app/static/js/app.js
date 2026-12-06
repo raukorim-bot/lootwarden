@@ -1,4 +1,9 @@
 (() => {
+  // ---------- Langue : les textes s'écrivent en français, la page fournit leur traduction (data-i18n sur <html>) ----------
+  let words = {};
+  try { words = JSON.parse(document.documentElement.dataset.i18n || "{}"); } catch { words = {}; }
+  const T = (text, values) => (words[text] || text).replace(/\{(\w+)\}/g, (all, key) => (values && key in values ? values[key] : all));
+
   // ---------- Confort : ombre de l'en-tête au défilement, barre de chargement entre deux pages ----------
   const top = document.querySelector(".top");
   const shade = () => top && top.classList.toggle("scrolled", window.scrollY > 8);
@@ -19,7 +24,7 @@
   document.querySelectorAll(".toasts .flash").forEach((toast) => {
     const close = document.createElement("button");
     close.type = "button"; close.className = "close"; close.textContent = "✕";
-    close.setAttribute("aria-label", "Fermer le message");
+    close.setAttribute("aria-label", T("Fermer le message"));
     const hide = () => { toast.classList.add("gone"); setTimeout(() => toast.remove(), 250); };
     close.addEventListener("click", hide);
     toast.append(close);
@@ -30,8 +35,9 @@
   const relative = (seconds) => {
     const past = seconds < 0, s = Math.abs(seconds);
     const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-    const text = d >= 2 ? d + " j" : d === 1 ? "1 j " + h + " h" : h >= 1 ? h + " h " + (m < 10 ? "0" : "") + m : Math.max(1, m) + " min";
-    return past ? "il y a " + text : "dans " + text;
+    const text = d >= 2 ? T("{d} j", { d }) : d === 1 ? T("1 j {h} h", { h }) : h >= 1 ? T("{h} h {m}", { h, m: (m < 10 ? "0" : "") + m })
+      : T("{m} min", { m: Math.max(1, m) });
+    return past ? T("il y a {delay}", { delay: text }) : T("dans {delay}", { delay: text });
   };
   document.querySelectorAll("time[data-ts]").forEach((el) => {
     const seconds = +el.dataset.ts - Date.now() / 1000;
@@ -51,8 +57,8 @@
     box.className = "confirm";
     const text = document.createElement("p"); text.textContent = message;
     const row = document.createElement("div"); row.className = "actions";
-    const no = document.createElement("button"); no.type = "button"; no.className = "btn ghost"; no.textContent = "Annuler";
-    const yes = document.createElement("button"); yes.type = "button"; yes.className = "btn " + (danger ? "danger" : "gold"); yes.textContent = "Confirmer";
+    const no = document.createElement("button"); no.type = "button"; no.className = "btn ghost"; no.textContent = T("Annuler");
+    const yes = document.createElement("button"); yes.type = "button"; yes.className = "btn " + (danger ? "danger" : "gold"); yes.textContent = T("Confirmer");
     row.append(no, yes); box.append(text, row); document.body.append(box);
     const done = (answer) => { box.close(); box.remove(); resolve(answer); };
     no.addEventListener("click", () => done(false));
@@ -107,7 +113,7 @@
     const list = document.createElement("ul"); list.setAttribute("role", "listbox"); list.hidden = true;
     select.hidden = true; select.before(box); box.append(input, list, select);
     let shown = [], active = -1;
-    const check = () => input.setCustomValidity(required && !select.value ? "Choisissez une ligne de la liste." : "");
+    const check = () => input.setCustomValidity(required && !select.value ? T("Choisissez une ligne de la liste.") : "");
     const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); };
     const choose = (option) => {
       select.value = option.value; input.value = option.label; check(); close();
@@ -122,7 +128,7 @@
         li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(o); });
         return li;
       }));
-      if (!shown.length) { const li = document.createElement("li"); li.className = "none"; li.textContent = "Aucun résultat"; list.append(li); }
+      if (!shown.length) { const li = document.createElement("li"); li.className = "none"; li.textContent = T("Aucun résultat"); list.append(li); }
       list.hidden = false; input.setAttribute("aria-expanded", "true");
     };
     const move = (step) => {
@@ -177,8 +183,8 @@
         try {
           const r = await fetch(input.dataset.itemSearch + "?q=" + encodeURIComponent(q), { credentials: "same-origin" });
           const data = await r.json();
-          if (last === q) show(data.items || [], data.error || "Aucun objet trouvé : saisissez son numéro ci-dessous.");
-        } catch { show([], "Recherche indisponible : saisissez l'objet à la main."); }
+          if (last === q) show(data.items || [], data.error || T("Aucun objet trouvé : saisissez son numéro ci-dessous."));
+        } catch { show([], T("Recherche indisponible : saisissez l'objet à la main.")); }
       }, 350);
     });
     input.addEventListener("blur", close);
@@ -227,7 +233,7 @@
   document.querySelectorAll("[data-copy]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const text = document.querySelector(btn.dataset.copy).textContent.trim();
-      try { await navigator.clipboard.writeText(text); btn.textContent = "Copié ✓"; }
+      try { await navigator.clipboard.writeText(text); btn.textContent = T("Copié ✓"); }
       catch { window.getSelection().selectAllChildren(document.querySelector(btn.dataset.copy)); }
     });
   });
@@ -266,7 +272,7 @@
         const slot = document.createElement("div");
         slot.className = "slot";
         if (chosen[i] !== undefined) {
-          const it = items[chosen[i]] || { name: "Objet " + chosen[i], q: 1, bonus: 0 };
+          const it = items[chosen[i]] || { name: T("Objet {id}", { id: chosen[i] }), q: 1, bonus: 0 };
           slot.classList.add("full");
           if (draw.shown !== undefined && i >= draw.shown) slot.classList.add("pop");
           const label = document.createElement("span");
@@ -280,8 +286,8 @@
           }
           if (!locked) {
             const del = document.createElement("button");
-            del.type = "button"; del.textContent = "✕"; del.title = "Retirer cette réserve";
-            del.setAttribute("aria-label", "Retirer " + it.name);
+            del.type = "button"; del.textContent = "✕"; del.title = T("Retirer cette réserve");
+            del.setAttribute("aria-label", T("Retirer {name}", { name: it.name }));
             del.addEventListener("click", () => { chosen.splice(i, 1); draw(); });
             slot.append(del);
           }
@@ -289,7 +295,7 @@
           hidden.type = "hidden"; hidden.name = "item_ids"; hidden.value = chosen[i];
           inputs.append(hidden);
         } else {
-          slot.textContent = locked ? "Jeton " + (i + 1) + " non utilisé" : "Jeton " + (i + 1) + " libre";
+          slot.textContent = locked ? T("Jeton {n} non utilisé", { n: i + 1 }) : T("Jeton {n} libre", { n: i + 1 });
         }
         slots.append(slot);
       }
@@ -301,7 +307,7 @@
         const names = Object.keys(items).filter((id) => items[id].bonus && items[id].ok !== false && !chosen.includes(+id))
           .map((id) => items[id].name + " (+" + items[id].bonus + ")");
         forgot.hidden = locked || !names.length;
-        forgot.textContent = names.length ? "Bonus non repris : " + names.join(", ") + ". " + forgot.dataset.text : "";
+        forgot.textContent = names.length ? T("Bonus non repris : {names}. ", { names: names.join(", ") }) + forgot.dataset.text : "";
       }
       const dirty = isDirty();
       picker.classList.toggle("dirty", dirty);
@@ -312,9 +318,9 @@
         const id = +btn.dataset.pick, mine = chosen.filter((x) => x === id).length;
         const row = btn.closest(".loot-row");
         if (row) row.classList.toggle("picked", mine > 0);
-        if (mine && (mine >= maxSame || chosen.length >= max)) { btn.textContent = "✓ Retirer"; btn.disabled = false; btn.title = "Retirer cette réserve"; }
-        else if (chosen.length >= max) { btn.textContent = "Réserver"; btn.disabled = true; btn.title = "Tous vos jetons sont posés : retirez-en un d'abord."; }
-        else { btn.textContent = mine ? "+ Encore un jeton" : "Réserver"; btn.disabled = false; btn.title = ""; }
+        if (mine && (mine >= maxSame || chosen.length >= max)) { btn.textContent = T("✓ Retirer"); btn.disabled = false; btn.title = T("Retirer cette réserve"); }
+        else if (chosen.length >= max) { btn.textContent = T("Réserver"); btn.disabled = true; btn.title = T("Tous vos jetons sont posés : retirez-en un d'abord."); }
+        else { btn.textContent = mine ? T("+ Encore un jeton") : T("Réserver"); btn.disabled = false; btn.title = ""; }
       });
     };
     buttons.forEach((btn) => {
@@ -392,7 +398,7 @@
         const col = document.createElement("div"); col.className = "col";
         const b = document.createElement("b"); b.textContent = "+" + v;
         const bar = document.createElement("i"); bar.style.height = Math.round((v / top) * 120) + "px";
-        const s = document.createElement("span"); s.textContent = (i + 1) + (i ? " raids" : " raid");
+        const s = document.createElement("span"); s.textContent = i ? T("{n} raids", { n: i + 1 }) : T("1 raid");
         col.append(b, bar, s); return col;
       }));
     };

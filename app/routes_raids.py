@@ -566,7 +566,8 @@ def gargul_import_run(request: Request, pid: str, text: str = Form(""), all_days
     db.commit()
     skipped = len(plan["rows"]) - len(plan["todo"])
     flash(request, t("{todo} attribution(s) importée(s) de Gargul", todo=len(plan['todo']))
-                   + (t(", {skipped} ligne(s) laissée(s) de côté.", skipped=skipped) if skipped else "."), "ok" if plan["todo"] else "warn")
+                   + (t(", {skipped} ligne(s) laissée(s) de côté.", skipped=skipped) if skipped else "."),
+          "ok" if plan["todo"] else "warn")
     return back(f"/raids/{pid}/direct")
 
 

@@ -94,4 +94,31 @@ def js_strings() -> dict[str, str]:
 
 
 # Textes affichés par app.js (tenir cette liste à jour avec le script).
-JS_STRINGS: list[str] = []
+JS_STRINGS: list[str] = [
+    "Fermer le message",
+    "{d} j",
+    "1 j {h} h",
+    "{h} h {m}",
+    "{m} min",
+    "il y a {delay}",
+    "dans {delay}",
+    "Annuler",
+    "Confirmer",
+    "Choisissez une ligne de la liste.",
+    "Aucun résultat",
+    "Aucun objet trouvé : saisissez son numéro ci-dessous.",
+    "Recherche indisponible : saisissez l'objet à la main.",
+    "Copié ✓",
+    "Objet {id}",
+    "Retirer cette réserve",
+    "Retirer {name}",
+    "Jeton {n} non utilisé",
+    "Jeton {n} libre",
+    "Bonus non repris : {names}. ",
+    "✓ Retirer",
+    "Réserver",
+    "Tous vos jetons sont posés : retirez-en un d'abord.",
+    "+ Encore un jeton",
+    "{n} raids",
+    "1 raid",
+]

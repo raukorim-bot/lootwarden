@@ -358,7 +358,8 @@ def announcement(raid: Raid) -> dict:
         fields.append({"name": f"Absents ({len(declined)})", "value": ", ".join(declined)[:1024], "inline": False})
     left_out = sorted(_clean(s.character.name) for s in raid.signups if s.status == "out")
     if left_out:
-        fields.append({"name": t("Non pris ({left_out})", left_out=len(left_out)), "value": ", ".join(left_out)[:1024], "inline": False})
+        fields.append({"name": t("Non pris ({left_out})", left_out=len(left_out)), "value": ", ".join(left_out)[:1024],
+                       "inline": False})
     present = sum(1 for s in raid.signups if s.status not in ("declined", "out"))
     legend = "👍 pris" if ms else t("✅ réserves posées · ❌ pas encore de réserve · 👍 pris")
     embed = {

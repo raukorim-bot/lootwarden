@@ -364,7 +364,8 @@ def _manage_status(db: Session, raid: Raid, user: User, status: str) -> dict:
     if changed:
         services.status_changed(raid)
     raid = services.load_raid(db, raid.public_id)
-    return _manage(db, raid, user, True, t("✅ Réserves verrouillées.\n") if status == "locked" else t("✅ Réserves rouvertes.\n"))
+    head = t("✅ Réserves verrouillées.\n") if status == "locked" else t("✅ Réserves rouvertes.\n")
+    return _manage(db, raid, user, True, head)
 
 
 def _manage_remind(db: Session, raid: Raid, user: User) -> dict:
@@ -456,8 +457,8 @@ def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, r
     specs = SPECS.get(character.wow_class, {})
     rows = [roles]
     if specs:
-        options = [{"label": label, "value": key, "description": t("Rôle : {role}", role=ROLES[role]), "default": character.spec == key}
-                   for key, (label, role) in specs.items()]
+        options = [{"label": t(label), "value": key, "description": t("Rôle : {role}", role=ROLES[role]),
+                    "default": character.spec == key} for key, (label, role) in specs.items()]
         rows.append(_row(_select(f"sp:{pid}:{character.id}", t("Ta spécialisation"), options)))
     text += (t("\nChange de rôle ci-dessous si besoin.") if character.spec or not specs
              else t("\nChoisis ta **spécialisation** ci-dessous : elle s'affiche dans l'annonce et règle ton rôle."))

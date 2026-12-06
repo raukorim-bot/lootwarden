@@ -13,6 +13,7 @@ from pathlib import Path
 from markupsafe import Markup, escape
 from sqlalchemy.orm import Session
 
+from .i18n import language
 from .models import Setting
 
 KEY = "charter"
@@ -21,11 +22,17 @@ MAX_LENGTH = 20_000
 DEFAULT = (Path(__file__).parent / "charter_default.md").read_text(encoding="utf-8")  # la charte de départ
 
 
+def default() -> str:
+    """La charte de départ, dans la langue de l'installation quand elle existe."""
+    path = Path(__file__).parent / f"charter_default.{language()}.md"
+    return path.read_text(encoding="utf-8") if path.exists() else DEFAULT
+
+
 def load(db: Session) -> dict:
     """{"text", "updated_at", "by"} : le texte enregistré, ou la charte de départ."""
     row = db.get(Setting, KEY)
     value = row.value if row and isinstance(row.value, dict) else {}
-    return {"text": value.get("text", DEFAULT), "updated_at": value.get("updated_at"), "by": value.get("by")}
+    return {"text": value.get("text", default()), "updated_at": value.get("updated_at"), "by": value.get("by")}
 
 
 def save(db: Session, text: str, by: str, when: datetime) -> None:
