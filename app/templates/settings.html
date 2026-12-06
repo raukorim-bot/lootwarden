@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Règles{% endblock %}
+{% block title %}{{ _("Règles") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Règles de la guilde</h1>
-  <div class="sub">Elles s'appliquent à tout raid ouvert ; un raid verrouillé garde les règles qu'il avait à ce moment-là.</div></div></div>
+<div class="head"><div><h1>{{ _("Règles de la guilde") }}</h1>
+  <div class="sub">{{ _("Elles s'appliquent à tout raid ouvert ; un raid verrouillé garde les règles qu'il avait à ce moment-là.") }}</div></div></div>
 {% include "_admin_nav.html" %}
 <form method="post" action="/reglages" data-rules data-guard>
   {{ csrf_field() }}
   <div class="grid cols">
     <div class="panel">{% include "_rules_form.html" %}
-      <button class="btn gold">Enregistrer les règles</button></div>
+      <button class="btn gold">{{ _("Enregistrer les règles") }}</button></div>
     <div>
       <div class="panel" style="position:sticky;top:80px">
-        <h2>Simulateur</h2>
-        <p class="muted small">Bonus obtenu après 1 à 8 raids passés à réserver le même objet sans l'obtenir.</p>
+        <h2>{{ _("Simulateur") }}</h2>
+        <p class="muted small">{{ _("Bonus obtenu après 1 à 8 raids passés à réserver le même objet sans l'obtenir.") }}</p>
         <div class="sim" data-sim></div>
-        <p class="muted small" style="margin-top:14px">Sur un /roll 1-100, un bonus de 100 revient à une réserve ferme : gardez un plafond en dessous.</p>
+        <p class="muted small" style="margin-top:14px">{{ _("Sur un /roll 1-100, un bonus de 100 revient à une réserve ferme : gardez un plafond en dessous.") }}</p>
       </div>
     </div>
   </div>

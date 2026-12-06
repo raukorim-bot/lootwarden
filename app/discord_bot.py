@@ -14,6 +14,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .config import get_settings
+from .i18n import language, t
 from .models import CLASSES, ROLES, Raid
 
 log = logging.getLogger("srplus.bot")
@@ -115,25 +116,54 @@ def _option(name: str, description: str, kind: int = 3, required: bool = False, 
     return option
 
 
+# Noms des commandes et de leurs options, par langue. Le code ne connaît que les noms d'écriture (français) :
+# `localised()` les traduit à la déclaration, `canonical()` les ramène à l'arrivée d'une interaction.
+COMMAND_NAMES = {
+    "en": {"raids": "raids", "inscription": "signup", "absent": "absent", "reserve": "reserve", "mes-reserves": "my-reserves",
+           "bonus": "bonus", "gestion": "manage", "aide": "help", "personnage": "character",
+           "raid": "raid", "objet": "item", "nom": "name", "classe": "class", "role": "role"},
+}
+
+
+def localised(name: str) -> str:
+    return COMMAND_NAMES.get(language(), {}).get(name, name)
+
+
+def canonical(name: str) -> str:
+    """Le nom d'écriture d'une commande ou d'une option reçue de Discord."""
+    back = {shown: source for source, shown in COMMAND_NAMES.get(language(), {}).items()}
+    return back.get(name, name)
+
+
 def commands() -> list[dict]:
-    raid = _option("raid", "Le raid (par défaut : le prochain où tu es inscrit)", autocomplete=True)
-    character = _option("personnage", "Le personnage (par défaut : ton personnage principal)", autocomplete=True)
+    """Les commandes telles que Discord les affiche, dans la langue de l'installation."""
+    declared = _commands()
+    for command in declared:
+        command["name"] = localised(command["name"])
+        for option in command.get("options", []):
+            option["name"] = localised(option["name"])
+    return declared
+
+
+def _commands() -> list[dict]:
+    raid = _option("raid", t("Le raid (par défaut : le prochain où tu es inscrit)"), autocomplete=True)
+    character = _option("personnage", t("Le personnage (par défaut : ton personnage principal)"), autocomplete=True)
     return [
-        {"name": "raids", "description": "Les prochains raids de la guilde", "type": 1},
-        {"name": "inscription", "description": "S'inscrire à un raid", "type": 1,
-         "options": [raid, character, _option("role", "Ton rôle dans ce raid", choices=ROLES)]},
-        {"name": "absent", "description": "Se déclarer absent d'un raid", "type": 1, "options": [raid]},
-        {"name": "reserve", "description": "Poser un jeton de réserve sur un objet", "type": 1,
-         "options": [_option("objet", "Tape quelques lettres du nom de l'objet ou du boss", required=True,
+        {"name": "raids", "description": t("Les prochains raids de la guilde"), "type": 1},
+        {"name": "inscription", "description": t("S'inscrire à un raid"), "type": 1,
+         "options": [raid, character, _option("role", t("Ton rôle dans ce raid"), choices=ROLES)]},
+        {"name": "absent", "description": t("Se déclarer absent d'un raid"), "type": 1, "options": [raid]},
+        {"name": "reserve", "description": t("Poser un jeton de réserve sur un objet"), "type": 1,
+         "options": [_option("objet", t("Tape quelques lettres du nom de l'objet ou du boss"), required=True,
                              autocomplete=True), raid]},
-        {"name": "mes-reserves", "description": "Voir ou retirer tes réserves", "type": 1, "options": [raid]},
-        {"name": "bonus", "description": "Tes bonus de chance en cours", "type": 1},
-        {"name": "gestion", "description": "Officiers : état d'un raid, verrouillage, rappel", "type": 1, "options": [raid]},
-        {"name": "aide", "description": "Comment marchent les raids et les réserves", "type": 1},
-        {"name": "personnage", "description": "Ajouter un personnage", "type": 1,
-         "options": [_option("nom", "Prénom-Nom du personnage", required=True),
-                     _option("classe", "Sa classe (inutile s'il est dans l'armurerie)", choices=CLASSES),
-                     _option("role", "Son rôle habituel", choices=ROLES)]},
+        {"name": "mes-reserves", "description": t("Voir ou retirer tes réserves"), "type": 1, "options": [raid]},
+        {"name": "bonus", "description": t("Tes bonus de chance en cours"), "type": 1},
+        {"name": "gestion", "description": t("Officiers : état d'un raid, verrouillage, rappel"), "type": 1, "options": [raid]},
+        {"name": "aide", "description": t("Comment marchent les raids et les réserves"), "type": 1},
+        {"name": "personnage", "description": t("Ajouter un personnage"), "type": 1,
+         "options": [_option("nom", t("Prénom-Nom du personnage"), required=True),
+                     _option("classe", t("Sa classe (inutile s'il est dans l'armurerie)"), choices=CLASSES),
+                     _option("role", t("Son rôle habituel"), choices=ROLES)]},
     ]
 
 
@@ -141,17 +171,19 @@ def register_commands() -> tuple[bool, str]:
     """Déclare les commandes auprès de Discord (sur le serveur de la guilde : visibles tout de suite)."""
     s = get_settings()
     if not ready():
-        return False, "Le bot n'est pas configuré (DISCORD_BOT_TOKEN, DISCORD_PUBLIC_KEY)."
+        return False, t("Le bot n'est pas configuré (DISCORD_BOT_TOKEN, DISCORD_PUBLIC_KEY).")
     scope = f"/guilds/{s.discord_guild_id}" if s.discord_guild_id else ""
     r = api("PUT", f"/applications/{s.discord_client_id}{scope}/commands", commands())
     if r is None:
-        return False, "Discord ne répond pas."
+        return False, t("Discord ne répond pas.")
     if r.status_code in (401, 403):
-        return False, "Discord refuse : jeton du bot faux, ou bot pas encore invité sur le serveur avec les commandes."
+        return False, t("Discord refuse : jeton du bot faux, ou bot pas encore invité sur le serveur avec les "
+                        "commandes.")
     if r.status_code >= 300:
-        return False, f"Discord a répondu {r.status_code}."
+        return False, t("Discord a répondu {status_code}.", status_code=r.status_code)
     count = sync_icons()
-    return True, f"{len(commands())} commandes enregistrées, {count} icônes de classe et de spécialisation prêtes."
+    return True, t("{commands} commandes enregistrées, {count} icônes de classe et de spécialisation prêtes.",
+                   commands=len(commands()), count=count)
 
 
 # ---------- Icônes de classe et de spécialisation ----------
@@ -201,7 +233,7 @@ def _link(label: str, url: str) -> dict:
 def _short(name: str) -> str:
     from .notify import _clean
     name = _clean(name)
-    return name if len(name) <= NAME_WIDTH else name[:NAME_WIDTH - 1].rstrip() + "…"
+    return name if len(name) <= NAME_WIDTH else name[:NAME_WIDTH - 1].rstrip() + t("…")
 
 
 def _size(embed: dict) -> int:
@@ -216,9 +248,9 @@ def _fit(embed: dict, note: str) -> None:
         embed["fields"] = [f for f in embed["fields"] if f != BLANK][:25]
 
     def shorten(text: str, excess: int) -> str:
-        return text[:max(0, len(text) - excess - 1)].rstrip(" ,") + "…"
+        return text[:max(0, len(text) - excess - 1)].rstrip(" ,") + t("…")
 
-    for target in ("Non pris", "Absents", "note", "🪑 Remplaçants"):
+    for target in (t("Non pris"), "Absents", "note", t("🪑 Remplaçants")):
         excess = _size(embed) - EMBED_BUDGET
         if excess <= 0:
             return
@@ -239,13 +271,13 @@ def announcement(raid: Raid) -> dict:
     ms = is_ms_os(raid)  # MS > OS +1 : aucune réserve, ni bouton ni mention
     lines = [f"**{_clean(raid.instance.name)}** — <t:{to_timestamp(raid.starts_at)}:F> (<t:{to_timestamp(raid.starts_at)}:R>)"]
     if raid.status == "open" and raid.lock_at:
-        lines.append(f"{'Inscriptions ouvertes' if ms else 'Réserves ouvertes'} jusqu'à <t:{to_timestamp(raid.lock_at)}:F>")
+        lines.append(f"{t("Inscriptions ouvertes") if ms else t("Réserves ouvertes")} jusqu'à <t:{to_timestamp(raid.lock_at)}:F>")
     elif raid.status == "locked":
-        lines.append("🔒 Raid verrouillé" if ms else "🔒 Réserves verrouillées")
+        lines.append(t("🔒 Raid verrouillé") if ms else t("🔒 Réserves verrouillées"))
     elif raid.status == "done":
-        lines.append("🏆 Raid terminé")
+        lines.append(t("🏆 Raid terminé"))
     if raid.roster_at and raid.status != "done":
-        lines.append("📋 Roster bouclé : pour une place, voir un officier")
+        lines.append(t("📋 Roster bouclé : pour une place, voir un officier"))
     note = _clean(raid.note)[:600] if raid.note else ""
     if note:
         lines.append("")
@@ -319,32 +351,34 @@ def announcement(raid: Raid) -> dict:
             who = f"{icon} {_short(s.character.name)}" if icon else \
                 f"{_short(s.character.name)} ({CLASSES.get(s.character.wow_class, '?')}"
             return f"{who} {ROLE_ICONS[s.role]}" + ("" if icon else ")")
-        fields.append({"name": f"🪑 Remplaçants ({len(bench)})", "value": ", ".join(map(benched, bench))[:1024],
+        fields.append({"name": t("🪑 Remplaçants ({bench})", bench=len(bench)), "value": ", ".join(map(benched, bench))[:1024],
                        "inline": False})
     declined = sorted(_clean(s.character.name) for s in raid.signups if s.status == "declined")
     if declined:
         fields.append({"name": f"Absents ({len(declined)})", "value": ", ".join(declined)[:1024], "inline": False})
     left_out = sorted(_clean(s.character.name) for s in raid.signups if s.status == "out")
     if left_out:
-        fields.append({"name": f"Non pris ({len(left_out)})", "value": ", ".join(left_out)[:1024], "inline": False})
+        fields.append({"name": t("Non pris ({left_out})", left_out=len(left_out)), "value": ", ".join(left_out)[:1024], "inline": False})
     present = sum(1 for s in raid.signups if s.status not in ("declined", "out"))
-    legend = "👍 pris" if ms else "✅ réserves posées · ❌ pas encore de réserve · 👍 pris"
+    legend = "👍 pris" if ms else t("✅ réserves posées · ❌ pas encore de réserve · 👍 pris")
     embed = {
         "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines)[:4000], "color": GOLD,
         "fields": fields,
-        "footer": {"text": f"{present} inscrit(s) · {len(raid.reserves)} jeton(s) posé(s) · {legend}"
-                           + ("" if raid.status == "done" else " · Première fois ? Clique sur S'inscrire, le bot te guide.")},
+        "footer": {"text": t("{present} inscrit(s) · {reserves} jeton(s) posé(s) · {legend}",
+                             present=present, reserves=len(raid.reserves), legend=legend)
+                           + ("" if raid.status == "done" else t(" · Première fois ? Clique sur S'inscrire, le bot te "
+                                                                 "guide."))},
     }
     if ms:
-        embed["description"] += "\nButin en **MS > OS +1** : pas de réserve à poser."
-        hint = "" if raid.status == "done" else " · Clique sur S'inscrire, le bot te guide."
+        embed["description"] += t("\nButin en **MS > OS +1** : pas de réserve à poser.")
+        hint = "" if raid.status == "done" else t(" · Clique sur S'inscrire, le bot te guide.")
         embed["footer"]["text"] = f"{present} inscrit(s){hint}"
     _fit(embed, note)
     pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open"
     buttons = [_button("S'inscrire", f"su:{pid}", 3, done or bool(raid.roster_at)), _button("Absent", f"ab:{pid}", 4, done)]
     if not ms:
-        buttons += [_button("Réserver", f"rv:{pid}", 1, closed), _button("Mes réserves", f"mr:{pid}", 2, done)]
-    buttons.append(_link("Ouvrir sur le site", raid_url(raid)))
+        buttons += [_button(t("Réserver"), f"rv:{pid}", 1, closed), _button(t("Mes réserves"), f"mr:{pid}", 2, done)]
+    buttons.append(_link(t("Ouvrir sur le site"), raid_url(raid)))
     return {"embeds": [embed], "components": [{"type": 1, "components": buttons}], "allowed_mentions": {"parse": []}}
 
 
@@ -388,13 +422,13 @@ def remind(raid_id: int) -> None:
         from . import services
         raid = services.load_raid(db, row.public_id)
         deadline = raid.lock_at or raid.starts_at
-        text = (f"⏰ **{notify._clean(raid.title)}** : les réserves ferment {notify._when(deadline)} et tu n'as encore "
-                "rien réservé.")
+        text = (t("⏰ **{raid}** : les réserves ferment {deadline} et tu n'as encore rien réservé.",
+                  raid=notify._clean(raid.title), deadline=notify._when(deadline)))
         # En message privé, ni les commandes ni les boutons du bot ne marchent : deux liens, vers le site et vers l'annonce.
-        links = [_link("Réserver sur le site", f"{notify.raid_url(raid)}#butin")]
+        links = [_link(t("Réserver sur le site"), f"{notify.raid_url(raid)}#butin")]
         guild = get_settings().discord_guild_id
         if guild and raid.discord_message_id:
-            links.append(_link("Réserver dans Discord",
+            links.append(_link(t("Réserver dans Discord"),
                                f"https://discord.com/channels/{guild}/{raid.discord_channel_id}/{raid.discord_message_id}"))
         links = [{"type": 1, "components": links}]
         missing = notify._missing(raid)
@@ -405,11 +439,12 @@ def remind(raid_id: int) -> None:
                 reached += 1
             else:
                 unreached.append(s)
-        lines = [f"⏰ **{notify._clean(raid.title)}** : les réserves ferment {notify._when(deadline)}."]
+        lines = [t("⏰ **{raid}** : les réserves ferment {deadline}.",
+                   raid=notify._clean(raid.title), deadline=notify._when(deadline))]
         if reached:
-            lines.append(f"Rappel envoyé en privé à {reached} inscrit(s) sans réserve.")
+            lines.append(t("Rappel envoyé en privé à {reached} inscrit(s) sans réserve.", reached=reached))
         names, ids = notify._mentions(unreached)
         if names:
-            lines.append(f"Il manque aussi celles de : {names}")
+            lines.append(t("Il manque aussi celles de : {names}", names=names))
         lines.append(notify.raid_url(raid))
         notify._post(notify.payload("\n".join(lines), ids))

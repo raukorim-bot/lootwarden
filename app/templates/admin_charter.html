@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Charte de raid{% endblock %}
+{% block title %}{{ _("Charte de raid") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Charte de raid</h1><div class="sub">Lisible par tous sur <a href="/charte">/charte</a>, même sans compte.{% if page.by %} Dernière modification par {{ page.by }} le {{ page.updated_at[8:10] }}/{{ page.updated_at[5:7] }}/{{ page.updated_at[:4] }} à {{ page.updated_at[11:16] }}.{% endif %}</div></div></div>
+<div class="head"><div><h1>{{ _("Charte de raid") }}</h1><div class="sub">{{ _("Lisible par tous sur <a href=\"/charte\">/charte</a>, même sans compte.") }}{% if page.by %} {{ _("Dernière modification par {by} le {day}/{month}/{year} à {time}.", by=page.by, day=page.updated_at[8:10], month=page.updated_at[5:7], year=page.updated_at[:4], time=page.updated_at[11:16]) }}{% endif %}</div></div></div>
 {% include "_admin_nav.html" %}
 <div class="grid g2">
   <div class="panel">
-    <h2>Texte</h2>
+    <h2>{{ _("Texte") }}</h2>
     <form method="post" action="/admin/charte" data-guard>{{ csrf_field() }}
-      <div class="field"><label for="charter_text">Charte (Markdown simple)</label>
+      <div class="field"><label for="charter_text">{{ _("Charte (Markdown simple)") }}</label>
         <textarea id="charter_text" name="text" rows="28" maxlength="{{ max_length }}" required>{{ page.text }}</textarea></div>
-      <p class="muted small"><code>## Titre</code>, <code>### Sous-titre</code>, <code>* élément de liste</code>, <code>**gras**</code>,
-        <code>*italique*</code>, <code>`code`</code>, <code>[lien](https://…)</code>. Une ligne vide sépare deux paragraphes.</p>
-      <button class="btn gold">Enregistrer la charte</button>
+      <p class="muted small">{{ _("<code>## Titre</code>, <code>### Sous-titre</code>, <code>* élément de liste</code>, <code>**gras**</code>,
+        <code>*italique*</code>, <code>`code`</code>, <code>[lien](https://…)</code>. Une ligne vide sépare deux paragraphes.") }}</p>
+      <button class="btn gold">{{ _("Enregistrer la charte") }}</button>
     </form>
   </div>
   <div class="panel prose">
-    <h2>Aperçu (version enregistrée)</h2>
+    <h2>{{ _("Aperçu (version enregistrée)") }}</h2>
     {{ preview }}
   </div>
 </div>

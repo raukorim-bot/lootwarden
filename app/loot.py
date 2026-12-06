@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from . import external
 from .config import get_settings
 from .db import session_factory
+from .i18n import t
 from .models import HardReserve, Instance, InstanceItem, Item, Raid, Reserve
 
 log = logging.getLogger("srplus.loot")
@@ -53,7 +54,8 @@ def parse_manual(text: str) -> tuple[list[dict], list[str]]:
             continue
         parts = [p.strip() for p in line.replace("\t", ";").split(";")]
         if len(parts) < 2 or not parts[0].isdigit() or not parts[1]:
-            errors.append(f"ligne {number} : attendu « identifiant ; nom ; boss ; qualité ; emplacement ; classes »")
+            errors.append(t("ligne {number} : attendu « identifiant ; nom ; boss ; qualité ; emplacement ; classes »",
+                            number=number))
             continue
         parts += [""] * (6 - len(parts))
         rows.append({
@@ -99,31 +101,35 @@ def sync_instance(db: Session, instance: Instance) -> str:
             added = upsert_loot(db, instance, rows, manual=False)
             removed = drop_stale(db, instance, rows)
             unconfirmed = sum(1 for row in rows if row.get("source", "seen") != "seen")
-            instance.sync_status = f"OK : {len(rows)} objets lus, {added} ajoutés."
+            instance.sync_status = t("OK : {rows} objets lus, {added} ajoutés.", rows=len(rows), added=added)
             if removed:
-                instance.sync_status += f" {removed} retirés (ForeverDB ne les publie plus)."
+                instance.sync_status += t(" {removed} retirés (ForeverDB ne les publie plus).", removed=removed)
             if unconfirmed:
-                instance.sync_status += (f" {unconfirmed} viennent de Classic et ne sont pas encore confirmés dans "
-                                         "Forever : à vérifier.")
+                instance.sync_status += (t(" {unconfirmed} viennent de Classic et ne sont pas encore confirmés dans "
+                                           "Forever : à vérifier.",
+                                           unconfirmed=unconfirmed))
         elif sheet["items"]:
-            instance.sync_status = (f"ForeverDB publie {len(sheet['items'])} objets pour cette instance, aucun de la "
-                                    "qualité retenue (FOREVERDB_MIN_QUALITY, FOREVERDB_CLASSIC_MIN_QUALITY).")
+            instance.sync_status = (t("ForeverDB publie {items} objets pour cette instance, aucun de la qualité "
+                                      "retenue (FOREVERDB_MIN_QUALITY, FOREVERDB_CLASSIC_MIN_QUALITY).",
+                                      items=len(sheet['items'])))
         else:
-            known = f"{sheet['seen']} vus dans Forever, {sheet['classic']} connus de Classic"
+            known = t("{seen} vus dans Forever, {classic} connus de Classic",
+                      seen=sheet['seen'], classic=sheet['classic'])
             bosses = f" Boss : {', '.join(sheet['bosses'])}." if sheet["bosses"] else ""
-            instance.sync_status = (f"ForeverDB ne publie pas encore le butin de cette instance ({known}).{bosses} "
-                                    "Ajoutez les objets ci-dessous en attendant.")
+            instance.sync_status = (t("ForeverDB ne publie pas encore le butin de cette instance ({known}).{bosses} "
+                                      "Ajoutez les objets ci-dessous en attendant.",
+                                      known=known, bosses=bosses))
     except external.ExternalError as exc:
         # Une instance pas encore dans la base de ForeverDB n'est pas une panne : on réessaiera au prochain passage.
-        waiting = "ne connaît pas encore" in str(exc)
+        waiting = isinstance(exc, external.UnknownInstance)
         if waiting:
-            instance.sync_status = (f"En attente : {exc} Nouvel essai automatique toutes les "
-                                    f"{get_settings().loot_sync_hours:g} h.")
+            instance.sync_status = (t("En attente : {exc} Nouvel essai automatique toutes les {loot_sync_hours:g} h.",
+                                      exc=exc, loot_sync_hours=get_settings().loot_sync_hours))
         else:
-            instance.sync_status = f"Échec : {exc}"
+            instance.sync_status = t("Échec : {exc}", exc=exc)
     except Exception as exc:  # réseau, JSON : on garde la table en place
         log.exception("synchronisation %s", instance.slug)
-        instance.sync_status = f"Échec : {type(exc).__name__}"
+        instance.sync_status = t("Échec : {exc}", exc=type(exc).__name__)
     db.commit()
     return instance.sync_status
 

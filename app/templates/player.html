@@ -6,66 +6,66 @@
     {% if player.avatar %}<img src="{{ player.avatar }}" alt="" width="56" height="56">{% endif %}
     <div><h1>{{ player.username }}</h1>
       <div class="sub">{% if player.is_officer %}<span class="tag gold">{{ USER_ROLES[player.role] }}</span> {% endif %}
-        {% for c in player.characters %}{{ char(c) }}{% if c.is_main and player.characters|length > 1 %}<span class="muted small"> (principal)</span>{% endif %}{{ " · " if not loop.last }}{% else %}Aucun personnage{% endfor %}</div></div>
+        {% for c in player.characters %}{{ char(c) }}{% if c.is_main and player.characters|length > 1 %}<span class="muted small">{{ _(" (principal)") }}</span>{% endif %}{{ " · " if not loop.last }}{% else %}{{ _("Aucun personnage") }}{% endfor %}</div></div>
   </div>
-  {% if own %}<div class="actions"><a class="btn" href="/personnages">Mes personnages</a><a class="btn" href="/absences">Mes absences</a><a class="btn" href="/calendrier#abonnement">Mon agenda</a></div>{% endif %}
+  {% if own %}<div class="actions"><a class="btn" href="/personnages">{{ _("Mes personnages") }}</a><a class="btn" href="/absences">{{ _("Mes absences") }}</a><a class="btn" href="/calendrier#abonnement">{{ _("Mon agenda") }}</a></div>{% endif %}
 </div>
 
 <div class="stats">
-  <div class="stat"><b>{{ record.taken }}</b><span>raid(s) joué(s)</span></div>
-  <div class="stat"><b>{{ record.rate ~ " %" if record.rate is not none else "—" }}</b><span>d'assiduité</span></div>
-  <div class="stat"><b>{{ record.awards|length }}</b><span>objet(s) obtenu(s)</span></div>
-  <div class="stat"><b>{{ record.bench }}</b><span>fois remplaçant</span></div>
-  <div class="stat"><b>{{ record.out }}</b><span>fois non pris</span></div>
-  <div class="stat"><b>{{ record.absent }}</b><span>absence(s)</span></div>
+  <div class="stat"><b>{{ record.taken }}</b><span>{{ _("raid(s) joué(s)") }}</span></div>
+  <div class="stat"><b>{{ record.rate ~ " %" if record.rate is not none else "—" }}</b><span>{{ _("d'assiduité") }}</span></div>
+  <div class="stat"><b>{{ record.awards|length }}</b><span>{{ _("objet(s) obtenu(s)") }}</span></div>
+  <div class="stat"><b>{{ record.bench }}</b><span>{{ _("fois remplaçant") }}</span></div>
+  <div class="stat"><b>{{ record.out }}</b><span>{{ _("fois non pris") }}</span></div>
+  <div class="stat"><b>{{ record.absent }}</b><span>{{ _("absence(s)") }}</span></div>
 </div>
-<p class="muted small" style="margin:-8px 0 20px">Assiduité : part des raids où le joueur était disponible (pris, remplaçant ou non pris) parmi ceux où il s'est inscrit ou déclaré absent.{% if record.roles %} Rôles tenus : {% for label, n in record.roles %}{{ label }} ({{ n }}){{ ", " if not loop.last }}{% endfor %}.{% endif %}</p>
+<p class="muted small" style="margin:-8px 0 20px">{{ _("Assiduité : part des raids où le joueur était disponible (pris, remplaçant ou non pris) parmi ceux où il s'est inscrit ou déclaré absent.") }}{% if record.roles %} {{ _("Rôles tenus :") }} {% for label, n in record.roles %}{{ label }} ({{ n }}){{ ", " if not loop.last }}{% endfor %}.{% endif %}</p>
 
 <div class="grid g2">
   <div class="panel" id="souhaits">
-    <h2>Liste de souhaits</h2>
+    <h2>{{ _("Liste de souhaits") }}</h2>
     {% for w in wishes %}
     <div class="loot-row {{ 'got' if w.won }}">
       <div class="grow">{{ item_link(w.item) }} {% if w.source %}<span class="muted small">{{ w.source.instance.name }}{% if w.source.boss %} · {{ w.source.boss }}{% endif %}</span>{% endif %}
         {% if player.characters|length > 1 %}<span class="muted small"> · {{ w.character.name }}</span>{% endif %}</div>
-      {% if w.won %}<span class="tag open">obtenu</span>{% endif %}
-      {% if own %}<form method="post" action="/souhaits" class="inline">{{ csrf_field() }}<input type="hidden" name="character_id" value="{{ w.character.id }}"><input type="hidden" name="item_id" value="{{ w.item.id }}"><input type="hidden" name="next_url" value="/moi#souhaits"><button class="btn small ghost" title="Retirer de mes souhaits">✕</button></form>{% endif %}
+      {% if w.won %}<span class="tag open">{{ _("obtenu") }}</span>{% endif %}
+      {% if own %}<form method="post" action="/souhaits" class="inline">{{ csrf_field() }}<input type="hidden" name="character_id" value="{{ w.character.id }}"><input type="hidden" name="item_id" value="{{ w.item.id }}"><input type="hidden" name="next_url" value="/moi#souhaits"><button class="btn small ghost" title="{{ _('Retirer de mes souhaits') }}">✕</button></form>{% endif %}
     </div>
-    {% else %}<p class="muted small">{{ "Vous n'avez" if own else "Ce joueur n'a" }} encore rien marqué.</p>{% endfor %}
-    {% if own %}<p class="small" style="margin:12px 0 0">Marquez d'une ★ les objets que vous visez dans les <a href="/butin">tables de butin</a> : les officiers voient ce dont la guilde a encore besoin.</p>{% endif %}
+    {% else %}<p class="muted small">{{ _("Vous n'avez encore rien marqué.") if own else _("Ce joueur n'a encore rien marqué.") }}</p>{% endfor %}
+    {% if own %}<p class="small" style="margin:12px 0 0">{{ _('Marquez d\'une ★ les objets que vous visez dans les <a href="/butin">tables de butin</a> : les officiers voient ce dont la guilde a encore besoin.') }}</p>{% endif %}
   </div>
   <div class="panel" id="bonus">
-    <h2>Bonus de chance en cours</h2>
-    {% if not see_bonus %}<p class="muted small">Les bonus des autres joueurs ne sont pas publics dans cette guilde.</p>
+    <h2>{{ _("Bonus de chance en cours") }}</h2>
+    {% if not see_bonus %}<p class="muted small">{{ _("Les bonus des autres joueurs ne sont pas publics dans cette guilde.") }}</p>
     {% elif bonuses %}
     <div class="scroll"><table>
-      <thead><tr><th>Objet</th><th>Bonus</th><th>Si raté encore</th></tr></thead>
+      <thead><tr><th>{{ _("Objet") }}</th><th>{{ _("Bonus") }}</th><th>{{ _("Si raté encore") }}</th></tr></thead>
       {% for b in bonuses %}
       <tr><td>{{ item_link(b.item) }} <span class="muted small">{{ b.instance.name }}</span></td>
-        <td><span class="tag bonus">+{{ b.bonus }}</span> <span class="muted small">{{ b.attempts }} raid(s)</span></td>
-        <td class="muted small">{{ "plafond" if b.capped else "+" ~ b.next }}</td></tr>
+        <td><span class="tag bonus">+{{ b.bonus }}</span> <span class="muted small">{{ _("{n} raid(s)", n=b.attempts) }}</span></td>
+        <td class="muted small">{{ _("plafond") if b.capped else "+" ~ b.next }}</td></tr>
       {% endfor %}
     </table></div>
-    {% else %}<p class="muted small">Aucun bonus pour l'instant.</p>{% endif %}
+    {% else %}<p class="muted small">{{ _("Aucun bonus pour l'instant.") }}</p>{% endif %}
   </div>
 </div>
 
 <div class="grid g2">
   <div class="panel">
-    <h2>Objets obtenus</h2>
+    <h2>{{ _("Objets obtenus") }}</h2>
     {% for a in record.awards %}
     <div class="loot-row"><div class="grow">{{ item_link(a.item) }}{% if player.characters|length > 1 %} <span class="muted small">{{ a.character.name }}</span>{% endif %}</div>
       {% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}
       <a class="muted small" href="/raids/{{ a.raid.public_id }}/bilan">{{ a.raid.starts_at.strftime('%d/%m/%Y') }}</a></div>
-    {% else %}<p class="muted small">Rien pour l'instant.</p>{% endfor %}
+    {% else %}<p class="muted small">{{ _("Rien pour l'instant.") }}</p>{% endfor %}
   </div>
   <div class="panel">
-    <h2>Derniers raids</h2>
+    <h2>{{ _("Derniers raids") }}</h2>
     {% for n in record.nights[:15] %}
     <div class="loot-row"><div class="grow"><a href="/raids/{{ n.raid.public_id }}/bilan">{{ n.raid.title }}</a> <span class="muted small">{{ n.raid.starts_at.strftime('%d/%m/%Y') }} · {{ n.character.name }}</span></div>
-      {% if n.awards %}<span class="muted small">{{ n.awards|length }} objet(s)</span>{% endif %}
+      {% if n.awards %}<span class="muted small">{{ _("{n} objet(s)", n=n.awards|length) }}</span>{% endif %}
       <span class="tag v-{{ n.verdict }}">{{ verdicts[n.verdict] }}</span></div>
-    {% else %}<p class="muted small">Aucun raid terminé pour l'instant.</p>{% endfor %}
+    {% else %}<p class="muted small">{{ _("Aucun raid terminé pour l'instant.") }}</p>{% endfor %}
   </div>
 </div>
 {% endblock %}

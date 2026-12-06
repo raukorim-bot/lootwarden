@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .config import get_settings
+from .i18n import t
 from .models import Raid, Signup
 
 log = logging.getLogger("srplus.notify")
@@ -46,7 +47,7 @@ def _post(payload: dict) -> bool:
 
 def payload(content: str, mention_ids: list[str] | None = None) -> dict:
     if len(content) > MAX_LENGTH:
-        content = content[:MAX_LENGTH].rsplit("\n", 1)[0] + "\n…"
+        content = content[:MAX_LENGTH].rsplit("\n", 1)[0] + t("\n…")
     # Seuls les joueurs explicitement visés sont notifiés : ni @everyone, ni rôle, quel que soit le texte.
     return {"content": content, "allowed_mentions": {"parse": [], "users": (mention_ids or [])[:100]}}
 
@@ -88,7 +89,7 @@ def raid_url(raid: Raid) -> str:
 
 def _when(value) -> str:
     days = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
-    return f"{days[value.weekday()]} {value:%d/%m} à {value:%H:%M}"
+    return t("{weekday} {date} à {time}", weekday=t(days[value.weekday()]), date=f"{value:%d/%m}", time=f"{value:%H:%M}")
 
 
 def _clean(text: str) -> str:
@@ -119,67 +120,70 @@ def _mentions(signups: list[Signup]) -> tuple[str, list[str]]:
 
 
 def raid_created(raid: Raid) -> dict:
-    lines = [f"📅 **Nouveau raid : {_clean(raid.title)}** — {_clean(raid.instance.name)}, {_when(raid.starts_at)}."]
+    lines = [t("📅 **Nouveau raid : {raid}** — {instance}, {starts_at}.",
+               raid=_clean(raid.title), instance=_clean(raid.instance.name), starts_at=_when(raid.starts_at))]
     if raid.lock_at:
-        lines.append(f"Réserves ouvertes jusqu'au {_when(raid.lock_at)}.")
-    lines.append(f"Inscription et réserves : {raid_url(raid)}")
+        lines.append(t("Réserves ouvertes jusqu'au {lock_at}.", lock_at=_when(raid.lock_at)))
+    lines.append(t("Inscription et réserves : {raid}", raid=raid_url(raid)))
     return payload("\n".join(lines))
 
 
 def raid_reminder(raid: Raid) -> dict:
     deadline = raid.lock_at or raid.starts_at
-    lines = [f"⏰ **{_clean(raid.title)}** : les réserves ferment {_when(deadline)}."]
+    lines = [t("⏰ **{raid}** : les réserves ferment {deadline}.", raid=_clean(raid.title), deadline=_when(deadline))]
     names, ids = _mentions(_missing(raid))
     if names:
-        lines.append(f"Il manque celles de : {names}")
+        lines.append(t("Il manque celles de : {names}", names=names))
     lines.append(raid_url(raid))
     return payload("\n".join(lines), ids)
 
 
 def raid_locked(raid: Raid) -> dict:
     present = [s for s in raid.signups if s.status in ("signed", "confirmed")]
-    lines = [f"🔒 **{_clean(raid.title)}** : réserves verrouillées. {len(present)} inscrit(s), "
-             f"{len(raid.reserves)} jeton(s) posé(s)."]
+    lines = [t("🔒 **{raid}** : réserves verrouillées. {present} inscrit(s), {reserves} jeton(s) posé(s).",
+               raid=_clean(raid.title), present=len(present), reserves=len(raid.reserves))]
     missing = ", ".join(_clean(s.character.name) for s in _missing(raid))
     if missing:
-        lines.append(f"Sans réserve : {missing}")
+        lines.append(t("Sans réserve : {missing}", missing=missing))
     lines.append(raid_url(raid))
     return payload("\n".join(lines))
 
 
 def roster_locked(raid: Raid) -> dict:
     """Le roster arrêté : pris, remplaçants, non pris. Les joueurs concernés sont mentionnés."""
-    lines, ids = [f"📋 **{_clean(raid.title)}** ({_when(raid.starts_at)}) : le roster est bouclé."], []
-    for key, label in (("confirmed", "✅ Pris"), ("bench", "🪑 Remplaçants"), ("out", "Non pris")):
+    lines, ids = [t("📋 **{raid}** ({starts_at}) : le roster est bouclé.",
+                    raid=_clean(raid.title), starts_at=_when(raid.starts_at))], []
+    for key, label in (("confirmed", "✅ Pris"), ("bench", t("🪑 Remplaçants")), ("out", t("Non pris"))):
         rows = sorted((s for s in raid.signups if s.status == key), key=lambda s: s.character.name)
         if rows:
             names, mentioned = _mentions(rows)
             ids += mentioned
             lines.append(f"{label} ({len(rows)}) : {names}")
-    lines.append("Un non pris garde son bonus tel quel. " + raid_url(raid))
+    lines.append(t("Un non pris garde son bonus tel quel. ") + raid_url(raid))
     return payload("\n".join(lines)[:1900], ids)
 
 
 def raid_done(raid: Raid, report: dict | None = None) -> dict:
     """Le bilan du soir : butin, bonus qui montent, prochain raid. `report` vient de `insights.raid_report`."""
-    lines = [f"🏆 **{_clean(raid.title)}** terminé."]
+    lines = [t("🏆 **{raid}** terminé.", raid=_clean(raid.title))]
     if report:
         lines[0] += f" {len(report['groups']['taken'])} joueur(s), {len(raid.awards)} objet(s)."
     for a in sorted(raid.awards, key=lambda a: a.id):
         bonus = f" (bonus +{a.bonus})" if a.bonus else ""
         lines.append(f"• {_clean(a.item.name)} → {_clean(a.character.name)}{bonus}")
     if not raid.awards:
-        lines.append("Aucun objet attribué.")
+        lines.append(t("Aucun objet attribué."))
     rises = [c for c in (report or {}).get("changes", []) if c["after"] > c["before"]]
     if rises:
-        lines.append("📈 **Bonus en hausse**")
+        lines.append(t("📈 **Bonus en hausse**"))
         for c in rises[:12]:
             lines.append(f"• {_clean(c['character'].name)} : {_clean(c['item'].name)} +{c['before']} → **+{c['after']}**")
         if len(rises) > 12:
-            lines.append(f"… et {len(rises) - 12} autre(s)")
+            lines.append(t("… et {rises} autre(s)", rises=len(rises) - 12))
     if report and report.get("next"):
-        lines.append(f"📅 Prochain raid : {_clean(report['next'].title)}, {_when(report['next'].starts_at)}")
-    lines.append(f"Bilan complet : {raid_url(raid)}/bilan")
+        lines.append(t("📅 Prochain raid : {next}, {starts_at}",
+                       next=_clean(report['next'].title), starts_at=_when(report['next'].starts_at)))
+    lines.append(t("Bilan complet : {raid}/bilan", raid=raid_url(raid)))
     return payload("\n".join(lines)[:1950])
 
 

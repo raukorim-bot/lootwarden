@@ -13,6 +13,7 @@ from urllib.parse import quote, urlencode
 import httpx
 
 from .config import get_settings
+from .i18n import Labels, t
 
 USER_AGENT = "raid-srplus/1.0 (outil de guilde ; https://github.com/raukorim-bot/raid-srplus)"
 DISCORD_API = "https://discord.com/api/v10"
@@ -22,6 +23,10 @@ BLIZZARD_CLASS_IDS = {1: "warrior", 2: "paladin", 3: "hunter", 4: "rogue", 5: "p
 
 class ExternalError(Exception):
     pass
+
+
+class UnknownInstance(ExternalError):
+    """ForeverDB ne connaît pas (encore) cette instance : pas une panne, on réessaiera."""
 
 
 def _client(**kwargs) -> httpx.Client:
@@ -36,7 +41,7 @@ def discord_authorize_url(state: str) -> str:
         "client_id": s.discord_client_id,
         "redirect_uri": s.public_url.rstrip("/") + "/auth/callback",
         "response_type": "code",
-        "scope": "identify guilds.members.read" if s.discord_guild_id else "identify",
+        "scope": t("identify guilds.members.read") if s.discord_guild_id else "identify",
         "state": state,
         "prompt": "none",
     })
@@ -52,7 +57,7 @@ def discord_identity(code: str) -> dict:
             "redirect_uri": s.public_url.rstrip("/") + "/auth/callback",
         }, auth=(s.discord_client_id, s.discord_client_secret))
         if token.status_code != 200:
-            raise ExternalError("Discord a refusé la connexion.")
+            raise ExternalError(t("Discord a refusé la connexion."))
         headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
         me = http.get(f"{DISCORD_API}/users/@me", headers=headers).json()
         identity = {
@@ -92,7 +97,7 @@ def _blizzard_access_token(http: httpx.Client) -> str:
     r = http.post("https://oauth.battle.net/token", data={"grant_type": "client_credentials"},
                   auth=(s.blizzard_client_id, s.blizzard_client_secret))
     if r.status_code != 200:
-        raise ExternalError("Battle.net a refusé les identifiants de l'application.")
+        raise ExternalError(t("Battle.net a refusé les identifiants de l'application."))
     data = r.json()
     _blizzard_token = (data["access_token"], time.time() + data.get("expires_in", 3600))
     return _blizzard_token[0]
@@ -111,7 +116,7 @@ def blizzard_character(name: str) -> dict | None:
         if r.status_code == 404:
             return None
         if r.status_code != 200:
-            raise ExternalError(f"Battle.net a répondu {r.status_code}.")
+            raise ExternalError(t("Battle.net a répondu {status_code}.", status_code=r.status_code))
         data = r.json()
     class_id = (data.get("character_class") or {}).get("id")
     full_name = data.get("name") or name
@@ -217,16 +222,16 @@ def parse_foreverdb_dungeon(payload: dict) -> list[dict]:
         if isinstance(raw, dict) and (item := _item_from(raw, "")):
             items.append(item)
     for raw in data.get("trashLoot") or []:  # créatures de l'instance, hors boss
-        if isinstance(raw, dict) and (item := _item_from(raw, TRASH)):
+        if isinstance(raw, dict) and (item := _item_from(raw, t(TRASH))):
             items.append(item)
     return items
 
 
 # Emplacements d'équipement : identifiant du jeu (inventoryTypeId) ou libellé anglais -> libellé affiché.
-SLOTS = {1: "Tête", 2: "Cou", 3: "Épaules", 4: "Chemise", 5: "Torse", 6: "Taille", 7: "Jambes", 8: "Pieds", 9: "Poignets",
+SLOTS = Labels({1: "Tête", 2: "Cou", 3: "Épaules", 4: "Chemise", 5: "Torse", 6: "Taille", 7: "Jambes", 8: "Pieds", 9: "Poignets",
          10: "Mains", 11: "Doigt", 12: "Bijou", 13: "Arme à une main", 14: "Bouclier", 15: "À distance", 16: "Dos",
          17: "Arme à deux mains", 19: "Tabard", 20: "Torse", 21: "Main droite", 22: "Main gauche",
-         23: "Tenu en main gauche", 25: "Arme de jet", 26: "À distance", 28: "Relique"}
+         23: "Tenu en main gauche", 25: "Arme de jet", 26: "À distance", 28: "Relique"})
 _SLOT_WORDS = {"head": 1, "neck": 2, "shoulder": 3, "shoulders": 3, "shirt": 4, "chest": 5, "waist": 6, "legs": 7,
                "feet": 8, "wrist": 9, "wrists": 9, "hands": 10, "finger": 11, "trinket": 12, "one-hand": 13,
                "shield": 14, "ranged": 15, "back": 16, "two-hand": 17, "tabard": 19, "robe": 20, "main hand": 21,
@@ -243,22 +248,22 @@ def _foreverdb_get(path: str, params: dict | None = None) -> dict:
     """Un appel à l'API ForeverDB. Lève ExternalError avec un message lisible par un officier."""
     s = get_settings()
     if not s.foreverdb_api_key:
-        raise ExternalError("Clé ForeverDB absente (FOREVERDB_API_KEY).")
+        raise ExternalError(t("Clé ForeverDB absente (FOREVERDB_API_KEY)."))
     query = dict(params or {})
     if s.foreverdb_lang:
         query["lang"] = s.foreverdb_lang
     with _client() as http:
         r = http.get(f"{s.foreverdb_base_url.rstrip('/')}{path}", params=query, headers={"X-API-Key": s.foreverdb_api_key})
     if r.status_code == 404:
-        raise ExternalError("ForeverDB ne connaît pas cette référence.")
+        raise ExternalError(t("ForeverDB ne connaît pas cette référence."))
     if r.status_code in (401, 403):
-        raise ExternalError("ForeverDB refuse la clé (révoquée, ou site non vérifié).")
+        raise ExternalError(t("ForeverDB refuse la clé (révoquée, ou site non vérifié)."))
     if r.status_code == 402:
-        raise ExternalError("Quota gratuit ForeverDB dépassé pour aujourd'hui.")
+        raise ExternalError(t("Quota gratuit ForeverDB dépassé pour aujourd'hui."))
     if r.status_code == 429:
-        raise ExternalError("Quota ForeverDB atteint, nouvelle tentative au prochain passage.")
+        raise ExternalError(t("Quota ForeverDB atteint, nouvelle tentative au prochain passage."))
     if r.status_code != 200:
-        raise ExternalError(f"ForeverDB a répondu {r.status_code}.")
+        raise ExternalError(t("ForeverDB a répondu {status_code}.", status_code=r.status_code))
     return r.json()
 
 
@@ -293,16 +298,16 @@ def foreverdb_dungeon(ref: str) -> dict:
     """
     ref = ref.strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ref):
-        raise ExternalError("Référence d'instance invalide (lettres, chiffres et tirets seulement).")
+        raise ExternalError(t("Référence d'instance invalide (lettres, chiffres et tirets seulement)."))
     if not ref.isdigit():
         found = foreverdb_find_instance(ref)
         if not found:
-            raise ExternalError(f"ForeverDB ne connaît pas encore l'instance « {ref} ».")
+            raise UnknownInstance(t("ForeverDB ne connaît pas encore l'instance « {ref} ».", ref=ref))
         ref = str(found["id"])
     payload = _foreverdb_get(f"/dungeons/{ref}", {"loot": "full"})
     data = payload.get("data", payload)
     if not isinstance(data, dict):
-        raise ExternalError("Réponse de ForeverDB illisible.")
+        raise ExternalError(t("Réponse de ForeverDB illisible."))
     bosses = []
     for boss in data.get("bosses") or []:
         name = boss if isinstance(boss, str) else str(_first(boss, "name", "title", default="")) if isinstance(boss, dict) else ""
@@ -330,7 +335,7 @@ def foreverdb_item(item_id: int) -> dict:
     """Nom, qualité, emplacement et icône d'un objet. Un objet encore caché par le jeu n'a pas de nom."""
     data = _foreverdb_get(f"/items/{int(item_id)}").get("data")
     if not isinstance(data, dict) or "id" not in data:
-        raise ExternalError("Réponse de ForeverDB illisible.")
+        raise ExternalError(t("Réponse de ForeverDB illisible."))
     return _item_summary(data)
 
 

@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from .config import get_settings
+from .i18n import t
 from .models import Base, Instance
 
 _engine = None
@@ -36,7 +37,7 @@ def init_engine(url: str | None = None):
     with _factory() as db:
         if not db.scalar(select(Instance.id).limit(1)):
             for slug, name, size in SEED_INSTANCES:
-                db.add(Instance(slug=slug, name=name, size=size, source_ref=slug))
+                db.add(Instance(slug=slug, name=t(name), size=size, source_ref=slug))
             db.commit()
     return _engine
 

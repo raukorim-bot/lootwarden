@@ -1,17 +1,17 @@
 {% for f in fields %}
-{% if f.group %}<h2 class="group-title">{{ f.group }}</h2>
+{% if f.group %}<h2 class="group-title">{{ _(f.group).unescape() }}</h2>
 {% elif kind(f.key) == 'bool' %}
 <div class="field check"><input type="checkbox" id="f_{{ f.key }}" name="{{ f.key }}" {{ 'checked' if rules[f.key] }}>
-  <div><label for="f_{{ f.key }}" style="margin:0">{{ f.label }}</label>{% if f.help %}<div class="help">{{ f.help }}</div>{% endif %}</div></div>
+  <div><label for="f_{{ f.key }}" style="margin:0">{{ _(f.label).unescape() }}</label>{% if f.help %}<div class="help">{{ _(f.help).unescape() }}</div>{% endif %}</div></div>
 {% else %}
-<div class="field"><label for="f_{{ f.key }}">{{ f.label }}</label>
+<div class="field"><label for="f_{{ f.key }}">{{ _(f.label).unescape() }}</label>
   {% if f.options %}
-  <select id="f_{{ f.key }}" name="{{ f.key }}">{% for value, label in f.options.items() %}<option value="{{ value }}" {{ 'selected' if rules[f.key] == value }}>{{ label }}</option>{% endfor %}</select>
+  <select id="f_{{ f.key }}" name="{{ f.key }}">{% for value, label in f.options.items() %}<option value="{{ value }}" {{ 'selected' if rules[f.key] == value }}>{{ _(label).unescape() }}</option>{% endfor %}</select>
   {% elif kind(f.key) in ('int', 'float') %}
   {% set b = bounds(f.key) %}<input id="f_{{ f.key }}" name="{{ f.key }}" type="number" step="{{ '1' if kind(f.key) == 'int' else 'any' }}" value="{{ rules[f.key] }}" required{% if 'min' in b %} min="{{ b.min }}"{% endif %}{% if 'max' in b %} max="{{ b.max }}"{% endif %}>
   {% else %}
   <input id="f_{{ f.key }}" name="{{ f.key }}" value="{{ rules[f.key] }}">
   {% endif %}
-  {% if f.help %}<div class="help">{{ f.help }}</div>{% endif %}</div>
+  {% if f.help %}<div class="help">{{ _(f.help).unescape() }}</div>{% endif %}</div>
 {% endif %}
 {% endfor %}

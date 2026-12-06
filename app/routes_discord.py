@@ -17,6 +17,7 @@ from .config import get_settings
 from .db import get_db, session_factory
 from .deps import audit, now_local, to_timestamp
 from .engine import character_bonuses
+from .i18n import t
 from .models import CLASSES, RAID_STATUS, ROLES, Character, Raid, Reserve, User
 from .routes_core import loot_by_boss
 from .rules import Rules, effective_rules, is_ms_os
@@ -37,14 +38,19 @@ def interactions(request: Request, body: bytes = Depends(_raw_body), db: Session
     data = json.loads(body)
     if data.get("type") == 1:
         return {"type": 1}
+    if data.get("type") in (2, 4) and isinstance(data.get("data"), dict):
+        # Commande ou saisie assistée : on ramène les noms affichés par Discord à ceux que le code connaît.
+        data["data"]["name"] = bot.canonical(str(data["data"].get("name") or ""))
+        for option in data["data"].get("options") or []:
+            option["name"] = bot.canonical(str(option.get("name") or ""))
     guild = get_settings().discord_guild_id
     if guild and str(data.get("guild_id") or "") != guild:
-        return _say("Ce bot ne répond que sur le serveur Discord de la guilde.")
+        return _say(t("Ce bot ne répond que sur le serveur Discord de la guilde."))
     user = _user(db, data)
     if data.get("type") == 4:
         return {"type": 8, "data": {"choices": _autocomplete(db, user, data) if user else []}}
     if not user:
-        return _say("Ton compte a été bloqué par un officier.")
+        return _say(t("Ton compte a été bloqué par un officier."))
     try:
         if data.get("type") == 2:
             return _command(db, user, data)
@@ -54,8 +60,8 @@ def interactions(request: Request, body: bytes = Depends(_raw_body), db: Session
             return _modal(user, data)
     except Exception:
         bot.log.exception("interaction Discord")
-        return _say("Une erreur est survenue. Réessaie, ou passe par le site.")
-    return _say("Action inconnue.")
+        return _say(t("Une erreur est survenue. Réessaie, ou passe par le site."))
+    return _say(t("Action inconnue."))
 
 
 # ---------- Réponses ----------
@@ -118,21 +124,21 @@ def _when(value: datetime) -> str:
 
 
 def _no_raid() -> dict:
-    return _say("Aucun raid n'est ouvert pour l'instant.")
+    return _say(t("Aucun raid n'est ouvert pour l'instant."))
 
 
 def _no_character(pid: str = "-", update: bool = False) -> dict:
     """Pas de personnage : un bouton ouvre la saisie du nom, puis l'action demandée reprend toute seule."""
-    then = " Je t'inscris au raid juste après." if pid != "-" else ""
-    return _say(f"Tu n'as pas encore de personnage. Ajoute-le ici, son nom suffit.{then}",
-                [_row(bot._button("Ajouter mon personnage", f"pa:{pid}", 3),
-                      bot._link("Sur le site", f"{_site()}/personnages"))], update)
+    then = t(" Je t'inscris au raid juste après.") if pid != "-" else ""
+    return _say(t("Tu n'as pas encore de personnage. Ajoute-le ici, son nom suffit.{then}", then=then),
+                [_row(bot._button(t("Ajouter mon personnage"), f"pa:{pid}", 3),
+                      bot._link(t("Sur le site"), f"{_site()}/personnages"))], update)
 
 
 def _character_modal(pid: str) -> dict:
-    field = {"type": 4, "custom_id": "nom", "label": "Nom du personnage", "style": 1, "min_length": 2, "max_length": 64,
-             "required": True, "placeholder": "Prénom-Nom, comme en jeu"}
-    return {"type": 9, "data": {"custom_id": f"pn:{pid}", "title": "Ajouter mon personnage", "components": [_row(field)]}}
+    field = {"type": 4, "custom_id": "nom", "label": t("Nom du personnage"), "style": 1, "min_length": 2, "max_length": 64,
+             "required": True, "placeholder": t("Prénom-Nom, comme en jeu")}
+    return {"type": 9, "data": {"custom_id": f"pn:{pid}", "title": t("Ajouter mon personnage"), "components": [_row(field)]}}
 
 
 def _modal(user: User, data: dict) -> dict:
@@ -141,7 +147,7 @@ def _modal(user: User, data: dict) -> dict:
     fields = {c.get("custom_id"): c.get("value") for row in (data.get("data") or {}).get("components", [])
               for c in row.get("components", [])}
     if not custom.startswith("pn:"):
-        return _say("Action inconnue.")
+        return _say(t("Action inconnue."))
     bot.later(_add_character, user.id, data.get("token", ""), str(fields.get("nom") or ""), "", "", custom[3:])
     return {"type": 5, "data": {"flags": 64}}
 
@@ -223,7 +229,7 @@ def _command(db: Session, user: User, data: dict) -> dict:
         return _my_reserves(db, raid, user)
     if name == "gestion":
         return _manage(db, raid, user)
-    return _say("Commande inconnue.")
+    return _say(t("Commande inconnue."))
 
 
 def _own(user: User, char_id) -> Character | None:
@@ -244,63 +250,67 @@ def _cmd_raids(db: Session, user: User) -> dict:
         state = "" if r.status == "open" else " 🔒"
         lines.append(f"**{notify._clean(r.title)}**{state} — {_when(r.starts_at)} — {present} inscrit(s)")
         if signed and is_ms_os(r):
-            lines.append(f"　✅ inscrit avec {mine[signed.character_id].name} (butin en MS > OS +1)")
+            lines.append(t("　✅ inscrit avec {character_id} (butin en MS > OS +1)",
+                           character_id=mine[signed.character_id].name))
         elif signed:
             tokens = sum(1 for x in r.reserves if x.character_id == signed.character_id)
-            lines.append(f"　✅ inscrit avec {mine[signed.character_id].name}, {tokens} jeton(s) posé(s)")
+            lines.append(t("　✅ inscrit avec {character_id}, {tokens} jeton(s) posé(s)",
+                           character_id=mine[signed.character_id].name, tokens=tokens))
         else:
-            lines.append("　pas encore inscrit")
+            lines.append(t("　pas encore inscrit"))
         options.append({"label": r.title[:100], "value": r.public_id, "description": notify._when(r.starts_at)[:100]})
-    return _say("\n".join(lines), [_row(_select("rp:-", "Ouvrir un raid : s'inscrire, réserver…", options))])
+    return _say("\n".join(lines), [_row(_select("rp:-", t("Ouvrir un raid : s'inscrire, réserver…"), options))])
 
 
 def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False) -> dict:
     """Un raid vu par le joueur : où il en est, et le bouton de sa prochaine étape."""
     if not raid:
-        return _say("Ce raid n'existe plus.", update=update)
+        return _say(t("Ce raid n'existe plus."), update=update)
     state = services.player_state(db, raid, user)
     pid, step, entry = raid.public_id, state["step"], state["signup"]
     lines = [f"**{notify._clean(raid.title)}** — {_when(raid.starts_at)} — {RAID_STATUS[raid.status].lower()}"]
     buttons = []
     if step == "character":
-        lines.append("Tu n'as pas encore de personnage : ajoute-le, je t'inscris dans la foulée.")
-        buttons = [bot._button("Ajouter mon personnage", f"pa:{pid}", 3)]
+        lines.append(t("Tu n'as pas encore de personnage : ajoute-le, je t'inscris dans la foulée."))
+        buttons = [bot._button(t("Ajouter mon personnage"), f"pa:{pid}", 3)]
     elif step == "signup":
-        lines.append("Le roster est bouclé : demande une place à un officier." if raid.roster_at
-                     else "Tu n'es pas encore inscrit.")
+        lines.append(t("Le roster est bouclé : demande une place à un officier.") if raid.roster_at
+                     else t("Tu n'es pas encore inscrit."))
         buttons = [bot._button("S'inscrire", f"su:{pid}", 3, bool(raid.roster_at)), bot._button("Absent", f"ab:{pid}", 4)]
     elif step == "declined":
-        lines.append("Tu es noté absent.")
+        lines.append(t("Tu es noté absent."))
         buttons = [bot._button("Finalement, je viens", f"su:{pid}", 3, bool(raid.roster_at))]
     elif step == "done":
-        lines.append("Ce raid est terminé. Tes bonus : commande `/bonus`.")
+        lines.append(t("Ce raid est terminé. Tes bonus : commande `/bonus`."))
     else:
-        verdict = {"confirmed": "✅ Pris", "bench": "🪑 Remplaçant", "out": "Non pris cette fois (ton bonus ne bouge pas)"}
+        verdict = {"confirmed": "✅ Pris", "bench": t("🪑 Remplaçant"), "out": t("Non pris cette fois (ton bonus ne bouge "
+                                                                                  "pas)")}
         ms = is_ms_os(raid)
-        tail = "butin en **MS > OS +1**, rien à réserver" if ms else f"jetons posés : **{state['tokens']}/{state['allowed']}**"
+        tail = t("butin en **MS > OS +1**, rien à réserver") if ms else t("jetons posés : **{tokens}/{allowed}**",
+                                                                         tokens=state['tokens'], allowed=state['allowed'])
         lines.append(f"{verdict.get(entry.status, '✅ Inscrit')} avec **{entry.character.name}** ({ROLES[entry.role]}) — {tail}")
         if step == "reserve":
-            lines.append("Il te reste des réserves à poser.")
-        buttons = [] if ms else [bot._button("Réserver", f"rv:{pid}", 3 if step == "reserve" else 2, step != "reserve"),
-                                 bot._button("Mes réserves", f"mr:{pid}")]
+            lines.append(t("Il te reste des réserves à poser."))
+        buttons = [] if ms else [bot._button(t("Réserver"), f"rv:{pid}", 3 if step == "reserve" else 2, step != "reserve"),
+                                 bot._button(t("Mes réserves"), f"mr:{pid}")]
         buttons.append(bot._button("Absent", f"ab:{pid}", 4, step == "locked"))
     if user.is_officer:
         buttons.append(bot._button("Gestion", f"gs:{pid}"))
-    buttons.append(bot._link("Sur le site", f"{_site()}/raids/{pid}"))
+    buttons.append(bot._link(t("Sur le site"), f"{_site()}/raids/{pid}"))
     return _say("\n".join(lines), [_row(*buttons[:5])], update)
 
 
 def _help() -> dict:
     return _say("\n".join([
-        "**Comment ça marche**",
-        "1. **Inscris-toi** au raid : bouton « S'inscrire » sous l'annonce, ou `/inscription`.",
-        "2. **Réserve** les objets que tu veux : bouton « Réserver », ou `/reserve` suivi de quelques lettres du nom.",
-        "3. Si l'objet tombe, les joueurs qui l'ont réservé lancent les dés entre eux.",
-        "4. Tu ne l'as pas eu ? Garde ta réserve : ton **bonus** au jet grandit à chaque raid (`/bonus`).",
+        t("**Comment ça marche**"),
+        t("1. **Inscris-toi** au raid : bouton « S'inscrire » sous l'annonce, ou `/inscription`."),
+        t("2. **Réserve** les objets que tu veux : bouton « Réserver », ou `/reserve` suivi de quelques lettres du nom."),
+        t("3. Si l'objet tombe, les joueurs qui l'ont réservé lancent les dés entre eux."),
+        t("4. Tu ne l'as pas eu ? Garde ta réserve : ton **bonus** au jet grandit à chaque raid (`/bonus`)."),
         "",
-        "`/raids` : les prochains raids et où tu en es · `/mes-reserves` : voir ou retirer tes jetons · "
-        "`/absent` : prévenir que tu ne viens pas · `/personnage` : ajouter un personnage.",
-    ]), [_row(bot._link("Ouvrir le site", _site()))])
+        t("`/raids` : les prochains raids et où tu en es · `/mes-reserves` : voir ou retirer tes jetons · `/absent` : "
+          "prévenir que tu ne viens pas · `/personnage` : ajouter un personnage."),
+    ]), [_row(bot._link(t("Ouvrir le site"), _site()))])
 
 
 # ---------- Officiers ----------
@@ -308,43 +318,44 @@ def _help() -> dict:
 def _manage(db: Session, raid: Raid, user: User, update: bool = False, head: str = "") -> dict:
     """L'état du raid pour un officier, avec les deux gestes qui pressent : verrouiller et relancer."""
     if not user.is_officer:
-        return _say("Cette commande est réservée aux officiers.", update=update)
+        return _say(t("Cette commande est réservée aux officiers."), update=update)
     present = [s for s in raid.signups if s.status not in ("declined", "out")]
     by_role = " · ".join(f"{bot.ROLE_ICONS[key]} {sum(1 for s in present if s.role == key)}" for key in ROLES)
     missing = sorted(notify._clean(s.character.name) for s in notify._missing(raid))
     lines = [f"{head}**{notify._clean(raid.title)}** — {_when(raid.starts_at)} — {RAID_STATUS[raid.status].lower()}",
              f"Inscrits : **{len(present)}/{raid.instance.size}** ({by_role})"
-             + (" — butin en MS > OS +1" if is_ms_os(raid) else f" — jetons posés : **{len(raid.reserves)}**")]
+             + (t(" — butin en MS > OS +1") if is_ms_os(raid) else t(" — jetons posés : **{reserves}**",
+                                                                    reserves=len(raid.reserves)))]
     if raid.status == "open" and raid.lock_at:
-        lines.append(f"Verrouillage automatique : {_when(raid.lock_at)}")
+        lines.append(t("Verrouillage automatique : {lock_at}", lock_at=_when(raid.lock_at)))
     tally = {key: sum(1 for s in raid.signups if s.status == key) for key in ("signed", "confirmed", "bench", "out")}
-    lines.append(f"Roster {'bouclé' if raid.roster_at else 'ouvert'} : {tally['confirmed']} pris, "
+    lines.append(f"Roster {t("bouclé") if raid.roster_at else 'ouvert'} : {tally['confirmed']} pris, "
                  f"{tally['bench']} remplaçant(s), {tally['out']} non pris, {tally['signed']} à classer")
     if missing and raid.status != "done":
-        lines.append(f"Sans réserve ({len(missing)}) : {', '.join(missing[:40])}")
+        lines.append(t("Sans réserve ({missing}) : {missing2}", missing=len(missing), missing2=', '.join(missing[:40])))
     elif present and raid.status != "done" and not is_ms_os(raid):
-        lines.append("Tous les inscrits ont réservé.")
+        lines.append(t("Tous les inscrits ont réservé."))
     pid = raid.public_id
     actions = []
     if raid.status == "open" and is_ms_os(raid):
-        actions = [bot._button("Verrouiller le raid", f"gl:{pid}:locked", 1)]
+        actions = [bot._button(t("Verrouiller le raid"), f"gl:{pid}:locked", 1)]
     elif raid.status == "open":
-        actions = [bot._button("Verrouiller les réserves", f"gl:{pid}:locked", 1),
-                   bot._button("Rappel aux sans-réserve", f"gr:{pid}", 2, not missing)]
+        actions = [bot._button(t("Verrouiller les réserves"), f"gl:{pid}:locked", 1),
+                   bot._button(t("Rappel aux sans-réserve"), f"gr:{pid}", 2, not missing)]
     elif raid.status == "locked":
-        actions = [bot._button("Rouvrir le raid" if is_ms_os(raid) else "Rouvrir les réserves", f"gl:{pid}:open")]
+        actions = [bot._button(t("Rouvrir le raid") if is_ms_os(raid) else t("Rouvrir les réserves"), f"gl:{pid}:open")]
     actions.append(bot._button("Actualiser", f"gs:{pid}"))
-    links = _row(bot._link("Roster et présences", f"{_site()}/raids/{pid}#gestion"),
+    links = _row(bot._link(t("Roster et présences"), f"{_site()}/raids/{pid}#gestion"),
                  bot._link("Export Gargul", f"{_site()}/raids/{pid}/gargul"),
-                 bot._link("Raid en direct", f"{_site()}/raids/{pid}/direct"))
+                 bot._link(t("Raid en direct"), f"{_site()}/raids/{pid}/direct"))
     return _say("\n".join(lines), [_row(*actions), links], update)
 
 
 def _manage_status(db: Session, raid: Raid, user: User, status: str) -> dict:
     if not user.is_officer:
-        return _say("Cette action est réservée aux officiers.", update=True)
+        return _say(t("Cette action est réservée aux officiers."), update=True)
     if status not in ("open", "locked") or raid.status == "done":
-        return _manage(db, raid, user, True, "❌ Un raid se termine ou se rouvre depuis le site.\n")
+        return _manage(db, raid, user, True, t("❌ Un raid se termine ou se rouvre depuis le site.\n"))
     if status == "open" and raid.lock_at and now_local() >= raid.lock_at:
         raid.lock_at = None  # sinon le raid se reverrouillerait aussitôt
     changed = services.set_status(db, raid, status)
@@ -353,20 +364,20 @@ def _manage_status(db: Session, raid: Raid, user: User, status: str) -> dict:
     if changed:
         services.status_changed(raid)
     raid = services.load_raid(db, raid.public_id)
-    return _manage(db, raid, user, True, "✅ Réserves verrouillées.\n" if status == "locked" else "✅ Réserves rouvertes.\n")
+    return _manage(db, raid, user, True, t("✅ Réserves verrouillées.\n") if status == "locked" else t("✅ Réserves rouvertes.\n"))
 
 
 def _manage_remind(db: Session, raid: Raid, user: User) -> dict:
     if not user.is_officer:
-        return _say("Cette action est réservée aux officiers.", update=True)
+        return _say(t("Cette action est réservée aux officiers."), update=True)
     if raid.status != "open":
-        return _manage(db, raid, user, True, "❌ Les réserves ne sont plus ouvertes.\n")
+        return _manage(db, raid, user, True, t("❌ Les réserves ne sont plus ouvertes.\n"))
     count = len(notify._missing(raid))
     raid.reminded_at = now_local()
     audit(db, user, "raid.rappel", f"{raid.title} (depuis Discord)")
     db.commit()
     notify.send_reminder(raid)
-    return _manage(db, raid, user, True, f"✅ Rappel envoyé en privé à {count} inscrit(s) sans réserve.\n")
+    return _manage(db, raid, user, True, t("✅ Rappel envoyé en privé à {count} inscrit(s) sans réserve.\n", count=count))
 
 
 def _cmd_bonus(db: Session, user: User) -> dict:
@@ -378,14 +389,15 @@ def _cmd_bonus(db: Session, user: User) -> dict:
         if b["instance"] is not instance:
             instance = b["instance"]
             lines.append(f"**{instance.name}**")
-        name = b["item"].name if b["item"] else "objet inconnu"
-        after = "plafond atteint" if b["capped"] else f"+{b['next']} si tu le rates encore"
+        name = b["item"].name if b["item"] else t("objet inconnu")
+        after = t("plafond atteint") if b["capped"] else t("+{next} si tu le rates encore", next=b['next'])
         lines.append(f"• {name} : **+{b['bonus']}** ({b['attempts']} raid(s) sans l'obtenir) → {after}"
                      + (f" — {b['character'].name}" if several else ""))
     if not lines:
-        return _say("Tu n'as aucun bonus en cours. Il naît quand tu réserves un objet sans l'obtenir, et grandit à chaque "
-                    "raid où tu le réserves de nouveau.")
-    lines.append("Le bonus s'ajoute à ton jet quand l'objet tombe. Réserve le même objet à chaque raid pour le garder.")
+        return _say(t("Tu n'as aucun bonus en cours. Il naît quand tu réserves un objet sans l'obtenir, et grandit à "
+                      "chaque raid où tu le réserves de nouveau."))
+    lines.append(t("Le bonus s'ajoute à ton jet quand l'objet tombe. Réserve le même objet à chaque raid pour le "
+                   "garder."))
     return _say("\n".join(lines))
 
 
@@ -398,12 +410,13 @@ def _add_character(user_id: int, token: str, name: str, wow_class: str, role: st
         user = db.get(User, user_id)
         result = services.create_character(db, user, name, wow_class, role)
         if not result.ok:
-            if not wow_class and "classe" in result.message:
+            if not wow_class and result.need_class:
                 # Armurerie muette : on demande la classe ici même, sans faire retaper le nom.
                 name = " ".join(name.split())[:64]
                 options = [{"label": label, "value": key} for key, label in CLASSES.items()]
-                bot.followup(token, f"**{notify._clean(name)}** n'est pas (encore) dans l'armurerie. Quelle est sa classe ?",
-                             [_row(_select(f"pc:{pid}:{name}", "Choisir la classe", options))])
+                bot.followup(token, t("**{name}** n'est pas (encore) dans l'armurerie. Quelle est sa classe ?",
+                                      name=notify._clean(name)),
+                             [_row(_select(f"pc:{pid}:{name}", t("Choisir la classe"), options))])
             else:
                 bot.followup(token, f"❌ {result.message}")
             return
@@ -414,7 +427,7 @@ def _add_character(user_id: int, token: str, name: str, wow_class: str, role: st
             return
         raids = services.open_raids(db)
         rows = [_row(*[bot._button(f"S'inscrire : {r.title}"[:80], f"su:{r.public_id}", 3) for r in raids[:3]])] if raids else []
-        bot.followup(token, f"✅ {result.message}" + ("\nInscris-toi au prochain raid :" if raids else ""), rows)
+        bot.followup(token, f"✅ {result.message}" + (t("\nInscris-toi au prochain raid :") if raids else ""), rows)
 
 
 # ---------- Inscription ----------
@@ -428,39 +441,42 @@ def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, r
         return _say(f"❌ {result.message}", update=update)
     raid = services.load_raid(db, raid.public_id)
     entry = next(s for s in raid.signups if s.character_id == character.id)
-    text = (f"✅ **{character.name}** est inscrit à **{notify._clean(raid.title)}** en {ROLES[entry.role]}."
-            if entry.status != "bench" else f"🪑 **{character.name}** reste sur le banc (décision d'un officier).")
+    text = (t("✅ **{character}** est inscrit à **{raid}** en {role}.",
+              character=character.name, raid=notify._clean(raid.title), role=ROLES[entry.role])
+            if entry.status != "bench" else t("🪑 **{character}** reste sur le banc (décision d'un officier).",
+                                              character=character.name))
     pid = raid.public_id
     roles = _row(*[bot._button(label, f"ro:{pid}:{character.id}:{key}", 1 if key == entry.role else 2)
                    for key, label in ROLES.items()])
     ms = is_ms_os(raid)
     memo = {"rows": [], "suggest": None} if ms else services.memory(db, raid, character)
-    actions = [] if ms else [bot._button("Réserver", f"rv:{pid}", 2 if memo["suggest"] else 3, raid.status != "open"),
-                             bot._button("Mes réserves", f"mr:{pid}")]
+    actions = [] if ms else [bot._button(t("Réserver"), f"rv:{pid}", 2 if memo["suggest"] else 3, raid.status != "open"),
+                             bot._button(t("Mes réserves"), f"mr:{pid}")]
     from .models import SPECS
     specs = SPECS.get(character.wow_class, {})
     rows = [roles]
     if specs:
-        options = [{"label": label, "value": key, "description": f"Rôle : {ROLES[role]}", "default": character.spec == key}
+        options = [{"label": label, "value": key, "description": t("Rôle : {role}", role=ROLES[role]), "default": character.spec == key}
                    for key, (label, role) in specs.items()]
-        rows.append(_row(_select(f"sp:{pid}:{character.id}", "Ta spécialisation", options)))
-    text += ("\nChange de rôle ci-dessous si besoin." if character.spec or not specs
-             else "\nChoisis ta **spécialisation** ci-dessous : elle s'affiche dans l'annonce et règle ton rôle.")
+        rows.append(_row(_select(f"sp:{pid}:{character.id}", t("Ta spécialisation"), options)))
+    text += (t("\nChange de rôle ci-dessous si besoin.") if character.spec or not specs
+             else t("\nChoisis ta **spécialisation** ci-dessous : elle s'affiche dans l'annonce et règle ton rôle."))
     if memo["rows"] and raid.status == "open":
-        text += "\nTes bonus ici : " + ", ".join(f"{r['item'].name} **+{r['bonus']}**" for r in memo["rows"][:5])
+        text += t("\nTes bonus ici : ") + ", ".join(f"{r['item'].name} **+{r['bonus']}**" for r in memo["rows"][:5])
     if memo["suggest"]:
         names = ", ".join(item.name for item, won in memo["last"]["items"] if item.id in memo["suggest"])
-        text += f"\nLa dernière fois tu avais réservé : {names}."
-        actions.insert(0, bot._button("Reprendre mes réserves", f"rl:{pid}", 3))
+        text += t("\nLa dernière fois tu avais réservé : {names}.", names=names)
+        actions.insert(0, bot._button(t("Reprendre mes réserves"), f"rl:{pid}", 3))
     if ms:
-        text += "\nButin en **MS > OS +1** : rien à réserver, ta spé principale passe avant ta spé secondaire."
+        text += t("\nButin en **MS > OS +1** : rien à réserver, ta spé principale passe avant ta spé secondaire.")
     return _say(text, [*rows, _row(*actions)] if actions else rows, update)
 
 
 def _no_reserve(raid: Raid, update: bool = False) -> dict:
-    return _say(f"**{notify._clean(raid.title)}** se joue en **MS > OS +1** : pas de réserve à poser. Le butin va "
-                "d'abord à la spé principale, puis au plus petit compteur +1 de la soirée.",
-                [_row(bot._link("Règles du raid", f"{_site()}/raids/{raid.public_id}/regles"))], update)
+    return _say(t("**{raid}** se joue en **MS > OS +1** : pas de réserve à poser. Le butin va d'abord à la spé "
+                  "principale, puis au plus petit compteur +1 de la soirée.",
+                  raid=notify._clean(raid.title)),
+                [_row(bot._link(t("Règles du raid"), f"{_site()}/raids/{raid.public_id}/regles"))], update)
 
 
 def _decline(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
@@ -468,11 +484,12 @@ def _decline(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
     entry = next((s for s in raid.signups if s.character_id in mine), None)
     character = entry.character if entry else services.main_character(user)
     if not character:
-        return _say("C'est noté : tu n'as pas de personnage, donc pas d'inscription à annuler.", update=update)
+        return _say(t("C'est noté : tu n'as pas de personnage, donc pas d'inscription à annuler."), update=update)
     result = services.sign_up(db, raid, character, user, status="declined")
     if not result.ok:
         return _say(f"❌ {result.message}", update=update)
-    return _say(f"👋 **{character.name}** est noté absent pour **{notify._clean(raid.title)}**.",
+    return _say(t("👋 **{character}** est noté absent pour **{raid}**.",
+                  character=character.name, raid=notify._clean(raid.title)),
                 [_row(bot._button("Finalement, je viens", f"su:{raid.public_id}", 3))], update)
 
 
@@ -489,14 +506,14 @@ def _signed_character(db: Session, raid: Raid, user: User) -> tuple[Character | 
     result = services.sign_up(db, raid, character, user)
     if not result.ok:
         return None, result.message
-    return character, f"Tu n'étais pas inscrit : **{character.name}** vient de l'être.\n"
+    return character, t("Tu n'étais pas inscrit : **{character}** vient de l'être.\n", character=character.name)
 
 
 def _add_reserve(db: Session, raid: Raid, user: User, item_id: str, update: bool = False) -> dict:
     if raid.status != "open":
-        return _say("❌ Les réserves de ce raid sont verrouillées.", update=update)
+        return _say(t("❌ Les réserves de ce raid sont verrouillées."), update=update)
     if not item_id.isdigit():
-        return _say("❌ Choisis l'objet dans la liste que Discord propose pendant la saisie.", update=update)
+        return _say(t("❌ Choisis l'objet dans la liste que Discord propose pendant la saisie."), update=update)
     character, note = _signed_character(db, raid, user)
     if not character:
         return _say(f"❌ {note}", update=update) if note else _no_character(raid.public_id, update)
@@ -504,19 +521,20 @@ def _add_reserve(db: Session, raid: Raid, user: User, item_id: str, update: bool
     current = [r.item_id for r in sorted(raid.reserves, key=lambda r: r.id) if r.character_id == character.id]
     rules = effective_rules(db, raid)
     if len(current) >= rules.tokens_per_raid:
-        return _reserves_view(db, raid, character, f"❌ Tes {rules.tokens_per_raid} jeton(s) sont déjà posés : "
-                              "retires-en un avant d'en poser un autre.\n", update)
+        return _reserves_view(db, raid, character, t("❌ Tes {tokens_per_raid} jeton(s) sont déjà posés : retires-en un "
+                                                     "avant d'en poser un autre.\n",
+                                                     tokens_per_raid=rules.tokens_per_raid), update)
     result = services.save_reserves(db, raid, character, user, current + [int(item_id)])
     raid = services.load_raid(db, raid.public_id)
-    head = note + ("✅ Jeton posé.\n" if result.ok else f"❌ {result.message}\n")
+    head = note + (t("✅ Jeton posé.\n") if result.ok else f"❌ {result.message}\n")
     return _reserves_view(db, raid, character, head, update)
 
 
 def _my_reserves(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
     signup = services.active_signup(raid, user)
     if not signup:
-        return _say(f"Tu n'es pas inscrit à **{notify._clean(raid.title)}**. Inscris-toi avec `/inscription` "
-                    "ou le bouton sous l'annonce.", update=update)
+        return _say(t("Tu n'es pas inscrit à **{raid}**. Inscris-toi avec `/inscription` ou le bouton sous l'annonce.",
+                      raid=notify._clean(raid.title)), update=update)
     return _reserves_view(db, raid, signup.character, "", update)
 
 
@@ -530,32 +548,33 @@ def _reserves_view(db: Session, raid: Raid, character: Character, head: str = ""
     for r in mine:
         b = bonus.get(r.item_id)
         more = "" if not b else (f" — bonus **+{b['bonus']}**"
-                                 + ("" if b["capped"] or raid.status == "done" else f" (+{b['next']} si tu le rates encore)"))
+                                 + ("" if b["capped"] or raid.status == "done" else t(" (+{next} si tu le rates encore)",
+                                                                                      next=b['next'])))
         lines.append(f"• {r.item.name}{more}")
     if not mine:
-        lines.append("Aucune réserve pour l'instant.")
+        lines.append(t("Aucune réserve pour l'instant."))
     if memo["forgotten"]:
-        lost = ("repart de zéro si tu viens sans le réserver" if rules.on_change == "reset"
-                else "reste en banque sans grandir")
-        lines.append("⚠️ Bonus non repris : " + ", ".join(f"{r['item'].name} (+{r['bonus']})" for r in memo["forgotten"][:5])
+        lost = (t("repart de zéro si tu viens sans le réserver") if rules.on_change == "reset"
+                else t("reste en banque sans grandir"))
+        lines.append(t("⚠️ Bonus non repris : ") + ", ".join(f"{r['item'].name} (+{r['bonus']})" for r in memo["forgotten"][:5])
                      + f". Un bonus {lost}.")
     opened = raid.status == "open"
     if not opened:
-        lines.append("🔒 Les réserves sont verrouillées.")
+        lines.append(t("🔒 Les réserves sont verrouillées."))
     pid = raid.public_id
     rows = []
     if mine and opened:
         rows.append(_row(*[bot._button(f"Retirer {r.item.name}", f"rm:{pid}:{r.id}", 4) for r in mine[:5]]))
     if memo["suggest"]:
-        rows.append(_row(bot._button("Reprendre mes réserves du dernier raid", f"rl:{pid}", 3)))
-    rows.append(_row(bot._button("Ajouter une réserve", f"rv:{pid}", 3, not opened or len(mine) >= rules.tokens_per_raid),
-                     bot._link("Table de butin complète", f"{_site()}/raids/{pid}#reserves")))
+        rows.append(_row(bot._button(t("Reprendre mes réserves du dernier raid"), f"rl:{pid}", 3)))
+    rows.append(_row(bot._button(t("Ajouter une réserve"), f"rv:{pid}", 3, not opened or len(mine) >= rules.tokens_per_raid),
+                     bot._link(t("Table de butin complète"), f"{_site()}/raids/{pid}#reserves")))
     return _say("\n".join(lines), rows, update)
 
 
 def _boss_menu(db: Session, raid: Raid, user: User, update: bool) -> dict:
     if raid.status != "open":
-        return _say("❌ Les réserves de ce raid sont verrouillées.", update=update)
+        return _say(t("❌ Les réserves de ce raid sont verrouillées."), update=update)
     character, note = _signed_character(db, raid, user)
     if not character:
         return _say(f"❌ {note}", update=update) if note else _no_character(raid.public_id, update)
@@ -565,16 +584,17 @@ def _boss_menu(db: Session, raid: Raid, user: User, update: bool) -> dict:
         if boss not in bosses:
             bosses.append(boss)
     if not bosses:
-        return _say(f"{note}La table de butin de ce raid est vide pour l'instant. Regarde sur {_site()}/raids/{raid.public_id}",
+        return _say(t("{note}La table de butin de ce raid est vide pour l'instant. Regarde sur {site}/raids/{public_id}",
+                      note=note, site=_site(), public_id=raid.public_id),
                     update=update)
     options = [{"label": (boss or "Autres")[:100], "value": str(i)} for i, boss in enumerate(bosses)]
     starred = {r["item"].id for r in services.memory(db, raid, character)["forgotten"]}
     if starred:
-        options = [{"label": "⭐ Mes objets à bonus", "value": "b",
-                    "description": "Ceux où ta chance a déjà grandi"}] + options[:24]
-    return _say(f"{note}**{notify._clean(raid.title)}** — {character.name}\nSur quel boss tombe l'objet ? "
-                "(ou tape `/reserve` et quelques lettres du nom)",
-                [_row(_select(f"rvb:{raid.public_id}", "Choisir un boss", options))], update)
+        options = [{"label": t("⭐ Mes objets à bonus"), "value": "b",
+                    "description": t("Ceux où ta chance a déjà grandi")}] + options[:24]
+    return _say(t("{note}**{raid}** — {character}\nSur quel boss tombe l'objet ? (ou tape `/reserve` et quelques "
+                  "lettres du nom)", note=note, raid=notify._clean(raid.title), character=character.name),
+                [_row(_select(f"rvb:{raid.public_id}", t("Choisir un boss"), options))], update)
 
 
 def _item_menu(db: Session, raid: Raid, user: User, boss_index: int | str, page: int) -> dict:
@@ -588,7 +608,7 @@ def _item_menu(db: Session, raid: Raid, user: User, boss_index: int | str, page:
             bosses.append(boss)
     bonus = {i: b.bonus for i, b in character_bonuses(db, raid, character, rules).items()} if character else {}
     if boss_index == "b":
-        boss = "⭐ Mes objets à bonus"
+        boss = t("⭐ Mes objets à bonus")
         items = sorted({item.id: item for _, item in reservable if bonus.get(item.id)}.values(), key=lambda i: -bonus[i.id])
     elif boss_index >= len(bosses):
         return _boss_menu(db, raid, user, True)
@@ -602,11 +622,11 @@ def _item_menu(db: Session, raid: Raid, user: User, boss_index: int | str, page:
                 "value": str(item.id), "description": (item.slot or "")[:100] or None} for item in chunk]
     options = [{k: v for k, v in o.items() if v is not None} for o in options]
     if len(items) > (page + 1) * PAGE:
-        options.append({"label": "Suite de la liste…", "value": f"p{page + 1}"})
+        options.append({"label": t("Suite de la liste…"), "value": f"p{page + 1}"})
     pid = raid.public_id
-    return _say(f"**{boss or 'Autres'}** — quel objet réserver ?",
-                [_row(_select(f"rvi:{pid}:{boss_index}:{page}", "Choisir un objet", options)),
-                 _row(bot._button("← Changer de boss", f"rv:{pid}"), bot._button("Mes réserves", f"mr:{pid}"))], True)
+    return _say(t("**{autres}** — quel objet réserver ?", autres=boss or 'Autres'),
+                [_row(_select(f"rvi:{pid}:{boss_index}:{page}", t("Choisir un objet"), options)),
+                 _row(bot._button(t("← Changer de boss"), f"rv:{pid}"), bot._button(t("Mes réserves"), f"mr:{pid}"))], True)
 
 
 def _boss_ref(value: str) -> int | str:
@@ -620,10 +640,10 @@ def _retake(db: Session, raid: Raid, user: User, update: bool) -> dict:
         return _my_reserves(db, raid, user, update)
     suggest = services.memory(db, raid, signup.character)["suggest"]
     if not suggest:
-        return _reserves_view(db, raid, signup.character, "Rien à reprendre : tes réserves sont déjà posées.\n", update)
+        return _reserves_view(db, raid, signup.character, t("Rien à reprendre : tes réserves sont déjà posées.\n"), update)
     result = services.save_reserves(db, raid, signup.character, user, suggest)
     raid = services.load_raid(db, raid.public_id)
-    head = "✅ Réserves du dernier raid reprises.\n" if result.ok else f"❌ {result.message}\n"
+    head = t("✅ Réserves du dernier raid reprises.\n") if result.ok else f"❌ {result.message}\n"
     return _reserves_view(db, raid, signup.character, head, update)
 
 
@@ -634,12 +654,12 @@ def _remove_reserve(db: Session, raid: Raid, user: User, reserve_id: str) -> dic
         return _my_reserves(db, raid, user, True)
     character = entry.character
     if raid.status != "open":
-        return _reserves_view(db, raid, character, "❌ Les réserves sont verrouillées.\n", True)
+        return _reserves_view(db, raid, character, t("❌ Les réserves sont verrouillées.\n"), True)
     db.delete(entry)
     db.commit()
     notify.raid_touched(raid)
     raid = services.load_raid(db, raid.public_id)
-    return _reserves_view(db, raid, character, "🗑️ Jeton retiré.\n", True)
+    return _reserves_view(db, raid, character, t("🗑️ Jeton retiré.\n"), True)
 
 
 # ---------- Boutons et menus ----------
@@ -661,7 +681,7 @@ def _component(db: Session, user: User, data: dict) -> dict:
         return _raid_panel(db, services.load_raid(db, values[0]) if values else None, user, update)
     raid = services.load_raid(db, parts[0]) if parts and parts[0] else None
     if not raid:
-        return _say("Ce raid n'existe plus.", update=update)
+        return _say(t("Ce raid n'existe plus."), update=update)
     if action == "su":
         if not user.characters:
             return _character_modal(raid.public_id)  # première fois : le nom du personnage, puis l'inscription suit
@@ -671,8 +691,8 @@ def _component(db: Session, user: User, data: dict) -> dict:
         usual = services.usual_character(db, user)  # présélectionné : celui de la dernière inscription
         options = [{"label": c.name[:100], "value": str(c.id), "description": CLASSES.get(c.wow_class, "")[:100],
                     "default": c.id == usual.id} for c in user.characters[:25]]
-        return _say(f"Avec quel personnage t'inscrire à **{notify._clean(raid.title)}** ?",
-                    [_row(_select(f"suc:{raid.public_id}", "Choisir un personnage", options))], update)
+        return _say(t("Avec quel personnage t'inscrire à **{raid}** ?", raid=notify._clean(raid.title)),
+                    [_row(_select(f"suc:{raid.public_id}", t("Choisir un personnage"), options))], update)
     if action == "suc":
         return _sign_up(db, raid, user, _own(user, values[0] if values else None), update=True)
     if action == "ro" and len(parts) == 3:
@@ -709,4 +729,4 @@ def _component(db: Session, user: User, data: dict) -> dict:
         return _manage_status(db, raid, user, parts[1])
     if action == "gr":
         return _manage_remind(db, raid, user)
-    return _say("Action inconnue.", update=update)
+    return _say(t("Action inconnue."), update=update)

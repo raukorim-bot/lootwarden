@@ -1,41 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Bonus{% endblock %}
+{% block title %}{{ _("Bonus") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Bonus en cours</h1><div class="sub">Calculés avec les règles actuelles de la guilde, à partir des raids terminés et des corrections.</div></div>
-  <form method="get" class="inline"><select name="instance" data-autosubmit aria-label="Instance">{% for i in instances %}<option value="{{ i.slug }}" {{ 'selected' if current and i.id == current.id }}>{{ i.name }}</option>{% endfor %}</select><button class="btn" data-autosubmit-hide>Voir</button></form></div>
+<div class="head"><div><h1>{{ _("Bonus en cours") }}</h1><div class="sub">{{ _("Calculés avec les règles actuelles de la guilde, à partir des raids terminés et des corrections.") }}</div></div>
+  <form method="get" class="inline"><select name="instance" data-autosubmit aria-label="{{ _("Instance") }}">{% for i in instances %}<option value="{{ i.slug }}" {{ 'selected' if current and i.id == current.id }}>{{ i.name }}</option>{% endfor %}</select><button class="btn" data-autosubmit-hide>{{ _("Voir") }}</button></form></div>
 {% include "_admin_nav.html" %}
 <div class="grid cols">
   <div class="panel">
-    <h2>{{ current.name if current else "Aucune instance" }}</h2>
+    <h2>{{ current.name if current else _("Aucune instance") }}</h2>
     <div class="scroll"><table>
-      <thead><tr><th>Personnage</th><th>Objet</th><th>Tentatives</th><th>Bonus</th></tr></thead>
+      <thead><tr><th>{{ _("Personnage") }}</th><th>{{ _("Objet") }}</th><th>{{ _("Tentatives") }}</th><th>{{ _("Bonus") }}</th></tr></thead>
       <tbody>
       {% for c, item, b in rows %}
       <tr><td>{{ char(c) }}</td><td>{{ item_link(item) }}</td><td>{{ b.attempts }}</td><td><span class="tag bonus">+{{ b.bonus }}</span></td></tr>
-      {% else %}<tr><td colspan="4" class="muted">Aucun bonus en cours dans cette instance.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="4" class="muted">{{ _("Aucun bonus en cours dans cette instance.") }}</td></tr>{% endfor %}
       </tbody>
     </table></div>
   </div>
   <div>
     <div class="panel">
-      <h2>Corriger un bonus</h2>
+      <h2>{{ _("Corriger un bonus") }}</h2>
       <form method="post" action="/admin/bonus">{{ csrf_field() }}
         <input type="hidden" name="instance" value="{{ current.slug if current }}">
-        <div class="field"><label for="bonus_character">Personnage</label><select id="bonus_character" name="character_id" required data-combo="Tapez le nom du personnage"><option value="">Choisir…</option>{% for c in characters %}<option value="{{ c.id }}">{{ c.name }} ({{ CLASSES.get(c.wow_class, '') }})</option>{% endfor %}</select></div>
-        <div class="field"><label for="bonus_item">Objet</label><select id="bonus_item" name="item_id" required data-combo="Tapez le nom de l'objet"><option value="">Choisir…</option>{% for i in items %}<option value="{{ i.id }}">{{ i.name }}</option>{% endfor %}</select></div>
-        <div class="field"><label for="admin_bonus_attempts">Tentatives</label><input id="admin_bonus_attempts" name="attempts" type="number" min="0" max="50" value="1" required>
-          <div class="help">Nombre de raids passés sans obtenir l'objet. 0 remet le bonus à zéro. Les raids suivants continuent de compter à partir de là.</div></div>
-        <div class="field"><label for="admin_bonus_note">Motif</label><input id="admin_bonus_note" name="note" maxlength="200" placeholder="Reprise de l'ancien tableau, erreur de saisie…"></div>
-        <button class="btn gold">Enregistrer la correction</button>
+        <div class="field"><label for="bonus_character">{{ _("Personnage") }}</label><select id="bonus_character" name="character_id" required data-combo="{{ _("Tapez le nom du personnage") }}"><option value="">{{ _("Choisir…") }}</option>{% for c in characters %}<option value="{{ c.id }}">{{ c.name }} ({{ CLASSES.get(c.wow_class, '') }})</option>{% endfor %}</select></div>
+        <div class="field"><label for="bonus_item">{{ _("Objet") }}</label><select id="bonus_item" name="item_id" required data-combo="{{ _("Tapez le nom de l'objet") }}"><option value="">{{ _("Choisir…") }}</option>{% for i in items %}<option value="{{ i.id }}">{{ i.name }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="admin_bonus_attempts">{{ _("Tentatives") }}</label><input id="admin_bonus_attempts" name="attempts" type="number" min="0" max="50" value="1" required>
+          <div class="help">{{ _("Nombre de raids passés sans obtenir l'objet. 0 remet le bonus à zéro. Les raids suivants continuent de compter à partir de là.") }}</div></div>
+        <div class="field"><label for="admin_bonus_note">{{ _("Motif") }}</label><input id="admin_bonus_note" name="note" maxlength="200" placeholder="{{ _("Reprise de l'ancien tableau, erreur de saisie…") }}"></div>
+        <button class="btn gold">{{ _("Enregistrer la correction") }}</button>
       </form>
     </div>
     <div class="panel">
-      <h2>Corrections enregistrées</h2>
+      <h2>{{ _("Corrections enregistrées") }}</h2>
       {% for a in adjustments %}
       <div class="loot-row"><div class="grow">{{ char(a.character) }} — {{ item_link(a.item) }}<br>
-        <span class="muted small">{{ a.attempts }} tentative(s) · {{ a.created_at|dt }}{% if a.note %} · {{ a.note }}{% endif %}</span></div>
-        <form method="post" action="/admin/bonus/{{ a.id }}/supprimer" class="inline" data-confirm="Retirer cette correction ?">{{ csrf_field() }}<input type="hidden" name="instance" value="{{ current.slug }}"><button class="btn small ghost danger">✕</button></form></div>
-      {% else %}<p class="muted">Aucune correction.</p>{% endfor %}
+        <span class="muted small">{{ _("{n} tentative(s)", n=a.attempts) }} · {{ a.created_at|dt }}{% if a.note %} · {{ a.note }}{% endif %}</span></div>
+        <form method="post" action="/admin/bonus/{{ a.id }}/supprimer" class="inline" data-confirm="{{ _("Retirer cette correction ?") }}">{{ csrf_field() }}<input type="hidden" name="instance" value="{{ current.slug }}"><button class="btn small ghost danger">✕</button></form></div>
+      {% else %}<p class="muted">{{ _("Aucune correction.") }}</p>{% endfor %}
     </div>
   </div>
 </div>

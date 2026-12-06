@@ -15,6 +15,7 @@ from . import external, notify
 from .config import get_settings
 from .deps import now_local
 from .engine import character_bonuses, current_bonuses, raid_bonuses
+from .i18n import t
 from .models import (
     CLASSES,
     ROLES,
@@ -42,6 +43,7 @@ class Result:
     message: str
     warnings: list[str] = field(default_factory=list)
     character: Character | None = None
+    need_class: bool = False  # création refusée faute de classe : la demander
 
 
 # ---------- Comptes ----------
@@ -82,25 +84,25 @@ def can_raid(user: User) -> bool:
 def create_character(db: Session, user: User, name: str, wow_class: str = "", role: str = "") -> Result:
     name = " ".join(name.split())[:64]
     if not external.character_slug(name):
-        return Result(False, "Indiquez le nom du personnage.")
+        return Result(False, t("Indiquez le nom du personnage."))
     if len(user.characters) >= MAX_CHARACTERS and not user.is_officer:
-        return Result(False, f"{MAX_CHARACTERS} personnages au plus par joueur.")
+        return Result(False, t("{max_characters} personnages au plus par joueur.", max_characters=MAX_CHARACTERS))
     found, warnings = None, []
     try:
         found = external.blizzard_character(name)
     except Exception:
-        warnings.append("L'armurerie ne répond pas : personnage enregistré à la main.")
+        warnings.append(t("L'armurerie ne répond pas : personnage enregistré à la main."))
     if found:
         name = found["name"]
         wow_class = found["wow_class"] or wow_class
     if wow_class not in CLASSES:
         if get_settings().blizzard_ready:
-            return Result(False, "Personnage introuvable dans l'armurerie (il doit être niveau 10 et s'être "
-                                 "déconnecté). Choisissez sa classe pour l'ajouter à la main.", warnings)
-        return Result(False, "Choisissez la classe du personnage.", warnings)
+            return Result(False, t("Personnage introuvable dans l'armurerie (il doit être niveau 10 et s'être "
+                                   "déconnecté). Choisissez sa classe pour l'ajouter à la main."), warnings, need_class=True)
+        return Result(False, t("Choisissez la classe du personnage."), warnings, need_class=True)
     key = external.character_slug(name)
     if db.scalar(select(Character.id).where(Character.name_key == key)):
-        return Result(False, "Ce personnage est déjà enregistré.", warnings)
+        return Result(False, t("Ce personnage est déjà enregistré."), warnings)
     character = Character(
         user_id=user.id, name=name, name_key=key, wow_class=wow_class, role=role if role in ROLES else "melee",
         is_main=not user.characters, source="blizzard" if found else "manual",
@@ -110,7 +112,7 @@ def create_character(db: Session, user: User, name: str, wow_class: str = "", ro
     db.add(character)
     db.commit()
     db.expire(user, ["characters"])
-    return Result(True, f"{name} ajouté" + (" depuis l'armurerie." if found else "."), warnings, character)
+    return Result(True, t("{name} ajouté", name=name) + (" depuis l'armurerie." if found else "."), warnings, character)
 
 
 def set_spec(db: Session, character: Character, spec: str, raid: Raid | None = None) -> bool:
@@ -206,14 +208,14 @@ def absences_on(db: Session, day: date) -> dict[int, Absence]:
 def declare_absence(db: Session, user: User, starts_on: date | None, ends_on: date | None, note: str = "") -> Result:
     """Enregistre la période et note le joueur absent des raids à venir qui tombent dedans."""
     if not starts_on:
-        return Result(False, "Indiquez au moins la date de début.")
+        return Result(False, t("Indiquez au moins la date de début."))
     ends_on = ends_on or starts_on
     if ends_on < starts_on:
-        return Result(False, "La date de fin est avant la date de début.")
+        return Result(False, t("La date de fin est avant la date de début."))
     if ends_on < now_local().date():
-        return Result(False, "Cette période est déjà passée.")
+        return Result(False, t("Cette période est déjà passée."))
     if (ends_on - starts_on).days > 366:
-        return Result(False, "Une absence dure un an au plus : au-delà, voyez avec un officier.")
+        return Result(False, t("Une absence dure un an au plus : au-delà, voyez avec un officier."))
     db.add(Absence(user_id=user.id, starts_on=starts_on, ends_on=ends_on, note=note.strip()[:200]))
     mine = {c.id for c in user.characters}
     touched = []
@@ -226,8 +228,8 @@ def declare_absence(db: Session, user: User, starts_on: date | None, ends_on: da
     db.commit()
     for raid in touched:
         notify.raid_touched(raid)
-    extra = f" Vous êtes noté absent de {len(touched)} raid(s) déjà prévu(s)." if touched else ""
-    return Result(True, f"Absence enregistrée.{extra}")
+    extra = t(" Vous êtes noté absent de {touched} raid(s) déjà prévu(s).", touched=len(touched)) if touched else ""
+    return Result(True, t("Absence enregistrée.{extra}", extra=extra))
 
 
 # ---------- Équité et proposition de roster ----------
@@ -361,12 +363,12 @@ def player_state(db: Session, raid: Raid, user: User) -> dict:
 def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: str = "", status: str = "signed",
             note: str | None = None) -> Result:
     if raid.status == "done" and not actor.is_officer:
-        return Result(False, "Ce raid est terminé.")
+        return Result(False, t("Ce raid est terminé."))
     if status != "declined" and not can_raid(actor):
-        return Result(False, NOT_A_RAIDER)
+        return Result(False, t(NOT_A_RAIDER))
     known = next((s for s in raid.signups if s.character_id == character.id), None)
     if raid.roster_at and not actor.is_officer and status != "declined" and (not known or known.status == "declined"):
-        return Result(False, "Le roster de ce raid est bouclé : demandez une place à un officier.")
+        return Result(False, t("Le roster de ce raid est bouclé : demandez une place à un officier."))
     rules = effective_rules(db, raid)
     if rules.one_char_per_user:
         for other in list(raid.signups):
@@ -500,34 +502,35 @@ def loot_items(db: Session, raid: Raid) -> dict[int, Item]:
 def reserve_error(raid: Raid, character: Character, item_ids: list[int], rules: Rules, items: dict[int, Item]) -> str | None:
     """Première règle enfreinte par cette liste de jetons, ou None si elle est acceptable."""
     if len(item_ids) > rules.tokens_per_raid:
-        return f"{rules.tokens_per_raid} jeton(s) au plus par raid."
+        return t("{tokens_per_raid} jeton(s) au plus par raid.", tokens_per_raid=rules.tokens_per_raid)
     hard = {h.item_id for h in raid.hard_reserves}
     for item_id, count in Counter(item_ids).items():
         item = items.get(item_id)
         if not item:
-            return "Objet absent de la table de butin de ce raid."
+            return t("Objet absent de la table de butin de ce raid.")
         if item_id in hard:
-            return f"{item.name} est en réserve ferme."
+            return t("{item} est en réserve ferme.", item=item.name)
         if count > rules.max_same_item:
-            return f"{item.name} : {rules.max_same_item} jeton(s) au plus sur un même objet."
+            return t("{item} : {max_same_item} jeton(s) au plus sur un même objet.",
+                     item=item.name, max_same_item=rules.max_same_item)
         if rules.class_restriction and item.class_keys and character.wow_class not in item.class_keys:
-            return f"{item.name} est réservé à d'autres classes."
+            return t("{item} est réservé à d'autres classes.", item=item.name)
         if rules.max_chars_per_item:
             holders = {r.character_id for r in raid.reserves if r.item_id == item_id and r.character_id != character.id}
             if len(holders) >= rules.max_chars_per_item:
-                return f"{item.name} a déjà atteint son nombre maximal de réservations."
+                return t("{item} a déjà atteint son nombre maximal de réservations.", item=item.name)
     return None
 
 
 def save_reserves(db: Session, raid: Raid, character: Character, actor: User, item_ids: list[int]) -> Result:
     """Remplace les jetons du personnage par cette liste, si les règles du raid l'acceptent."""
     if raid.status != "open" and not actor.is_officer:
-        return Result(False, "Les réserves sont verrouillées.")
+        return Result(False, t("Les réserves sont verrouillées."))
     if not any(s.character_id == character.id and s.status != "declined" for s in raid.signups):
-        return Result(False, "Inscrivez d'abord ce personnage au raid.")
+        return Result(False, t("Inscrivez d'abord ce personnage au raid."))
     rules = effective_rules(db, raid)
     if rules.loot_mode == "ms_os":
-        return Result(False, "Ce raid se joue en MS > OS +1 : il n'y a pas de réserve à poser.")
+        return Result(False, t("Ce raid se joue en MS > OS +1 : il n'y a pas de réserve à poser."))
     error = reserve_error(raid, character, item_ids, rules, loot_items(db, raid))
     if error:
         return Result(False, error)
@@ -538,4 +541,5 @@ def save_reserves(db: Session, raid: Raid, character: Character, actor: User, it
     db.commit()
     db.expire(raid)
     notify.raid_touched(raid)
-    return Result(True, f"Réserves de {character.name} enregistrées ({len(item_ids)}/{rules.tokens_per_raid}).")
+    return Result(True, t("Réserves de {character} enregistrées ({item_ids}/{tokens_per_raid}).",
+                          character=character.name, item_ids=len(item_ids), tokens_per_raid=rules.tokens_per_raid))

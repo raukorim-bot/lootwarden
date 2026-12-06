@@ -1,52 +1,52 @@
 {% extends "base.html" %}
-{% block title %}Personnages{% endblock %}
+{% block title %}{{ _("Personnages") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Mes personnages</h1>
-  <div class="sub"><a href="/moi">← ma fiche</a></div>
-  <div class="sub">{% if blizzard %}Le nom est cherché dans l'armurerie de WoW: Forever (personnage de niveau 10 au moins, déjà déconnecté une fois).{% else %}L'armurerie n'est pas encore branchée : saisie manuelle.{% endif %}</div></div></div>
+<div class="head"><div><h1>{{ _("Mes personnages") }}</h1>
+  <div class="sub"><a href="/moi">{{ _("← ma fiche") }}</a></div>
+  <div class="sub">{% if blizzard %}{{ _("Le nom est cherché dans l'armurerie de WoW: Forever (personnage de niveau 10 au moins, déjà déconnecté une fois).") }}{% else %}{{ _("L'armurerie n'est pas encore branchée : saisie manuelle.") }}{% endif %}</div></div></div>
 <div class="grid cols">
   <div class="panel">
     {% if user.characters %}
     <div class="scroll"><table>
-      <thead><tr><th>Personnage</th><th>Classe</th><th>Spécialisation et rôle</th><th>Niveau</th><th></th></tr></thead>
+      <thead><tr><th>{{ _("Personnage") }}</th><th>{{ _("Classe") }}</th><th>{{ _("Spécialisation et rôle") }}</th><th>{{ _("Niveau") }}</th><th></th></tr></thead>
       <tbody>
       {% for c in user.characters %}
       <tr>
-        <td>{{ char(c) }} {% if c.is_main %}<span class="tag gold">Principal</span>{% endif %}
-          <div class="small muted">{{ "Armurerie" if c.source == "blizzard" else "Saisie manuelle" }}</div></td>
+        <td>{{ char(c) }} {% if c.is_main %}<span class="tag gold">{{ _("Principal") }}</span>{% endif %}
+          <div class="small muted">{{ _("Armurerie") if c.source == "blizzard" else _("Saisie manuelle") }}</div></td>
         <td class="c-{{ c.wow_class }}">{{ CLASSES[c.wow_class] }}</td>
         <td>
           <form method="post" action="/personnages/{{ c.id }}/modifier" class="inline">{{ csrf_field() }}
-            <select name="spec" data-autosubmit aria-label="Spécialisation de {{ c.name }}"><option value="">Spé…</option>{% for key, s in SPECS.get(c.wow_class, {}).items() %}<option value="{{ key }}" {{ 'selected' if c.spec == key }}>{{ s[0] }}</option>{% endfor %}</select>
-            <select name="role" data-autosubmit aria-label="Rôle de {{ c.name }}">{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if c.role == key }}>{{ label }}</option>{% endfor %}</select>
-            <button class="btn small" data-autosubmit-hide>OK</button>
-            {% if not c.is_main %}<button class="btn small ghost" name="make_main" value="1">Principal</button>{% endif %}
+            <select name="spec" data-autosubmit aria-label="{{ _("Spécialisation de {name}", name=c.name) }}"><option value="">{{ _("Spé…") }}</option>{% for key, s in SPECS.get(c.wow_class, {}).items() %}<option value="{{ key }}" {{ 'selected' if c.spec == key }}>{{ _(s[0]).unescape() }}</option>{% endfor %}</select>
+            <select name="role" data-autosubmit aria-label="{{ _("Rôle de {name}", name=c.name) }}">{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if c.role == key }}>{{ label }}</option>{% endfor %}</select>
+            <button class="btn small" data-autosubmit-hide>{{ _("OK") }}</button>
+            {% if not c.is_main %}<button class="btn small ghost" name="make_main" value="1">{{ _("Principal") }}</button>{% endif %}
           </form>
         </td>
         <td>{{ c.level or "—" }}{% if c.item_level %} <span class="muted small">({{ c.item_level }})</span>{% endif %}</td>
         <td class="right nowrap">
-          {% if blizzard %}<form method="post" action="/personnages/{{ c.id }}/synchroniser" class="inline" style="display:inline-flex">{{ csrf_field() }}<button class="btn small">Actualiser</button></form>{% endif %}
-          <form method="post" action="/personnages/{{ c.id }}/supprimer" class="inline" style="display:inline-flex" data-confirm="Supprimer {{ c.name }} ?">{{ csrf_field() }}<button class="btn small danger">Supprimer</button></form>
+          {% if blizzard %}<form method="post" action="/personnages/{{ c.id }}/synchroniser" class="inline" style="display:inline-flex">{{ csrf_field() }}<button class="btn small">{{ _("Actualiser") }}</button></form>{% endif %}
+          <form method="post" action="/personnages/{{ c.id }}/supprimer" class="inline" style="display:inline-flex" data-confirm="{{ _("Supprimer {name} ?", name=c.name) }}">{{ csrf_field() }}<button class="btn small danger">{{ _("Supprimer") }}</button></form>
         </td>
       </tr>
       {% endfor %}
       </tbody>
     </table></div>
-    {% else %}<div class="empty"><p>Aucun personnage pour l'instant.</p>
-      <p class="muted small">Ajoutez celui avec lequel vous raidez : il servira à vous inscrire et à poser vos réserves.</p></div>{% endif %}
+    {% else %}<div class="empty"><p>{{ _("Aucun personnage pour l'instant.") }}</p>
+      <p class="muted small">{{ _("Ajoutez celui avec lequel vous raidez : il servira à vous inscrire et à poser vos réserves.") }}</p></div>{% endif %}
   </div>
   <div class="panel" id="ajouter">
-    <h2>Ajouter un personnage</h2>
+    <h2>{{ _("Ajouter un personnage") }}</h2>
     <form method="post" action="/personnages">{{ csrf_field() }}
-      <div class="field"><label for="name">Nom complet</label><input id="name" name="name" placeholder="Prénom-Nom" required maxlength="64" value="{{ form.get('name', '') }}" {{ 'autofocus' if not user.characters or form }}>
-        <div class="help">Tel qu'il apparaît en jeu, prénom et nom.</div></div>
-      <div class="field"><label for="wow_class">Classe</label>
-        <select id="wow_class" name="wow_class"><option value="">{{ "Lue dans l'armurerie" if blizzard else "Choisir…" }}</option>
+      <div class="field"><label for="name">{{ _("Nom complet") }}</label><input id="name" name="name" placeholder="{{ _("Prénom-Nom") }}" required maxlength="64" value="{{ form.get('name', '') }}" {{ 'autofocus' if not user.characters or form }}>
+        <div class="help">{{ _("Tel qu'il apparaît en jeu, prénom et nom.") }}</div></div>
+      <div class="field"><label for="wow_class">{{ _("Classe") }}</label>
+        <select id="wow_class" name="wow_class"><option value="">{{ _("Lue dans l'armurerie").unescape() if blizzard else _("Choisir…") }}</option>
           {% for key, label in CLASSES.items() %}<option value="{{ key }}" {{ 'selected' if form.get('wow_class') == key }}>{{ label }}</option>{% endfor %}</select>
-        {% if blizzard %}<div class="help">À choisir seulement si l'armurerie ne trouve pas le personnage.</div>{% endif %}</div>
-      <div class="field"><label for="role">Rôle</label>
+        {% if blizzard %}<div class="help">{{ _("À choisir seulement si l'armurerie ne trouve pas le personnage.") }}</div>{% endif %}</div>
+      <div class="field"><label for="role">{{ _("Rôle") }}</label>
         <select id="role" name="role">{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if form.get('role', 'melee') == key }}>{{ label }}</option>{% endfor %}</select></div>
-      <button class="btn gold">Ajouter</button>
+      <button class="btn gold">{{ _("Ajouter") }}</button>
     </form>
   </div>
 </div>

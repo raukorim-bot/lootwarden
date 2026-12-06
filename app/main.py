@@ -17,6 +17,7 @@ from . import discord_bot, loot, notify, routes_admin, routes_core, routes_disco
 from .config import get_settings
 from .db import init_engine
 from .deps import NeedLogin, back, csrf_check, flash, render
+from .i18n import t
 
 
 def content_security_policy(tooltips: bool) -> str:
@@ -80,28 +81,28 @@ def create_app(background: bool = True) -> FastAPI:
 
     @app.exception_handler(NeedLogin)
     async def need_login(request: Request, exc: NeedLogin):
-        flash(request, "Connectez-vous pour accéder à cette page.", "warn")
+        flash(request, t("Connectez-vous pour accéder à cette page."), "warn")
         return back("/")
 
     @app.exception_handler(DataError)
     @app.exception_handler(OverflowError)
     async def bad_value(request: Request, exc: Exception):
         # Identifiant hors des bornes de la base (entier démesuré dans une adresse ou un formulaire).
-        return render(request, "error.html", None, status_code=400, code=400, title="Valeur invalide", detail="")
+        return render(request, "error.html", None, status_code=400, code=400, title=t("Valeur invalide"), detail="")
 
     @app.exception_handler(RequestValidationError)
     async def missing_field(request: Request, exc: RequestValidationError):
         # Champ vide ou mal formé : on revient au formulaire avec un message, jamais une page technique.
         if request.url.path.startswith("/discord/"):
-            return PlainTextResponse("requête invalide", status_code=400)
-        flash(request, "Un champ est vide ou invalide : vérifiez le formulaire.", "err")
+            return PlainTextResponse(t("requête invalide"), status_code=400)
+        flash(request, t("Un champ est vide ou invalide : vérifiez le formulaire."), "err")
         source = urlsplit(request.headers.get("referer", ""))
         same_site = source.netloc == request.url.netloc and source.path.startswith("/") and not source.path.startswith("//")
         return back(source.path + (f"?{source.query}" if source.query else "") if same_site else "/")
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):
-        messages = {403: "Accès refusé", 404: "Page introuvable"}
+        messages = {403: t("Accès refusé"), 404: t("Page introuvable")}
         detail = exc.detail if isinstance(exc.detail, str) and exc.detail not in ("Not Found", "Forbidden") else ""
         return render(request, "error.html", None, status_code=exc.status_code, code=exc.status_code,
                       title=messages.get(exc.status_code, "Erreur"), detail=detail)

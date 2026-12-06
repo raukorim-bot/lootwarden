@@ -16,6 +16,7 @@ from . import charter, discord_bot, external, loot, services, verif
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, current_user, flash, now_local, officer, optional_user, render
+from .i18n import t
 from .models import CLASSES, ROLES, USER_ROLES, Absence, Adjustment, Award, Character, Instance, InstanceItem, Item, Signup, User
 from .rules import FIELDS, Rules, field_bounds, field_kind, guild_rules, rules_from_form, save_guild_rules
 
@@ -88,10 +89,10 @@ def login(request: Request):
     if not verif.is_browser(request):
         return _ask_browser_check(request, "/auth/login")
     if not settings.discord_ready:
-        flash(request, "La connexion Discord n'est pas encore configurée.", "err")
+        flash(request, t("La connexion Discord n'est pas encore configurée."), "err")
         return back("/")
     if not settings.discord_guild_id and not settings.discord_open_login:
-        flash(request, "Le serveur Discord de la guilde n'est pas configuré : connexion fermée.", "err")
+        flash(request, t("Le serveur Discord de la guilde n'est pas configuré : connexion fermée."), "err")
         return back("/")
     state = secrets.token_urlsafe(16)
     request.session["oauth_state"] = state
@@ -105,14 +106,14 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "",
     if not settings.discord_ready or not (settings.discord_guild_id or settings.discord_open_login):
         raise HTTPException(404)
     if not verif.is_browser(request):
-        raise HTTPException(403, "Vérification du navigateur manquante.")
+        raise HTTPException(403, t("Vérification du navigateur manquante."))
     if error:
         refused = error == "access_denied"
-        flash(request, "Vous avez refusé l'autorisation sur Discord : la connexion n'a pas eu lieu." if refused
-              else "Discord a interrompu la connexion. Réessayez ; si cela persiste, prévenez un officier.", "err")
+        flash(request, t("Vous avez refusé l'autorisation sur Discord : la connexion n'a pas eu lieu.") if refused
+              else t("Discord a interrompu la connexion. Réessayez ; si cela persiste, prévenez un officier."), "err")
         return back("/")
     if not code or not state or not secrets.compare_digest(state, expected):
-        flash(request, "Connexion interrompue (la page de connexion a expiré ou a été ouverte deux fois). Réessayez.",
+        flash(request, t("Connexion interrompue (la page de connexion a expiré ou a été ouverte deux fois). Réessayez."),
               "err")
         return back("/")
     try:
@@ -120,25 +121,28 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "",
     except external.ExternalError:
         # Le plus souvent : clé secrète fausse, ou adresse de retour absente des « Redirects » de l'application.
         log.warning("Discord a refusé l'échange du code de connexion")
-        flash(request, "Discord a refusé la connexion : la configuration du site est à vérifier. Prévenez un officier.",
+        flash(request, t("Discord a refusé la connexion : la configuration du site est à vérifier. Prévenez un "
+                         "officier."),
               "err")
         return back("/")
     except Exception as exc:
         log.warning("Discord injoignable : %s", type(exc).__name__)
-        flash(request, "Discord ne répond pas pour l'instant. Réessayez dans quelques minutes.", "err")
+        flash(request, t("Discord ne répond pas pour l'instant. Réessayez dans quelques minutes."), "err")
         return back("/")
     if not identity["in_guild"]:
-        flash(request, f"Le compte Discord « {identity['username']} » n'est pas membre du serveur de la guilde. "
-                       "Rejoignez le serveur, ou changez de compte Discord, puis réessayez.", "err")
+        flash(request, t("Le compte Discord « {username} » n'est pas membre du serveur de la guilde. Rejoignez le "
+                         "serveur, ou changez de compte Discord, puis réessayez.",
+                         username=identity['username']), "err")
         return back("/")
     known = db.scalar(select(User).where(User.discord_id == identity["id"]))
     if known and known.role == "blocked":
-        flash(request, "Ce compte a été bloqué par un officier : la connexion est refusée.", "err")
+        flash(request, t("Ce compte a été bloqué par un officier : la connexion est refusée."), "err")
         return back("/")
     user = _login(request, db, identity)
-    flash(request, f"Connexion réussie. Bienvenue, {user.username} — rang : {USER_ROLES[user.role]}.")
+    flash(request, t("Connexion réussie. Bienvenue, {username} — rang : {role}.",
+                     username=user.username, role=USER_ROLES[user.role]))
     if not known:
-        flash(request, "Première visite : ajoutez votre personnage dans « Personnages » pour vous inscrire aux raids.",
+        flash(request, t("Première visite : ajoutez votre personnage dans « Personnages » pour vous inscrire aux raids."),
               "warn")
     return back("/")
 
@@ -148,20 +152,21 @@ def dev_login(request: Request, name: str = Form(...), role: str = Form("member"
     if not get_settings().dev_login:
         raise HTTPException(404)
     if not verif.is_browser(request):
-        raise HTTPException(403, "Vérification du navigateur manquante.")
+        raise HTTPException(403, t("Vérification du navigateur manquante."))
     name = name.strip()[:40] or "Testeur"
     user = _login(request, db, {"id": f"dev-{name.lower()}", "username": name})
     if role in USER_ROLES:
         user.role = role
         db.commit()
-    flash(request, f"Connexion de test réussie : {user.username}, rang {USER_ROLES[user.role]}.")
+    flash(request, t("Connexion de test réussie : {username}, rang {role}.",
+                     username=user.username, role=USER_ROLES[user.role]))
     return back("/")
 
 
 @router.post("/auth/logout")
 def logout(request: Request):
     request.session.clear()
-    flash(request, "Vous êtes déconnecté.")
+    flash(request, t("Vous êtes déconnecté."))
     return back("/")
 
 
@@ -250,7 +255,7 @@ def delete_absence(request: Request, absence_id: int, user: User = Depends(curre
         raise HTTPException(404)
     db.delete(absence)
     db.commit()
-    flash(request, "Absence retirée. Pensez à vous réinscrire aux raids concernés.")
+    flash(request, t("Absence retirée. Pensez à vous réinscrire aux raids concernés."))
     return back("/absences")
 
 
@@ -281,7 +286,7 @@ def edit_character(request: Request, char_id: int, role: str = Form("melee"), wo
         for other in character.user.characters:
             other.is_main = other.id == character.id
     db.commit()
-    flash(request, f"{character.name} mis à jour.")
+    flash(request, t("{character} mis à jour.", character=character.name))
     return back("/personnages")
 
 
@@ -293,13 +298,13 @@ def sync_character(request: Request, char_id: int, user: User = Depends(current_
     except Exception:
         found = None
     if not found:
-        flash(request, "Personnage introuvable dans l'armurerie pour le moment.", "warn")
+        flash(request, t("Personnage introuvable dans l'armurerie pour le moment."), "warn")
         return back("/personnages")
     character.level, character.item_level = found["level"], found["item_level"]
     character.wow_class = found["wow_class"] or character.wow_class
     character.source, character.synced_at = "blizzard", datetime.utcnow()
     db.commit()
-    flash(request, f"{character.name} synchronisé.")
+    flash(request, t("{character} synchronisé.", character=character.name))
     return back("/personnages")
 
 
@@ -310,11 +315,11 @@ def delete_character(request: Request, char_id: int, user: User = Depends(curren
     used += db.scalar(select(func.count()).select_from(Award).where(Award.character_id == character.id))
     used += db.scalar(select(func.count()).select_from(Adjustment).where(Adjustment.character_id == character.id))
     if used:
-        flash(request, "Ce personnage a un historique de raid : il ne peut plus être supprimé.", "err")
+        flash(request, t("Ce personnage a un historique de raid : il ne peut plus être supprimé."), "err")
         return back("/personnages")
     db.delete(character)
     db.commit()
-    flash(request, "Personnage supprimé.")
+    flash(request, t("Personnage supprimé."))
     return back("/personnages")
 
 
@@ -372,12 +377,12 @@ def add_instance(request: Request, name: str = Form(...), size: int = Form(40), 
     name = name.strip()[:100]
     slug = external.slugify(name)[:64]
     if not slug or db.scalar(select(Instance.id).where(Instance.slug == slug)):
-        flash(request, "Nom vide ou instance déjà existante.", "err")
+        flash(request, t("Nom vide ou instance déjà existante."), "err")
         return back("/butin")
     db.add(Instance(slug=slug, name=name, size=max(1, min(size, 100)), source_ref=source_ref.strip()[:64] or slug))
     audit(db, user, "butin.instance", name)
     db.commit()
-    flash(request, f"Instance « {name} » créée.")
+    flash(request, t("Instance « {name} » créée.", name=name))
     return back(f"/butin/{slug}")
 
 
@@ -391,7 +396,7 @@ def set_reference(request: Request, slug: str, source_ref: str = Form(""), name:
     if size > 0:
         instance.size = min(size, 100)
     db.commit()
-    flash(request, "Instance mise à jour.")
+    flash(request, t("Instance mise à jour."))
     return back(f"/butin/{slug}")
 
 
@@ -405,11 +410,11 @@ def _sync_job(instance_id: int) -> None:
 def sync_loot(request: Request, slug: str, tasks: BackgroundTasks, user: User = Depends(officer),
               db: Session = Depends(get_db)):
     instance = _instance(db, slug)
-    instance.sync_status = "Synchronisation en cours…"
+    instance.sync_status = t("Synchronisation en cours…")
     audit(db, user, "butin.synchronisation", instance.name)
     db.commit()
     tasks.add_task(_sync_job, instance.id)
-    flash(request, "Synchronisation lancée : rechargez la page dans quelques secondes.")
+    flash(request, t("Synchronisation lancée : rechargez la page dans quelques secondes."))
     return back(f"/butin/{slug}")
 
 
@@ -419,11 +424,12 @@ def import_loot(request: Request, slug: str, lines: str = Form(""), user: User =
     instance = _instance(db, slug)
     rows, errors = loot.parse_manual(lines)
     added = loot.upsert_loot(db, instance, rows, manual=True)
-    audit(db, user, "butin.import", f"{instance.name} : {len(rows)} objets lus, {added} ajoutés")
+    audit(db, user, "butin.import", t("{instance} : {rows} objets lus, {added} ajoutés",
+                                      instance=instance.name, rows=len(rows), added=added))
     db.commit()
     if errors:
-        flash(request, "Lignes ignorées — " + " ; ".join(errors[:5]), "warn")
-    flash(request, f"{len(rows)} objets lus, {added} ajoutés à la table.")
+        flash(request, t("Lignes ignorées — ") + " ; ".join(errors[:5]), "warn")
+    flash(request, t("{rows} objets lus, {added} ajoutés à la table.", rows=len(rows), added=added))
     return back(f"/butin/{slug}")
 
 
@@ -435,7 +441,7 @@ def search_items(q: str = "", user: User = Depends(officer)):
     try:
         return {"items": [i for i in external.foreverdb_search(q) if i["name"]]}
     except Exception:
-        return {"items": [], "error": "ForeverDB ne répond pas."}
+        return {"items": [], "error": t("ForeverDB ne répond pas.")}
 
 
 @router.post("/butin/{slug}/objet")
@@ -453,9 +459,9 @@ def add_loot_item(request: Request, slug: str, item_id: int = Form(...), name: s
             known = {}
     name = name or known.get("name", "")
     if item_id <= 0 or not name:
-        hidden = (" ForeverDB ne connaît pas encore son nom (objet caché par le jeu) : saisissez-le."
+        hidden = (t(" ForeverDB ne connaît pas encore son nom (objet caché par le jeu) : saisissez-le.")
                   if known.get("hidden") else "")
-        flash(request, "Indiquez l'identifiant de l'objet (le nombre dans son adresse sur ForeverDB) et son nom." + hidden,
+        flash(request, t("Indiquez l'identifiant de l'objet (le nombre dans son adresse sur ForeverDB) et son nom.") + hidden,
               "err")
         return back(f"/butin/{slug}#ajouter")
     grade = int(quality) if quality.isdigit() and int(quality) <= 5 else known.get("quality")
@@ -465,7 +471,9 @@ def add_loot_item(request: Request, slug: str, item_id: int = Form(...), name: s
     added = loot.upsert_loot(db, instance, [row], manual=True)
     audit(db, user, "butin.objet", f"{instance.name} : {name}")
     db.commit()
-    flash(request, f"{name} ajouté à la table." if added else f"{name} était déjà dans la table : sa fiche est mise à jour.")
+    flash(request, t("{name} ajouté à la table.", name=name) if added else t("{name} était déjà dans la table : sa fiche est mise "
+                                                                  "à jour.",
+                                                                  name=name))
     return back(f"/butin/{slug}#ajouter")
 
 
@@ -478,10 +486,11 @@ def remove_loot(request: Request, slug: str, row_id: int = Form(...), user: User
         audit(db, user, "butin.retrait_table", f"{instance.name} : objet {row.item_id}")
         if row.manual:
             db.delete(row)
-            flash(request, "Objet retiré de la table.")
+            flash(request, t("Objet retiré de la table."))
         else:
             row.hidden = True  # lu chez ForeverDB : la ligne reste, masquée, sinon la synchronisation la rajouterait
-            flash(request, "Objet retiré de la table. La synchronisation ne le rajoutera pas ; il se remet en bas de page.")
+            flash(request, t("Objet retiré de la table. La synchronisation ne le rajoutera pas ; il se remet en bas de "
+                             "page."))
         db.commit()
     return back(f"/butin/{slug}")
 
@@ -495,7 +504,7 @@ def restore_loot(request: Request, slug: str, row_id: int = Form(...), user: Use
         row.hidden = None
         audit(db, user, "butin.remise_table", f"{instance.name} : objet {row.item_id}")
         db.commit()
-        flash(request, "Objet remis dans la table.")
+        flash(request, t("Objet remis dans la table."))
     return back(f"/butin/{slug}")
 
 
@@ -536,14 +545,14 @@ async def save_settings(request: Request, user: User = Depends(officer), db: Ses
         rules = rules_from_form(await request.form())
     except (ValidationError, ValueError) as exc:
         detail = exc.errors()[0] if isinstance(exc, ValidationError) else {"loc": ["?"], "msg": str(exc)}
-        flash(request, f"Valeur refusée pour « {detail['loc'][0]} » : {detail['msg']}", "err")
+        flash(request, t("Valeur refusée pour « {loc} » : {msg}", loc=detail['loc'][0], msg=detail['msg']), "err")
         return back("/reglages")
     before = guild_rules(db).model_dump()
     changed = [f"{k} : {before[k]} -> {v}" for k, v in rules.model_dump().items() if before[k] != v]
     save_guild_rules(db, rules)
-    audit(db, user, "regles.guilde", " ; ".join(changed) or "aucun changement")
+    audit(db, user, "regles.guilde", " ; ".join(changed) or t("aucun changement"))
     db.commit()
-    flash(request, "Règles de la guilde enregistrées. Les raids déjà verrouillés gardent les leurs.")
+    flash(request, t("Règles de la guilde enregistrées. Les raids déjà verrouillés gardent les leurs."))
     return back("/reglages")
 
 
@@ -562,7 +571,7 @@ def set_role(request: Request, user_id: int, role: str = Form(...), user: User =
     if not target or role not in USER_ROLES:
         raise HTTPException(404)
     if target.id == user.id and role != "admin":
-        flash(request, "Vous ne pouvez pas retirer votre propre rang d'administrateur.", "err")
+        flash(request, t("Vous ne pouvez pas retirer votre propre rang d'administrateur."), "err")
         return back("/membres")
     target.role = role
     audit(db, user, "membres.rang", f"{target.username} : {USER_ROLES[role]}")

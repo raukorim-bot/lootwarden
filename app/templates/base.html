@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{ lang }}"{% if js_i18n %} data-i18n='{{ js_i18n|tojson }}'{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ settings.site_name }}{% endblock %} · {{ settings.guild_name }}</title>
-  <meta name="description" content="Raids, rosters et réserves SR+ de la guilde {{ settings.guild_name }} sur World of Warcraft: Forever.">
+  <meta name="description" content="{{ _("Raids, rosters et réserves SR+ de la guilde {guild} sur World of Warcraft: Forever.", guild=settings.guild_name) }}">
   {% if settings.foreverdb_developer_id %}<meta name="foreverdb-verify" content="{{ settings.foreverdb_developer_id }}">{% endif %}
   {% if verif_next %}<meta name="sr-verif" content="{{ verif_next }}">{% endif %}
   {% if user %}<meta name="robots" content="noindex">{% endif %}
@@ -16,14 +16,14 @@
   <link rel="stylesheet" href="/static/css/app.css?v=25">
 </head>
 <body>
-<a class="skip" href="#contenu">Aller au contenu</a>
+<a class="skip" href="#contenu">{{ _("Aller au contenu") }}</a>
 {% if user %}
-<div class="account" aria-label="Votre compte">
+<div class="account" aria-label="{{ _("Votre compte") }}">
   <div class="wrap">
     <div class="who">
       {% if user.avatar %}<img src="{{ user.avatar }}" alt="">{% endif %}
       <span><a class="me" href="/moi" title="{{ user.username }}">{{ user.username }}</a>{% if user.is_officer %} <span class="tag gold">{{ USER_ROLES[user.role] }}</span>{% endif %}</span>
-      <form method="post" action="/auth/logout">{{ csrf_field() }}<button class="btn small ghost">Quitter</button></form>
+      <form method="post" action="/auth/logout">{{ csrf_field() }}<button class="btn small ghost">{{ _("Quitter") }}</button></form>
     </div>
   </div>
 </div>
@@ -31,16 +31,16 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="/"><img class="sigil" src="/static/img/favicon.svg" alt="" width="30" height="30">{{ settings.guild_name }}</a>
-    <nav class="nav" aria-label="Navigation principale">
+    <nav class="nav" aria-label="{{ _("Navigation principale") }}">
       {% if user %}
-      <a href="/raids" class="{{ 'on' if path.startswith('/raids') }}">Raids</a>
-      <a href="/calendrier" class="{{ 'on' if path.startswith(('/calendrier', '/absences')) }}">Calendrier</a>
-      <a href="/butin" class="{{ 'on' if path.startswith('/butin') }}">Butin</a>
-      <a href="/historique" class="{{ 'on' if path.startswith('/historique') }}">Historique</a>
-      <a href="/charte" class="{{ 'on' if path == '/charte' }}">Charte</a>
-      <a href="/moi" class="{{ 'on' if path == '/joueurs/' ~ user.id or path.startswith('/personnages') }}">Ma fiche</a>
+      <a href="/raids" class="{{ 'on' if path.startswith('/raids') }}">{{ _("Raids") }}</a>
+      <a href="/calendrier" class="{{ 'on' if path.startswith(('/calendrier', '/absences')) }}">{{ _("Calendrier") }}</a>
+      <a href="/butin" class="{{ 'on' if path.startswith('/butin') }}">{{ _("Butin") }}</a>
+      <a href="/historique" class="{{ 'on' if path.startswith('/historique') }}">{{ _("Historique") }}</a>
+      <a href="/charte" class="{{ 'on' if path == '/charte' }}">{{ _("Charte") }}</a>
+      <a href="/moi" class="{{ 'on' if path == '/joueurs/' ~ user.id or path.startswith('/personnages') }}">{{ _("Ma fiche") }}</a>
       {% if user.is_officer %}
-      <a href="/admin" class="{{ 'on' if path.startswith(('/admin', '/reglages', '/membres')) }}">Administration</a>
+      <a href="/admin" class="{{ 'on' if path.startswith(('/admin', '/reglages', '/membres')) }}">{{ _("Administration") }}</a>
       {% endif %}
       {% endif %}
     </nav>
@@ -56,11 +56,11 @@
 </main>
 <footer>
   <div class="wrap">
-    <span>{{ settings.site_name }} — gestion des raids et des réserves SR+. Un outil libre créé par la guilde
+    <span>{{ settings.site_name }} — {{ _("gestion des raids et des réserves SR+. Un outil libre créé par la guilde") }}
       <a href="https://lerefuge.raukorim.fr" target="_blank" rel="noopener">Le Refuge</a>
-      (<a href="https://github.com/raukorim-bot/raid-srplus" target="_blank" rel="noopener">code source</a>).</span>
-    <span><a href="/charte">Charte de raid</a> · <a href="/confidentialite">Cookies et données</a> ·
-      <a href="https://foreverdb.net" target="_blank" rel="noopener">Data from ForeverDB.net</a></span>
+      (<a href="https://github.com/raukorim-bot/raid-srplus" target="_blank" rel="noopener">{{ _("code source") }}</a>).</span>
+    <span><a href="/charte">{{ _("Charte de raid") }}</a> · <a href="/confidentialite">{{ _("Cookies et données") }}</a> ·
+      <a href="https://foreverdb.net" target="_blank" rel="noopener">{{ _("Data from ForeverDB.net") }}</a></span>
   </div>
 </footer>
 <script src="/static/js/app.js?v=7" defer></script>

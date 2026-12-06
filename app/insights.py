@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from .config import get_settings
 from .deps import to_timestamp
 from .engine import attempts_for, load_history, owner_of, raid_bonuses
-from .i18n import Labels, Words
+from .i18n import Labels, Words, t
 from .models import ROLES, Absence, Award, Character, InstanceItem, Item, Raid, Reserve, Signup, User, Wish
 from .rules import Rules, bonus_for, effective_rules
 
@@ -264,11 +264,11 @@ def ics_feed(db: Session, viewer: User, now: datetime) -> str:
         lines += ["BEGIN:VEVENT", f"UID:raid-{raid.public_id}@raid-srplus", f"DTSTAMP:{stamp}",
                   f"DTSTART:{_utc(raid.starts_at)}", f"DTEND:{_utc(raid.starts_at + timedelta(hours=3))}",
                   f"SUMMARY:{_ics_text(raid.title)}", f"LOCATION:{_ics_text(raid.instance.name)}",
-                  f"DESCRIPTION:{_ics_text('Inscription et réserves : ' + site + '/raids/' + raid.public_id)}",
+                  f"DESCRIPTION:{_ics_text(t("Inscription et réserves : ") + site + '/raids/' + raid.public_id)}",
                   f"URL:{site}/raids/{raid.public_id}", "END:VEVENT"]
     for a in db.scalars(select(Absence).where(Absence.user_id == viewer.id, Absence.ends_on >= now.date() - timedelta(days=31))):
         lines += ["BEGIN:VEVENT", f"UID:absence-{a.id}@raid-srplus", f"DTSTAMP:{stamp}",
                   f"DTSTART;VALUE=DATE:{a.starts_on:%Y%m%d}", f"DTEND;VALUE=DATE:{a.ends_on + timedelta(days=1):%Y%m%d}",
-                  "SUMMARY:Absence annoncée à la guilde", "TRANSP:TRANSPARENT", "END:VEVENT"]
+                  "SUMMARY:" + t("Absence annoncée à la guilde"), "TRANSP:TRANSPARENT", "END:VEVENT"]
     lines.append("END:VCALENDAR")
     return "\r\n".join(lines) + "\r\n"

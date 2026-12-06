@@ -36,7 +36,7 @@ def language() -> str:
     return lang if lang in LANGS else SOURCE
 
 
-def t(text: str, **values) -> str:
+def t(text: str, /, **values) -> str:
     """Le texte dans la langue de l'installation. `values` remplit ses `{variables}`."""
     lang = language()
     if lang != SOURCE:
@@ -44,7 +44,7 @@ def t(text: str, **values) -> str:
     return text.format(**values) if values else text
 
 
-def th(text: str, **values) -> Markup:
+def th(text: str, /, **values) -> Markup:
     """Comme `t`, pour un texte qui contient du HTML écrit par nous : les valeurs, elles, sont échappées."""
     lang = language()
     if lang != SOURCE:

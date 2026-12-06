@@ -12,6 +12,7 @@ from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, flash, now_local, officer, render
 from .engine import standings
+from .i18n import t
 from .models import (
     CLASSES,
     ROLES,
@@ -42,21 +43,21 @@ def admin_home(request: Request, user: User = Depends(officer), db: Session = De
     }
     checks = [
         ("Connexion Discord", settings.discord_ready, "DISCORD_CLIENT_ID et DISCORD_CLIENT_SECRET"),
-        ("Serveur Discord de la guilde", bool(settings.discord_guild_id),
-         "DISCORD_GUILD_ID — sans lui, tout compte Discord peut se connecter"),
-        ("Rôles d'officier Discord", bool(settings.officer_role_ids),
-         "DISCORD_OFFICER_ROLE_IDS — sans eux, les rangs se donnent à la main"),
-        ("Rôles de raideur Discord", bool(settings.raider_role_ids),
-         "DISCORD_RAIDER_ROLE_IDS — sans eux, tout membre du serveur peut s'inscrire aux raids"),
-        ("Administrateurs désignés", bool(settings.admin_ids), "ADMIN_DISCORD_IDS"),
+        (t("Serveur Discord de la guilde"), bool(settings.discord_guild_id),
+         t("DISCORD_GUILD_ID — sans lui, tout compte Discord peut se connecter")),
+        (t("Rôles d'officier Discord"), bool(settings.officer_role_ids),
+         t("DISCORD_OFFICER_ROLE_IDS — sans eux, les rangs se donnent à la main")),
+        (t("Rôles de raideur Discord"), bool(settings.raider_role_ids),
+         t("DISCORD_RAIDER_ROLE_IDS — sans eux, tout membre du serveur peut s'inscrire aux raids")),
+        (t("Administrateurs désignés"), bool(settings.admin_ids), "ADMIN_DISCORD_IDS"),
         ("Armurerie Battle.net", settings.blizzard_ready, "BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET"),
-        ("Tables de butin ForeverDB", bool(settings.foreverdb_api_key), "FOREVERDB_API_KEY"),
+        (t("Tables de butin ForeverDB"), bool(settings.foreverdb_api_key), "FOREVERDB_API_KEY"),
         ("Annonces Discord", notify.enabled(),
-         "DISCORD_WEBHOOK_URL (simple message), ou le bot avec DISCORD_CHANNEL_ID (annonce à boutons)"),
+         t("DISCORD_WEBHOOK_URL (simple message), ou le bot avec DISCORD_CHANNEL_ID (annonce à boutons)")),
         ("Bot Discord (commandes et boutons)", discord_bot.ready(),
-         "DISCORD_BOT_TOKEN et DISCORD_PUBLIC_KEY, puis l'adresse des interactions à déclarer chez Discord"),
-        ("Cookies réservés au HTTPS", settings.cookie_secure, "COOKIE_SECURE=true en production"),
-        ("Connexion de test coupée", not settings.dev_login, "DEV_LOGIN=false en production"),
+         t("DISCORD_BOT_TOKEN et DISCORD_PUBLIC_KEY, puis l'adresse des interactions à déclarer chez Discord")),
+        (t("Cookies réservés au HTTPS"), settings.cookie_secure, t("COOKIE_SECURE=true en production")),
+        (t("Connexion de test coupée"), not settings.dev_login, t("DEV_LOGIN=false en production")),
     ]
     instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
     loot_counts = dict(db.execute(
@@ -70,17 +71,17 @@ def admin_home(request: Request, user: User = Depends(officer), db: Session = De
 @router.post("/admin/test/armurerie")
 def test_armory(request: Request, name: str = Form(...), user: User = Depends(admin)):
     if not get_settings().blizzard_ready:
-        flash(request, "Armurerie : les clés Battle.net ne sont pas renseignées.", "err")
+        flash(request, t("Armurerie : les clés Battle.net ne sont pas renseignées."), "err")
         return back("/admin#diagnostic")
     try:
         found = external.blizzard_character(name)
     except Exception as exc:
-        flash(request, f"Armurerie : échec — {exc or type(exc).__name__}", "err")
+        flash(request, t("Armurerie : échec — {exc}", exc=exc or type(exc).__name__), "err")
         return back("/admin#diagnostic")
     if not found:
-        flash(request, f"Armurerie : connexion réussie, mais « {name} » est introuvable.", "warn")
+        flash(request, t("Armurerie : connexion réussie, mais « {name} » est introuvable.", name=name), "warn")
     else:
-        label = CLASSES.get(found["wow_class"], "classe non reconnue")
+        label = CLASSES.get(found["wow_class"], t("classe non reconnue"))
         flash(request, f"Armurerie : {found['name']}, {label}, niveau {found['level']}.")
     return back("/admin#diagnostic")
 
@@ -88,11 +89,12 @@ def test_armory(request: Request, name: str = Form(...), user: User = Depends(ad
 @router.post("/admin/test/discord")
 def test_webhook(request: Request, user: User = Depends(admin)):
     if not notify.enabled():
-        flash(request, "Discord : DISCORD_WEBHOOK_URL est vide ou n'est pas une adresse de webhook Discord.", "err")
-    elif notify._post(notify.payload(f"✅ Les annonces de {get_settings().site_name} arrivent bien dans ce salon.")):
-        flash(request, "Discord : message de test envoyé.")
+        flash(request, t("Discord : DISCORD_WEBHOOK_URL est vide ou n'est pas une adresse de webhook Discord."), "err")
+    elif notify._post(notify.payload(t("✅ Les annonces de {site_name} arrivent bien dans ce salon.",
+                                       site_name=get_settings().site_name))):
+        flash(request, t("Discord : message de test envoyé."))
     else:
-        flash(request, "Discord : le webhook a refusé le message (adresse révoquée ou salon supprimé ?).", "err")
+        flash(request, t("Discord : le webhook a refusé le message (adresse révoquée ou salon supprimé ?)."), "err")
     return back("/admin#diagnostic")
 
 
@@ -111,11 +113,11 @@ def test_foreverdb(request: Request, ref: str = Form(...), user: User = Depends(
     try:
         sheet = external.foreverdb_dungeon(ref.strip())
     except Exception as exc:
-        flash(request, f"ForeverDB : échec — {exc or type(exc).__name__}", "err")
+        flash(request, t("ForeverDB : échec — {exc}", exc=exc or type(exc).__name__), "err")
         return back("/admin#diagnostic")
-    flash(request, f"ForeverDB : « {sheet['name'] or ref} » (n° {sheet['id']}), {len(sheet['bosses'])} boss, "
-                   f"{len(sheet['items'])} objets publiés par l'API ({sheet['seen']} vus dans Forever, "
-                   f"{sheet['classic']} connus de Classic). Rien n'a été enregistré.")
+    flash(request, t("ForeverDB : « {ref} » (n° {id}), {bosses} boss, {items} objets publiés par l'API ({seen} vus "
+                     "dans Forever, {classic} connus de Classic). Rien n'a été enregistré.",
+                     ref=sheet['name'] or ref, id=sheet['id'], bosses=len(sheet['bosses']), items=len(sheet['items']), seen=sheet['seen'], classic=sheet['classic']))
     return back("/admin#diagnostic")
 
 
@@ -123,12 +125,12 @@ def test_foreverdb(request: Request, ref: str = Form(...), user: User = Depends(
 def sync_everything(request: Request, tasks: BackgroundTasks, user: User = Depends(officer),
                     db: Session = Depends(get_db)):
     if not get_settings().foreverdb_api_key:
-        flash(request, "Clé ForeverDB absente : rien à synchroniser.", "err")
+        flash(request, t("Clé ForeverDB absente : rien à synchroniser."), "err")
         return back("/admin")
-    audit(db, user, "butin.synchronisation", "toutes les instances")
+    audit(db, user, "butin.synchronisation", t("toutes les instances"))
     db.commit()
     tasks.add_task(loot.sync_all)
-    flash(request, "Synchronisation de toutes les instances lancée.")
+    flash(request, t("Synchronisation de toutes les instances lancée."))
     return back("/admin")
 
 
@@ -148,15 +150,15 @@ def charter_edit(request: Request, user: User = Depends(officer), db: Session = 
 @router.post("/admin/charte")
 def charter_save(request: Request, text: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
     if not text.strip():
-        flash(request, "La charte ne peut pas être vide.", "err")
+        flash(request, t("La charte ne peut pas être vide."), "err")
         return back("/admin/charte")
     if len(text) > charter.MAX_LENGTH:
-        flash(request, f"La charte dépasse {charter.MAX_LENGTH} caractères.", "err")
+        flash(request, t("La charte dépasse {max_length} caractères.", max_length=charter.MAX_LENGTH), "err")
         return back("/admin/charte")
     charter.save(db, text, user.username, now_local())
-    audit(db, user, "charte.modification", f"{len(text)} caractères")
+    audit(db, user, "charte.modification", t("{text} caractères", text=len(text)))
     db.commit()
-    flash(request, "Charte enregistrée : elle est en ligne sur /charte.")
+    flash(request, t("Charte enregistrée : elle est en ligne sur /charte."))
     return back("/admin/charte")
 
 
@@ -183,14 +185,15 @@ def bonus_adjust(request: Request, character_id: int = Form(...), item_id: int =
                  db: Session = Depends(get_db)):
     character, item = db.get(Character, character_id), db.get(Item, item_id)
     if not character or not item or not 0 <= attempts <= 50:
-        flash(request, "Personnage, objet ou nombre de tentatives invalide (0 à 50).", "err")
+        flash(request, t("Personnage, objet ou nombre de tentatives invalide (0 à 50)."), "err")
         return back(_bonus_url(instance))
     db.add(Adjustment(character_id=character.id, item_id=item.id, attempts=attempts, note=note.strip()[:200],
                       created_at=now_local(), by_user_id=user.id))
     bonus = bonus_for(attempts, guild_rules(db))
     audit(db, user, "bonus.correction", f"{character.name} sur {item.name} : {attempts} tentative(s), bonus {bonus}")
     db.commit()
-    flash(request, f"{character.name} : {attempts} tentative(s) sur {item.name}, soit un bonus de +{bonus}.")
+    flash(request, t("{character} : {attempts} tentative(s) sur {item}, soit un bonus de +{bonus}.",
+                     character=character.name, attempts=attempts, item=item.name, bonus=bonus))
     return back(_bonus_url(instance))
 
 
@@ -202,7 +205,7 @@ def bonus_adjust_delete(request: Request, adj_id: int, instance: str = Form(""),
         audit(db, user, "bonus.correction_retiree", f"{adj.character.name} sur {adj.item.name}")
         db.delete(adj)
         db.commit()
-        flash(request, "Correction retirée : le bonus revient à ce que donne l'historique.")
+        flash(request, t("Correction retirée : le bonus revient à ce que donne l'historique."))
     return back(_bonus_url(instance))
 
 
@@ -215,19 +218,19 @@ def add_guest(request: Request, name: str = Form(""), wow_class: str = Form(""),
     name = " ".join(name.split())[:64]
     key = external.character_slug(name)
     if not key or wow_class not in CLASSES:
-        flash(request, "Nom ou classe invalide.", "err")
+        flash(request, t("Nom ou classe invalide."), "err")
         return back("/membres")
     if db.scalar(select(Character.id).where(Character.name_key == key)):
-        flash(request, "Ce personnage est déjà enregistré.", "err")
+        flash(request, t("Ce personnage est déjà enregistré."), "err")
         return back("/membres")
-    guest = User(discord_id=f"guest-{secrets.token_hex(6)}", username=f"{name} (invité)")
+    guest = User(discord_id=f"guest-{secrets.token_hex(6)}", username=t("{name} (invité)", name=name))
     db.add(guest)
     db.flush()
     db.add(Character(user_id=guest.id, name=name, name_key=key, wow_class=wow_class,
                      role=role if role in ROLES else "melee", is_main=True))
     audit(db, user, "membres.invite", name)
     db.commit()
-    flash(request, f"{name} ajouté comme invité : inscrivez-le depuis le roster d'un raid.")
+    flash(request, t("{name} ajouté comme invité : inscrivez-le depuis le roster d'un raid.", name=name))
     return back("/membres")
 
 
@@ -242,7 +245,8 @@ def transfer_character(request: Request, char_id: int, user_id: int = Form(...),
     character.is_main = not target.characters
     audit(db, user, "membres.transfert", f"{character.name} : {source.username} -> {target.username}")
     db.commit()
-    flash(request, f"{character.name} appartient maintenant à {target.username}.")
+    flash(request, t("{character} appartient maintenant à {username}.",
+                     character=character.name, username=target.username))
     return back("/membres")
 
 
@@ -252,15 +256,15 @@ def delete_user(request: Request, user_id: int, user: User = Depends(admin), db:
     if not target or target.id == user.id:
         raise HTTPException(404)
     if target.characters:
-        flash(request, "Ce compte a encore des personnages : transférez-les ou supprimez-les d'abord, "
-                       "ou passez le compte en « Bloqué ».", "err")
+        flash(request, t("Ce compte a encore des personnages : transférez-les ou supprimez-les d'abord, ou passez le "
+                         "compte en « Bloqué »."), "err")
         return back("/membres")
     for model, column in ((Raid, Raid.created_by), (Award, Award.by_user_id), (Adjustment, Adjustment.by_user_id)):
         db.execute(update(model).where(column == target.id).values({column.key: None}))
     audit(db, user, "membres.suppression", target.username)
     db.delete(target)
     db.commit()
-    flash(request, "Compte supprimé.")
+    flash(request, t("Compte supprimé."))
     return back("/membres")
 
 
@@ -273,10 +277,10 @@ def delete_member_character(request: Request, char_id: int, user: User = Depends
     used += db.scalar(select(func.count()).select_from(Award).where(Award.character_id == character.id))
     used += db.scalar(select(func.count()).select_from(Adjustment).where(Adjustment.character_id == character.id))
     if used:
-        flash(request, f"{character.name} a un historique de raid : il ne peut plus être supprimé.", "err")
+        flash(request, t("{character} a un historique de raid : il ne peut plus être supprimé.", character=character.name), "err")
         return back("/membres")
     audit(db, user, "membres.personnage_supprime", character.name)
     db.delete(character)
     db.commit()
-    flash(request, "Personnage supprimé.")
+    flash(request, t("Personnage supprimé."))
     return back("/membres")

@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Export Gargul · {{ raid.title }}{% endblock %}
+{% block title %}{{ _("Export Gargul · {title}", title=raid.title) }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Export Gargul</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}">retour au raid</a></div></div>
-  <button class="btn gold" data-copy="#gargul">Copier la chaîne</button></div>
+<div class="head"><div><h1>{{ _("Export Gargul") }}</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}">{{ _("retour au raid") }}</a></div></div>
+  <button class="btn gold" data-copy="#gargul">{{ _("Copier la chaîne") }}</button></div>
 <div class="panel">
-  <p>En jeu : <code>/gl softreserves</code> (ou <code>/gl sr</code>), bouton d'import, coller, valider.</p>
+  <p>{{ _("En jeu : <code>/gl softreserves</code> (ou <code>/gl sr</code>), bouton d'import, coller, valider.") }}</p>
   <div class="code" id="gargul">{{ data }}</div>
-  <p class="muted small" style="margin-top:10px">{{ payload.softreserves|length }} joueur(s), {{ tokens }} jeton(s), {{ payload.hardreserves|length }} réserve(s) ferme(s), {{ payload.bonusrolls|length }} bonus transmis à Gargul.</p>
+  <p class="muted small" style="margin-top:10px">{{ _("{players} joueur(s), {tokens} jeton(s), {hard} réserve(s) ferme(s), {bonus} bonus transmis à Gargul.", players=payload.softreserves|length, tokens=tokens, hard=payload.hardreserves|length, bonus=payload.bonusrolls|length) }}</p>
 </div>
 {% if split %}
-<div class="flash warn">Gargul ne connaît qu'un bonus par joueur. Les joueurs ci-dessous ont des bonus différents selon l'objet :
-  leur détail est dans la note de leur réserve, et la page <a href="/raids/{{ raid.public_id }}/direct">Raid en direct</a> donne le bonus exact de l'objet tombé.</div>
+<div class="flash warn">{{ _("Gargul ne connaît qu'un bonus par joueur. Les joueurs ci-dessous ont des bonus différents selon l'objet :") }}
+  {{ _("leur détail est dans la note de leur réserve, et la page <a href=\"/raids/{pid}/direct\">Raid en direct</a> donne le bonus exact de l'objet tombé.", pid=raid.public_id) }}</div>
 {% endif %}
 <div class="panel">
-  <h2>Contenu de l'export</h2>
+  <h2>{{ _("Contenu de l'export") }}</h2>
   <div class="scroll"><table>
-    <thead><tr><th>Joueur</th><th>Classe</th><th>Jetons</th><th>Bonus Gargul</th><th>Note</th></tr></thead>
+    <thead><tr><th>{{ _("Joueur") }}</th><th>{{ _("Classe") }}</th><th>{{ _("Jetons") }}</th><th>{{ _("Bonus Gargul") }}</th><th>{{ _("Note") }}</th></tr></thead>
     <tbody>
-    {% set br = {} %}{% for b in payload.bonusrolls %}{% set _ = br.update({b.name: b.bonus}) %}{% endfor %}
+    {% set br = {} %}{% for b in payload.bonusrolls %}{% set _x = br.update({b.name: b.bonus}) %}{% endfor %}
     {% for p in payload.softreserves %}
     <tr><td class="char c-{{ p.class }}">{{ p.name }}</td><td>{{ CLASSES.get(p.class, p.class) }}</td><td>{{ p['items']|length }}</td>
       <td>{% if p.name in br %}<span class="tag bonus">+{{ br[p.name] }}</span>{% else %}—{% endif %}</td><td class="small muted">{{ p.note }}</td></tr>
-    {% else %}<tr><td colspan="5" class="muted">Aucune réserve à exporter.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="5" class="muted">{{ _("Aucune réserve à exporter.") }}</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </div>

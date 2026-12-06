@@ -94,7 +94,7 @@ async def csrf_check(request: Request) -> None:
         form = await request.form()
         sent = str(form.get("csrf") or "")
         if not sent or not secrets.compare_digest(sent, request.session.get("csrf", "")):
-            raise HTTPException(403, "Jeton de formulaire invalide : rechargez la page.")
+            raise HTTPException(403, t("Jeton de formulaire invalide : rechargez la page."))
 
 
 def optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
@@ -104,7 +104,7 @@ def optional_user(request: Request, db: Session = Depends(get_db)) -> User | Non
     # Passé le délai, on redemande Discord : c'est là que les rangs et l'appartenance au serveur sont relus.
     if time.time() - request.session.get("login_at", 0) > get_settings().session_days * 86400:
         request.session.clear()
-        flash(request, "Votre session a expiré : reconnectez-vous avec Discord.", "warn")
+        flash(request, t("Votre session a expiré : reconnectez-vous avec Discord."), "warn")
         return None
     return db.get(User, uid)
 
@@ -113,19 +113,19 @@ def current_user(user: User | None = Depends(optional_user)) -> User:
     if not user:
         raise NeedLogin()
     if user.role == "blocked":
-        raise HTTPException(403, "Ce compte est bloqué.")
+        raise HTTPException(403, t("Ce compte est bloqué."))
     return user
 
 
 def officer(user: User = Depends(current_user)) -> User:
     if not user.is_officer:
-        raise HTTPException(403, "Réservé aux officiers.")
+        raise HTTPException(403, t("Réservé aux officiers."))
     return user
 
 
 def admin(user: User = Depends(current_user)) -> User:
     if not user.is_admin:
-        raise HTTPException(403, "Réservé aux administrateurs.")
+        raise HTTPException(403, t("Réservé aux administrateurs."))
     return user
 
 

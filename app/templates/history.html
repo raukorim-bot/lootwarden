@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Historique{% endblock %}
+{% block title %}{{ _("Historique") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Historique du butin</h1><div class="sub">Qui a reçu quoi, et avec quel bonus.</div></div>
-  <form method="get" class="inline"><input type="search" name="q" value="{{ q }}" placeholder="Objet ou personnage"><button class="btn">Chercher</button></form></div>
+<div class="head"><div><h1>{{ _("Historique du butin") }}</h1><div class="sub">{{ _("Qui a reçu quoi, et avec quel bonus.") }}</div></div>
+  <form method="get" class="inline"><input type="search" name="q" value="{{ q }}" placeholder="{{ _('Objet ou personnage') }}"><button class="btn">{{ _("Chercher") }}</button></form></div>
 <div class="panel"><div class="scroll"><table>
-  <thead><tr><th>Date</th><th>Objet</th><th>Personnage</th><th>Type</th><th>Jet</th><th>Bonus</th><th>Raid</th></tr></thead>
+  <thead><tr><th>{{ _("Date") }}</th><th>{{ _("Objet") }}</th><th>{{ _("Personnage") }}</th><th>{{ _("Type") }}</th><th>{{ _("Jet") }}</th><th>{{ _("Bonus") }}</th><th>{{ _("Raid") }}</th></tr></thead>
   <tbody>
   {% for a in awards %}
   <tr><td class="muted small nowrap">{{ a.raid.starts_at.strftime('%d/%m/%Y') }}</td><td>{{ item_link(a.item) }}</td><td><a class="plain" href="/joueurs/{{ a.character.user_id }}">{{ char(a.character) }}</a></td>
     <td>{{ AWARD_KINDS[a.kind] }}</td><td>{{ a.roll or "—" }}</td><td>{% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% else %}—{% endif %}</td>
     <td><a href="/raids/{{ a.raid.public_id }}">{{ a.raid.title }}</a></td></tr>
-  {% else %}<tr><td colspan="7" class="muted">Aucune attribution.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="7" class="muted">{{ _("Aucune attribution.") }}</td></tr>{% endfor %}
   </tbody>
 </table></div></div>
 {% endblock %}

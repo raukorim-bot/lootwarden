@@ -1,33 +1,33 @@
 {% extends "base.html" %}
-{% block title %}Nouveau raid{% endblock %}
+{% block title %}{{ _("Nouveau raid") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Créer un raid</h1></div>
+<div class="head"><h1>{{ _("Créer un raid") }}</h1></div>
 {% if last and days > 0 %}
 <div class="panel guide" style="max-width:640px">
-  <h2>Même raid que la dernière fois ?</h2>
+  <h2>{{ _("Même raid que la dernière fois ?") }}</h2>
   <form method="post" action="/raids/{{ last.public_id }}/dupliquer">{{ csrf_field() }}
     <input type="hidden" name="days" value="{{ days }}">
-    <p class="muted" style="margin:0 0 10px">« {{ last.title }} », {{ when(start) }}, avec les mêmes consignes et les mêmes réserves fermes.</p>
-    <label class="check"><input type="checkbox" name="copy_roster" value="1" checked> Réinscrire le roster</label>
-    <label class="check"><input type="checkbox" name="copy_reserves" value="1" checked> Reprendre les réserves non servies</label>
-    <div style="margin-top:12px"><button class="btn gold">Dupliquer le dernier raid</button></div>
+    <p class="muted" style="margin:0 0 10px">{{ _("« {title} », {date}, avec les mêmes consignes et les mêmes réserves fermes.", title=last.title, date=when(start)) }}</p>
+    <label class="check"><input type="checkbox" name="copy_roster" value="1" checked> {{ _("Réinscrire le roster") }}</label>
+    <label class="check"><input type="checkbox" name="copy_reserves" value="1" checked> {{ _("Reprendre les réserves non servies") }}</label>
+    <div style="margin-top:12px"><button class="btn gold">{{ _("Dupliquer le dernier raid") }}</button></div>
   </form>
 </div>
-<h2 style="max-width:640px">Ou un raid différent</h2>
+<h2 style="max-width:640px">{{ _("Ou un raid différent") }}</h2>
 {% endif %}
 <div class="panel" style="max-width:640px">
   <form method="post" action="/raids/nouveau">{{ csrf_field() }}
-    <div class="field"><label for="instance_id">Instance</label>
-      <select id="instance_id" name="instance_id" required>{% for i in instances %}<option value="{{ i.id }}" {{ 'selected' if last and last.instance_id == i.id }}>{{ i.name }} ({{ i.size }} joueurs)</option>{% endfor %}</select>
-      <div class="help">Une instance manque ? Ajoutez-la dans <a href="/butin">Butin</a>.</div></div>
-    <div class="field"><label for="title">Titre</label><input id="title" name="title" maxlength="120" placeholder="Laisser vide pour reprendre le nom de l'instance"></div>
-    <div class="field"><label for="starts_at">Début du raid</label><input id="starts_at" type="datetime-local" name="starts_at" required value="{{ start.strftime('%Y-%m-%dT%H:%M') if start }}">
-      {% if start %}<div class="help">Proposé une semaine après le dernier raid, modifiable.</div>{% endif %}</div>
-    <div class="field"><label for="lock_at">Verrouillage des réserves</label><input id="lock_at" type="datetime-local" name="lock_at" data-suggest value="{{ lock.strftime('%Y-%m-%dT%H:%M') if lock }}">
-      <div class="help">Proposé trois heures avant le début, modifiable. Passé cette heure, les joueurs ne peuvent plus changer leurs réserves ; un rappel part la veille sur Discord.</div></div>
-    <div class="field"><label for="note">Consignes</label><textarea id="note" name="note" maxlength="2000" style="font-family:inherit"></textarea></div>
-    <button class="btn gold">Créer le raid</button>
-    <p class="help muted small" style="margin-top:12px">Le raid suit les règles de la guilde ; vous pourrez lui donner des règles propres ensuite.</p>
+    <div class="field"><label for="instance_id">{{ _("Instance") }}</label>
+      <select id="instance_id" name="instance_id" required>{% for i in instances %}<option value="{{ i.id }}" {{ 'selected' if last and last.instance_id == i.id }}>{{ _("{name} ({size} joueurs)", name=i.name, size=i.size) }}</option>{% endfor %}</select>
+      <div class="help">{{ _("Une instance manque ? Ajoutez-la dans <a href=\"/butin\">Butin</a>.") }}</div></div>
+    <div class="field"><label for="title">{{ _("Titre") }}</label><input id="title" name="title" maxlength="120" placeholder="{{ _("Laisser vide pour reprendre le nom de l'instance") }}"></div>
+    <div class="field"><label for="starts_at">{{ _("Début du raid") }}</label><input id="starts_at" type="datetime-local" name="starts_at" required value="{{ start.strftime('%Y-%m-%dT%H:%M') if start }}">
+      {% if start %}<div class="help">{{ _("Proposé une semaine après le dernier raid, modifiable.") }}</div>{% endif %}</div>
+    <div class="field"><label for="lock_at">{{ _("Verrouillage des réserves") }}</label><input id="lock_at" type="datetime-local" name="lock_at" data-suggest value="{{ lock.strftime('%Y-%m-%dT%H:%M') if lock }}">
+      <div class="help">{{ _("Proposé trois heures avant le début, modifiable. Passé cette heure, les joueurs ne peuvent plus changer leurs réserves ; un rappel part la veille sur Discord.") }}</div></div>
+    <div class="field"><label for="note">{{ _("Consignes") }}</label><textarea id="note" name="note" maxlength="2000" style="font-family:inherit"></textarea></div>
+    <button class="btn gold">{{ _("Créer le raid") }}</button>
+    <p class="help muted small" style="margin-top:12px">{{ _("Le raid suit les règles de la guilde ; vous pourrez lui donner des règles propres ensuite.") }}</p>
   </form>
 </div>
 {% endblock %}

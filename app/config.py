@@ -90,14 +90,15 @@ class Settings(BaseSettings):
 
     def startup_errors(self) -> list[str]:
         """Réglages dangereux qui interdisent le démarrage."""
+        from .i18n import t  # (import tardif : i18n lit ce module)
         errors = []
         if self.dev_login and not self.is_local:
-            errors.append("DEV_LOGIN=true avec une adresse publique : n'importe qui pourrait se connecter en "
-                          "administrateur. Mettez DEV_LOGIN=false.")
+            errors.append(t("DEV_LOGIN=true avec une adresse publique : n'importe qui pourrait se connecter en "
+                            "administrateur. Mettez DEV_LOGIN=false."))
         if not self.dev_login and len(self.secret_key) < 32:
-            errors.append("SECRET_KEY doit faire au moins 32 caractères aléatoires.")
+            errors.append(t("SECRET_KEY doit faire au moins 32 caractères aléatoires."))
         if not self.is_local and not self.cookie_secure:
-            errors.append("COOKIE_SECURE=false avec une adresse publique : le cookie de session partirait en clair.")
+            errors.append(t("COOKIE_SECURE=false avec une adresse publique : le cookie de session partirait en clair."))
         return errors
 
     @property

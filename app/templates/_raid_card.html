@@ -11,12 +11,12 @@
   {% if states is defined and states.get(r.id) %}
   {% set st = states[r.id] %}
   <div class="next {{ st.step }}">
-    {% if st.step == 'character' %}Ajoutez un personnage pour vous inscrire
-    {% elif st.step == 'signup' %}<strong>S'inscrire →</strong>
-    {% elif st.step == 'declined' %}Vous êtes noté absent
-    {% elif st.step == 'reserve' %}<strong>Poser mes réserves →</strong> <span>{{ st.tokens }}/{{ st.allowed }} jeton(s){% if r.lock_at %} · avant {{ when(r.lock_at) }}{% endif %}</span>
-    {% elif st.step == 'ready' %}✓ Inscrit · {{ st.tokens }}/{{ st.allowed }} réserves posées
-    {% elif st.step == 'locked' %}✓ Inscrit · {{ st.tokens }} réserve(s) · verrouillé
+    {% if st.step == 'character' %}{{ _("Ajoutez un personnage pour vous inscrire") }}
+    {% elif st.step == 'signup' %}<strong>{{ _("S'inscrire →") }}</strong>
+    {% elif st.step == 'declined' %}{{ _("Vous êtes noté absent") }}
+    {% elif st.step == 'reserve' %}<strong>{{ _("Poser mes réserves →") }}</strong> <span>{{ _("{tokens}/{allowed} jeton(s)", tokens=st.tokens, allowed=st.allowed) }}{% if r.lock_at %} · {{ _("avant {date}", date=when(r.lock_at)) }}{% endif %}</span>
+    {% elif st.step == 'ready' %}✓ {{ _("Inscrit · {tokens}/{allowed} réserves posées", tokens=st.tokens, allowed=st.allowed) }}
+    {% elif st.step == 'locked' %}✓ {{ _("Inscrit · {tokens} réserve(s) · verrouillé", tokens=st.tokens) }}
     {% endif %}
   </div>
   {% endif %}

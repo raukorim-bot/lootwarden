@@ -1,26 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Butin{% endblock %}
+{% block title %}{{ _("Butin") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Tables de butin</h1>
-  <div class="sub">{% if foreverdb %}Mises à jour automatiquement depuis ForeverDB, complétées à la main au besoin.{% else %}Clé ForeverDB absente : tables saisies à la main pour l'instant.{% endif %}</div></div></div>
+<div class="head"><div><h1>{{ _("Tables de butin") }}</h1>
+  <div class="sub">{% if foreverdb %}{{ _("Mises à jour automatiquement depuis ForeverDB, complétées à la main au besoin.") }}{% else %}{{ _("Clé ForeverDB absente : tables saisies à la main pour l'instant.") }}{% endif %}</div></div></div>
 <div class="grid g3">
   {% for i in instances %}
   <a class="raid-card" href="/butin/{{ i.slug }}">
     <h3>{{ i.name }}</h3>
-    <div class="meta"><span>{{ i.size }} joueurs</span><span class="tag {{ 'gold' if counts.get(i.id) }}">{{ counts.get(i.id, 0) }} objets</span></div>
+    <div class="meta"><span>{{ _("{n} joueurs", n=i.size) }}</span><span class="tag {{ 'gold' if counts.get(i.id) }}">{{ _("{n} objets", n=counts.get(i.id, 0)) }}</span></div>
     {% if i.sync_status %}<p class="muted small" style="margin:10px 0 0">{{ i.sync_status }}</p>{% endif %}
   </a>
   {% endfor %}
 </div>
 {% if user.is_officer %}
 <div class="panel" style="margin-top:24px;max-width:560px">
-  <h2>Ajouter une instance</h2>
+  <h2>{{ _("Ajouter une instance") }}</h2>
   <form method="post" action="/butin">{{ csrf_field() }}
-    <div class="field"><label for="loot_index_name">Nom</label><input id="loot_index_name" name="name" required maxlength="100"></div>
-    <div class="field"><label for="loot_index_size">Taille du raid</label><input id="loot_index_size" name="size" type="number" min="1" max="100" value="20"></div>
-    <div class="field"><label for="loot_index_source_ref">Référence ForeverDB</label><input id="loot_index_source_ref" name="source_ref" maxlength="64" placeholder="identifiant ou nom court de l'instance">
-      <div class="help">Facultatif : sert à la synchronisation automatique.</div></div>
-    <button class="btn gold">Ajouter</button>
+    <div class="field"><label for="loot_index_name">{{ _("Nom") }}</label><input id="loot_index_name" name="name" required maxlength="100"></div>
+    <div class="field"><label for="loot_index_size">{{ _("Taille du raid") }}</label><input id="loot_index_size" name="size" type="number" min="1" max="100" value="20"></div>
+    <div class="field"><label for="loot_index_source_ref">{{ _("Référence ForeverDB") }}</label><input id="loot_index_source_ref" name="source_ref" maxlength="64" placeholder="{{ _("identifiant ou nom court de l'instance") }}">
+      <div class="help">{{ _("Facultatif : sert à la synchronisation automatique.") }}</div></div>
+    <button class="btn gold">{{ _("Ajouter") }}</button>
   </form>
 </div>
 {% endif %}

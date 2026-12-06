@@ -1,101 +1,101 @@
 {% extends "base.html" %}
-{% block title %}En direct · {{ raid.title }}{% endblock %}
+{% block title %}{{ _("En direct · {title}", title=raid.title) }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Raid en direct</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}">retour au raid</a></div></div>
+<div class="head"><div><h1>{{ _("Raid en direct") }}</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}">{{ _("retour au raid") }}</a></div></div>
   {% if raid.status == 'open' %}<form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<input type="hidden" name="then" value="direct">
-    <span class="tag open">{{ "Raid encore ouvert" if ms else "Réserves encore ouvertes" }}</span> <button class="btn gold" name="status" value="locked">Verrouiller maintenant</button></form>
-  {% elif raid.status == 'locked' %}<a class="btn" href="/raids/{{ raid.public_id }}/gargul">Export Gargul</a>{% endif %}</div>
+    <span class="tag open">{{ _("Raid encore ouvert") if ms else _("Réserves encore ouvertes") }}</span> <button class="btn gold" name="status" value="locked">{{ _("Verrouiller maintenant") }}</button></form>
+  {% elif raid.status == 'locked' %}<a class="btn" href="/raids/{{ raid.public_id }}/gargul">{{ _("Export Gargul") }}</a>{% endif %}</div>
 <div class="grid cols">
   <div>
     {% if item and ms %}
     <div class="panel">
       <h2>{{ item_link(item) }}</h2>
-      <p class="muted small">MS &gt; OS +1 : d'abord la spé principale, parmi ceux qui ont le plus petit « +1 ». Notez le jet du gagnant si vous voulez le garder, puis attribuez.</p>
+      <p class="muted small">{{ _("MS &gt; OS +1 : d'abord la spé principale, parmi ceux qui ont le plus petit « +1 ». Notez le jet du gagnant si vous voulez le garder, puis attribuez.") }}</p>
       <div class="scroll"><table>
-        <thead><tr><th>Joueur</th><th>+1 ce soir</th><th>Jet</th><th></th></tr></thead>
+        <thead><tr><th>{{ _("Joueur") }}</th><th>{{ _("+1 ce soir") }}</th><th>{{ _("Jet") }}</th><th></th></tr></thead>
         <tbody>
         {% for r in rows %}
         <tr class="{{ 'first-pick' if r.plus == rows[0].plus }}">
           <td>{{ char(r.character) }}</td>
           <td>{% if r.plus %}<span class="tag gold">+{{ r.plus }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-          <td><input form="aw{{ r.character.id }}" name="roll" type="number" min="1" max="1000" style="width:90px" inputmode="numeric" aria-label="Jet de {{ r.character.name }}"></td>
+          <td><input form="aw{{ r.character.id }}" name="roll" type="number" min="1" max="1000" style="width:90px" inputmode="numeric" aria-label="{{ _('Jet de {name}', name=r.character.name) }}"></td>
           <td class="right"><form id="aw{{ r.character.id }}" method="post" action="/raids/{{ raid.public_id }}/attribuer" class="inline" style="justify-content:flex-end">{{ csrf_field() }}
             <input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="character_id" value="{{ r.character.id }}">
-            <button class="btn small gold" name="kind" value="ms" title="Spé principale : compte pour un +1">MS</button>
-            <button class="btn small" name="kind" value="os" title="Spé secondaire : ne compte pas">OS</button></form></td>
+            <button class="btn small gold" name="kind" value="ms" title="{{ _('Spé principale : compte pour un +1') }}">{{ _("MS") }}</button>
+            <button class="btn small" name="kind" value="os" title="{{ _('Spé secondaire : ne compte pas') }}">{{ _("OS") }}</button></form></td>
         </tr>
-        {% else %}<tr><td colspan="4" class="muted">Aucun joueur du roster ne peut porter cet objet.</td></tr>{% endfor %}
+        {% else %}<tr><td colspan="4" class="muted">{{ _("Aucun joueur du roster ne peut porter cet objet.") }}</td></tr>{% endfor %}
         </tbody>
       </table></div>
-      <p class="muted small" style="margin:10px 0 0">Les lignes surlignées sont prioritaires en spé principale.{% if item.class_keys %} Seules les classes qui peuvent porter l'objet sont listées.{% endif %}</p>
+      <p class="muted small" style="margin:10px 0 0">{{ _("Les lignes surlignées sont prioritaires en spé principale.") }}{% if item.class_keys %} {{ _("Seules les classes qui peuvent porter l'objet sont listées.") }}{% endif %}</p>
     </div>
     {% elif item %}
     <div class="panel" data-live data-mode="{{ rules.bonus_mode }}">
       <h2>{{ item_link(item) }}</h2>
-      {% if item.id in hard %}<p><span class="tag hard">Réserve ferme{% if hard[item.id].for_name %} : {{ hard[item.id].for_name }}{% endif %}</span></p>{% endif %}
+      {% if item.id in hard %}<p><span class="tag hard">{% if hard[item.id].for_name %}{{ _("Réserve ferme : {name}", name=hard[item.id].for_name) }}{% else %}{{ _("Réserve ferme") }}{% endif %}</span></p>{% endif %}
       {% if rows %}
-      <p class="muted small">{% if rules.bonus_mode == 'add' %}Saisissez le /roll 1-100 de chacun (Entrée passe au suivant) : le bonus est ajouté, le meilleur total est surligné.{% else %}Chaque joueur lance dans sa plage (bonus +40 : /roll 41-140) ; saisissez le résultat tel quel.{% endif %}
-        {% if rules.duplicate_effect == 'two_rolls' %} Deux jetons = deux jets, saisissez le meilleur.{% endif %}</p>
+      <p class="muted small">{% if rules.bonus_mode == 'add' %}{{ _("Saisissez le /roll 1-100 de chacun (Entrée passe au suivant) : le bonus est ajouté, le meilleur total est surligné.") }}{% else %}{{ _("Chaque joueur lance dans sa plage (bonus +40 : /roll 41-140) ; saisissez le résultat tel quel.") }}{% endif %}
+        {% if rules.duplicate_effect == 'two_rolls' %} {{ _("Deux jetons = deux jets, saisissez le meilleur.") }}{% endif %}</p>
       <div class="scroll"><table>
-        <thead><tr><th>Joueur</th><th>Tentatives</th><th>Bonus</th><th>Jet</th><th>Total</th><th></th></tr></thead>
+        <thead><tr><th>{{ _("Joueur") }}</th><th>{{ _("Tentatives") }}</th><th>{{ _("Bonus") }}</th><th>{{ _("Jet") }}</th><th>{{ _("Total") }}</th><th></th></tr></thead>
         <tbody>
         {% for r in rows %}
         <tr data-bonus="{{ r.bonus }}">
-          <td>{{ char(r.character) }}{% if r.tokens > 1 %} <span class="tag">×{{ r.tokens }}</span>{% endif %}{% if not r.here %} <span class="tag">absent</span>{% endif %}</td>
+          <td>{{ char(r.character) }}{% if r.tokens > 1 %} <span class="tag">×{{ r.tokens }}</span>{% endif %}{% if not r.here %} <span class="tag">{{ _("absent") }}</span>{% endif %}</td>
           <td>{{ r.attempts }}</td>
           <td>{% if r.bonus %}<span class="tag bonus">+{{ r.bonus }}</span>{% else %}—{% endif %}</td>
           <td><input class="roll" form="aw{{ r.character.id }}" name="roll" type="number" min="1" max="1000" style="width:90px" inputmode="numeric"></td>
           <td class="total">—</td>
           <td class="right"><form id="aw{{ r.character.id }}" method="post" action="/raids/{{ raid.public_id }}/attribuer" class="inline">{{ csrf_field() }}
             <input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="character_id" value="{{ r.character.id }}">
-            <input type="hidden" name="kind" value="sr"><button class="btn small gold">Attribuer</button></form></td>
+            <input type="hidden" name="kind" value="sr"><button class="btn small gold">{{ _("Attribuer") }}</button></form></td>
         </tr>
         {% endfor %}
         </tbody>
       </table></div>
-      {% else %}<p class="muted">Personne n'a réservé cet objet : jet libre.</p>{% endif %}
-      <details style="margin-top:16px" {{ 'open' if not rows }}><summary>Attribuer à un autre joueur</summary>
+      {% else %}<p class="muted">{{ _("Personne n'a réservé cet objet : jet libre.") }}</p>{% endif %}
+      <details style="margin-top:16px" {{ 'open' if not rows }}><summary>{{ _("Attribuer à un autre joueur") }}</summary>
         <form method="post" action="/raids/{{ raid.public_id }}/attribuer" class="inline">{{ csrf_field() }}
           <input type="hidden" name="item_id" value="{{ item.id }}">
-          <select name="character_id" required data-combo="Tapez le nom du joueur" aria-label="Joueur"><option value="">Choisir…</option>{% for c in roster %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+          <select name="character_id" required data-combo="{{ _('Tapez le nom du joueur') }}" aria-label="{{ _('Joueur') }}"><option value="">{{ _("Choisir…") }}</option>{% for c in roster %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
           <select name="kind">{% for key, label in AWARD_KINDS.items() if key != 'sr' %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
-          <input name="roll" type="number" min="1" max="1000" placeholder="Jet" style="width:90px">
-          <button class="btn small">Attribuer</button>
+          <input name="roll" type="number" min="1" max="1000" placeholder="{{ _('Jet') }}" style="width:90px">
+          <button class="btn small">{{ _("Attribuer") }}</button>
         </form>
       </details>
     </div>
     {% endif %}
     <div class="panel">
-      <div class="head" style="margin-bottom:8px"><h2 style="margin:0">Quel objet est tombé ?</h2>
-        <input type="search" data-filter placeholder="Filtrer : objet ou boss…" aria-label="Filtrer les objets" {{ 'autofocus' if not item }}></div>
-      <p class="muted" data-filter-empty hidden>Aucun objet ne correspond.</p>
+      <div class="head" style="margin-bottom:8px"><h2 style="margin:0">{{ _("Quel objet est tombé ?") }}</h2>
+        <input type="search" data-filter placeholder="{{ _('Filtrer : objet ou boss…') }}" aria-label="{{ _('Filtrer les objets') }}" {{ 'autofocus' if not item }}></div>
+      <p class="muted" data-filter-empty hidden>{{ _("Aucun objet ne correspond.") }}</p>
       {% for boss, lrows in groups %}
       <div class="boss" data-boss><h3>{{ boss }}</h3>
         {% for li in lrows %}
         <div class="loot-row" data-search="{{ (li.item.name ~ ' ' ~ boss)|lower }}">
           <a class="grow item q{{ li.item.quality }}" href="?objet={{ li.item_id }}">{{ li.item.name }}</a>
-          {% if li.item_id in hard %}<span class="tag hard">Ferme</span>{% endif %}
-          {% if awarded.get(li.item_id) %}<span class="tag locked" title="Déjà attribué ce soir">✓ {{ awarded[li.item_id]|join(", ") }}</span>{% endif %}
-          {% if reserved_counts[li.item_id] %}<span class="tag gold">{{ reserved_counts[li.item_id] }} réserve(s)</span>{% endif %}
+          {% if li.item_id in hard %}<span class="tag hard">{{ _("Ferme") }}</span>{% endif %}
+          {% if awarded.get(li.item_id) %}<span class="tag locked" title="{{ _('Déjà attribué ce soir') }}">✓ {{ awarded[li.item_id]|join(", ") }}</span>{% endif %}
+          {% if reserved_counts[li.item_id] %}<span class="tag gold">{{ _("{n} réserve(s)", n=reserved_counts[li.item_id]) }}</span>{% endif %}
         </div>
         {% endfor %}
       </div>
-      {% else %}<p class="muted">Table de butin vide.</p>{% endfor %}
+      {% else %}<p class="muted">{{ _("Table de butin vide.") }}</p>{% endfor %}
     </div>
   </div>
   <div class="panel">
-    <h2>Attributions du raid</h2>
+    <h2>{{ _("Attributions du raid") }}</h2>
     {% for a in awards %}
     <div class="loot-row">
-      <div class="grow">{{ item_link(a.item) }}<br>{{ char(a.character) }} <span class="muted small">{{ AWARD_KINDS[a.kind] }}{% if a.roll %} · jet {{ a.roll }}{% endif %}</span>
+      <div class="grow">{{ item_link(a.item) }}<br>{{ char(a.character) }} <span class="muted small">{{ AWARD_KINDS[a.kind] }}{% if a.roll %} · {{ _("jet {roll}", roll=a.roll) }}{% endif %}</span>
         {% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</div>
-      <form method="post" action="/raids/{{ raid.public_id }}/attribution/{{ a.id }}/retirer" class="inline" data-confirm="Retirer cette attribution ?">{{ csrf_field() }}<button class="btn small ghost danger">✕</button></form>
+      <form method="post" action="/raids/{{ raid.public_id }}/attribution/{{ a.id }}/retirer" class="inline" data-confirm="{{ _('Retirer cette attribution ?') }}">{{ csrf_field() }}<button class="btn small ghost danger">✕</button></form>
     </div>
-    {% else %}<p class="muted">Rien d'attribué pour l'instant. Choisissez à gauche l'objet qui vient de tomber.</p>{% endfor %}
-    <p class="small" style="margin-top:12px">Butin distribué en jeu avec Gargul ? <a href="/raids/{{ raid.public_id }}/import-gargul">Importer son export</a> plutôt que tout ressaisir.</p>
+    {% else %}<p class="muted">{{ _("Rien d'attribué pour l'instant. Choisissez à gauche l'objet qui vient de tomber.") }}</p>{% endfor %}
+    <p class="small" style="margin-top:12px">{{ _("Butin distribué en jeu avec Gargul ? <a href=\"{url}\">Importer son export</a> plutôt que tout ressaisir.", url="/raids/" ~ raid.public_id ~ "/import-gargul") }}</p>
     {% if raid.status != 'done' %}
-    <div class="end-raid"><p class="muted small">Raid fini ? Pointez les présences dans le <a href="/raids/{{ raid.public_id }}#gestion">roster</a>, puis terminez : {{ "c'est ce qui fixe les présences et publie le bilan." if ms else "c'est ce qui fait monter le bonus des réserves non servies." }}</p>
-      <form method="post" action="/raids/{{ raid.public_id }}/statut" data-confirm="Terminer le raid ? Les présences sont figées et les bonus calculés.">{{ csrf_field() }}<button class="btn" name="status" value="done">Terminer le raid</button></form></div>
+    <div class="end-raid"><p class="muted small">{{ _("Raid fini ? Pointez les présences dans le <a href=\"{url}\">roster</a>, puis terminez : {outcome}", url="/raids/" ~ raid.public_id ~ "#gestion", outcome=(_("c'est ce qui fixe les présences et publie le bilan.") if ms else _("c'est ce qui fait monter le bonus des réserves non servies."))|forceescape) }}</p>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" data-confirm="{{ _('Terminer le raid ? Les présences sont figées et les bonus calculés.') }}">{{ csrf_field() }}<button class="btn" name="status" value="done">{{ _("Terminer le raid") }}</button></form></div>
     {% endif %}
   </div>
 </div>

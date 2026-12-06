@@ -1,42 +1,42 @@
 {% extends "base.html" %}
 {% block content %}
 {% if verif_next %}
-<div class="flash warn" data-verif-attente>Vérification du navigateur en cours…
-  <noscript>Ce site a besoin de JavaScript pour vous connecter : activez-le, puis rechargez la page.</noscript></div>
+<div class="flash warn" data-verif-attente>{{ _("Vérification du navigateur en cours…") }}
+  <noscript>{{ _("Ce site a besoin de JavaScript pour vous connecter : activez-le, puis rechargez la page.") }}</noscript></div>
 {% endif %}
 <section class="hero">
   <img class="hero-sigil" src="/static/img/favicon.svg" alt="" width="84" height="84">
   <h1>{{ settings.guild_name }}</h1>
-  <p>Raids, rosters et réserves SR+ pour World of Warcraft: Forever. Plusieurs jetons par raid, un bonus de chance
-    qui grandit à chaque tentative, et un export prêt pour Gargul.</p>
+  <p>{{ _("Raids, rosters et réserves SR+ pour World of Warcraft: Forever. Plusieurs jetons par raid, un bonus de chance
+    qui grandit à chaque tentative, et un export prêt pour Gargul.") }}</p>
   {% if settings.discord_ready %}
-  <a class="btn discord" href="/auth/login">Se connecter avec Discord</a>
+  <a class="btn discord" href="/auth/login">{{ _("Se connecter avec Discord") }}</a>
   {% else %}
-  <p class="muted">La connexion Discord n'est pas encore configurée.</p>
+  <p class="muted">{{ _("La connexion Discord n'est pas encore configurée.") }}</p>
   {% endif %}
-  <p class="small muted" style="margin-top:14px">La connexion dépose un cookie de sécurité et un cookie de session,
-    nécessaires au fonctionnement du site. <a href="/confidentialite">En savoir plus</a>.</p>
+  <p class="small muted" style="margin-top:14px">{{ _("La connexion dépose un cookie de sécurité et un cookie de session,
+    nécessaires au fonctionnement du site. <a href=\"/confidentialite\">En savoir plus</a>.") }}</p>
   {% if settings.dev_login %}
   <form method="post" action="/auth/dev" class="inline" style="justify-content:center;margin-top:22px">
     {{ csrf_field() }}
-    <input name="name" placeholder="Nom de test" required>
+    <input name="name" placeholder="{{ _("Nom de test") }}" required>
     <select name="role">{% for key, label in USER_ROLES.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
-    <button class="btn">Connexion de test</button>
+    <button class="btn">{{ _("Connexion de test") }}</button>
   </form>
-  <p class="small muted" style="margin-top:8px">Mode développement (DEV_LOGIN) : à désactiver en production.</p>
+  <p class="small muted" style="margin-top:8px">{{ _("Mode développement (DEV_LOGIN) : à désactiver en production.") }}</p>
   {% endif %}
 </section>
 <div class="panel">
-  <h2>Comment ça marche</h2>
+  <h2>{{ _("Comment ça marche") }}</h2>
   <ol class="steps">
-    <li><b>1</b><div><strong>Connectez-vous avec Discord</strong><span>Le site reconnaît les membres du serveur de la guilde.</span></div></li>
-    <li><b>2</b><div><strong>Inscrivez-vous au raid</strong><span>Avec votre personnage, lu dans l'armurerie.</span></div></li>
-    <li><b>3</b><div><strong>Posez vos réserves</strong><span>Un objet réservé sans l'obtenir vous donne un bonus la fois suivante.</span></div></li>
+    <li><b>1</b><div><strong>{{ _("Connectez-vous avec Discord") }}</strong><span>{{ _("Le site reconnaît les membres du serveur de la guilde.") }}</span></div></li>
+    <li><b>2</b><div><strong>{{ _("Inscrivez-vous au raid") }}</strong><span>{{ _("Avec votre personnage, lu dans l'armurerie.") }}</span></div></li>
+    <li><b>3</b><div><strong>{{ _("Posez vos réserves") }}</strong><span>{{ _("Un objet réservé sans l'obtenir vous donne un bonus la fois suivante.") }}</span></div></li>
   </ol>
 </div>
 <div class="grid g3">
-  <div class="panel feature"><span class="badge"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#coins"></use></svg></span><h3>Plusieurs jetons</h3><p class="muted">Chaque joueur pose ses réserves sur la table de butin du raid, doublons compris si la guilde les autorise.</p></div>
-  <div class="panel feature"><span class="badge"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#dice"></use></svg></span><h3>Bonus exponentiel</h3><p class="muted">Réserver le même objet sans l'obtenir fait grandir le bonus, selon une formule que la guilde règle elle-même.</p></div>
-  <div class="panel feature"><span class="badge"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#scroll"></use></svg></span><h3>Compatible Gargul</h3><p class="muted">Un clic produit la chaîne à coller dans l'addon ; les attributions alimentent l'historique.</p></div>
+  <div class="panel feature"><span class="badge"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#coins"></use></svg></span><h3>{{ _("Plusieurs jetons") }}</h3><p class="muted">{{ _("Chaque joueur pose ses réserves sur la table de butin du raid, doublons compris si la guilde les autorise.") }}</p></div>
+  <div class="panel feature"><span class="badge"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#dice"></use></svg></span><h3>{{ _("Bonus exponentiel") }}</h3><p class="muted">{{ _("Réserver le même objet sans l'obtenir fait grandir le bonus, selon une formule que la guilde règle elle-même.") }}</p></div>
+  <div class="panel feature"><span class="badge"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#scroll"></use></svg></span><h3>{{ _("Compatible Gargul") }}</h3><p class="muted">{{ _("Un clic produit la chaîne à coller dans l'addon ; les attributions alimentent l'historique.") }}</p></div>
 </div>
 {% endblock %}

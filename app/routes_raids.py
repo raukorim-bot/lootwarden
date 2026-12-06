@@ -14,6 +14,7 @@ from .config import get_settings
 from .db import get_db
 from .deps import audit, back, current_user, flash, now_local, officer, render, to_timestamp
 from .engine import character_bonuses, raid_bonuses
+from .i18n import t
 from .models import (
     AWARD_KINDS,
     RAID_STATUS,
@@ -38,7 +39,7 @@ router = APIRouter(prefix="/raids")
 def _raid(db: Session, pid: str) -> Raid:
     raid = services.load_raid(db, pid)
     if not raid:
-        raise HTTPException(404, "Raid introuvable.")
+        raise HTTPException(404, t("Raid introuvable."))
     return raid
 
 
@@ -86,14 +87,14 @@ def raid_create(request: Request, instance_id: int = Form(...), title: str = For
     instance = db.get(Instance, instance_id)
     start = _parse_dt(starts_at)
     if not instance or not start:
-        flash(request, "Instance ou date invalide.", "err")
+        flash(request, t("Instance ou date invalide."), "err")
         return back("/raids/nouveau")
     raid = Raid(public_id=secrets.token_urlsafe(6), instance_id=instance.id, title=title.strip()[:120] or instance.name,
                 starts_at=start, lock_at=_parse_dt(lock_at), note=note.strip()[:2000], created_by=user.id)
     db.add(raid)
     db.commit()
     notify.raid_announced(raid)
-    flash(request, "Raid créé.")
+    flash(request, t("Raid créé."))
     return back(f"/raids/{raid.public_id}")
 
 
@@ -152,7 +153,7 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
     hard_ids = {h.item_id for h in raid.hard_reserves}
     return render(
         request, "raid_detail.html", user, raid=raid, rules=rules, groups=groups, roster=roster, declined=declined,
-        can_raid=services.can_raid(user), not_a_raider=services.NOT_A_RAIDER,
+        can_raid=services.can_raid(user), not_a_raider=t(services.NOT_A_RAIDER),
         left_out=left_out, tally=tally, fair=fair, owed=owed, plan=plan, proposal=proposal,
         proposed=Counter(proposal.values()), away=sorted(away, key=lambda a: a.user.username.lower()),
         my_signups=my_signups, active=active, my_reserves=my_reserves, my_bonus=my_bonus, by_item=by_item,
@@ -221,7 +222,7 @@ async def update_roster(request: Request, pid: str, user: User = Depends(officer
             db.add(Signup(raid_id=raid.id, character_id=character.id, role=character.role, status="confirmed"))
     db.commit()
     notify.raid_touched(raid)
-    flash(request, "Roster mis à jour.")
+    flash(request, t("Roster mis à jour."))
     return back(f"/raids/{pid}#roster")
 
 
@@ -231,14 +232,15 @@ def roster_lock(request: Request, pid: str, rest: str = Form("confirmed"), user:
     """Arrête le roster : pris, remplaçants, non pris. Les joueurs ne peuvent plus s'inscrire eux-mêmes."""
     raid = _raid(db, pid)
     if raid.status == "done":
-        flash(request, "Ce raid est terminé.", "err")
+        flash(request, t("Ce raid est terminé."), "err")
         return back(f"/raids/{pid}")
     count = services.lock_roster(db, raid, rest)
-    audit(db, user, "raid.roster", f"{raid.title} : roster bouclé")
+    audit(db, user, "raid.roster", t("{raid} : roster bouclé", raid=raid.title))
     db.commit()
     notify.dispatch(notify.roster_locked(raid))
     notify.raid_touched(raid)
-    flash(request, f"Roster bouclé : {count['confirmed']} pris, {count['bench']} remplaçant(s), {count['out']} non pris.")
+    flash(request, t("Roster bouclé : {confirmed} pris, {bench} remplaçant(s), {out} non pris.",
+                     confirmed=count['confirmed'], bench=count['bench'], out=count['out']))
     return back(f"/raids/{pid}#gestion")
 
 
@@ -246,10 +248,10 @@ def roster_lock(request: Request, pid: str, rest: str = Form("confirmed"), user:
 def roster_unlock(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
     raid = _raid(db, pid)
     services.unlock_roster(raid)
-    audit(db, user, "raid.roster", f"{raid.title} : roster rouvert")
+    audit(db, user, "raid.roster", t("{raid} : roster rouvert", raid=raid.title))
     db.commit()
     notify.raid_touched(raid)
-    flash(request, "Inscriptions rouvertes. Les décisions déjà prises restent.")
+    flash(request, t("Inscriptions rouvertes. Les décisions déjà prises restent."))
     return back(f"/raids/{pid}#gestion")
 
 
@@ -280,7 +282,7 @@ def raid_edit(request: Request, pid: str, title: str = Form(""), starts_at: str 
     raid.note = note.strip()[:2000]
     db.commit()
     notify.raid_touched(raid)
-    flash(request, "Raid mis à jour.")
+    flash(request, t("Raid mis à jour."))
     return back(f"/raids/{pid}")
 
 
@@ -288,7 +290,7 @@ def raid_edit(request: Request, pid: str, title: str = Form(""), starts_at: str 
 def raid_delete(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
     raid = _raid(db, pid)
     if raid.awards:
-        flash(request, "Ce raid a des attributions : retirez-les avant de le supprimer.", "err")
+        flash(request, t("Ce raid a des attributions : retirez-les avant de le supprimer."), "err")
         return back(f"/raids/{pid}")
     audit(db, user, "raid.suppression", raid.title)
     posted = (raid.discord_channel_id, raid.discord_message_id)
@@ -296,7 +298,7 @@ def raid_delete(request: Request, pid: str, user: User = Depends(officer), db: S
     db.commit()
     if all(posted) and discord_bot.ready():
         discord_bot.later(discord_bot.unpublish, *posted)
-    flash(request, "Raid supprimé.")
+    flash(request, t("Raid supprimé."))
     return back("/raids")
 
 
@@ -305,15 +307,15 @@ def raid_remind(request: Request, pid: str, user: User = Depends(officer), db: S
     """Rappel Discord envoyé à la main par un officier."""
     raid = _raid(db, pid)
     if not (notify.enabled() or discord_bot.ready()):
-        flash(request, "Discord n'est pas branché : il faut le bot (DISCORD_BOT_TOKEN) ou un webhook.", "err")
+        flash(request, t("Discord n'est pas branché : il faut le bot (DISCORD_BOT_TOKEN) ou un webhook."), "err")
     elif raid.status != "open":
-        flash(request, "Les réserves de ce raid ne sont plus ouvertes.", "err")
+        flash(request, t("Les réserves de ce raid ne sont plus ouvertes."), "err")
     else:
         raid.reminded_at = now_local()
         audit(db, user, "raid.rappel", raid.title)
         db.commit()
         notify.send_reminder(raid)
-        flash(request, "Rappel envoyé sur Discord.")
+        flash(request, t("Rappel envoyé sur Discord."))
     return back(f"/raids/{pid}")
 
 
@@ -347,7 +349,7 @@ def raid_duplicate(request: Request, pid: str, days: int = Form(7), copy_roster:
     audit(db, user, "raid.duplication", f"{raid.title} -> {copy.starts_at:%d/%m/%Y}")
     db.commit()
     notify.raid_announced(copy)
-    flash(request, "Raid dupliqué : vérifiez la date et le roster.")
+    flash(request, t("Raid dupliqué : vérifiez la date et le roster."))
     return back(f"/raids/{copy.public_id}")
 
 
@@ -362,13 +364,13 @@ def hard_reserve(request: Request, pid: str, item_id: int = Form(...), for_name:
     elif not existing:
         if not db.scalar(select(InstanceItem.id).where(InstanceItem.instance_id == raid.instance_id,
                                                        InstanceItem.item_id == item_id)):
-            raise HTTPException(400, "Objet hors de la table de butin.")
+            raise HTTPException(400, t("Objet hors de la table de butin."))
         db.add(HardReserve(raid_id=raid.id, item_id=item_id, for_name=for_name.strip()[:64], note=note.strip()[:200]))
         for r in [r for r in raid.reserves if r.item_id == item_id]:
             db.delete(r)
     db.commit()
     notify.raid_touched(raid)
-    flash(request, "Réserves fermes mises à jour.")
+    flash(request, t("Réserves fermes mises à jour."))
     return back(f"/raids/{pid}#butin")
 
 
@@ -385,17 +387,17 @@ async def raid_rules_save(request: Request, pid: str, user: User = Depends(offic
     if form.get("reset"):
         raid.rules = None if raid.status == "open" else guild_rules(db).model_dump()
         raid.custom_rules = False
-        audit(db, user, "raid.regles", f"{raid.title} : retour aux règles de la guilde")
-        flash(request, "Ce raid suit de nouveau les règles de la guilde.")
+        audit(db, user, "raid.regles", t("{raid} : retour aux règles de la guilde", raid=raid.title))
+        flash(request, t("Ce raid suit de nouveau les règles de la guilde."))
     else:
         try:
             raid.rules = rules_from_form(form).model_dump()
         except (ValidationError, ValueError):
-            flash(request, "Une valeur est hors limites : rien n'a été enregistré.", "err")
+            flash(request, t("Une valeur est hors limites : rien n'a été enregistré."), "err")
             return back(f"/raids/{pid}/regles")
         raid.custom_rules = True
-        audit(db, user, "raid.regles", f"{raid.title} : règles propres")
-        flash(request, "Règles propres à ce raid enregistrées.")
+        audit(db, user, "raid.regles", t("{raid} : règles propres", raid=raid.title))
+        flash(request, t("Règles propres à ce raid enregistrées."))
     db.commit()
     return back(f"/raids/{pid}")
 
@@ -477,23 +479,24 @@ def award(request: Request, pid: str, item_id: int = Form(...), character_id: in
         raise HTTPException(400)
     if not db.scalar(select(InstanceItem.id).where(InstanceItem.instance_id == raid.instance_id,
                                                    InstanceItem.item_id == item_id)):
-        raise HTTPException(400, "Objet hors de la table de butin.")
+        raise HTTPException(400, t("Objet hors de la table de butin."))
     bonus = 0
     if kind == "sr" and effective_rules(db, raid).loot_mode == "ms_os":
-        flash(request, "Ce raid se joue en MS > OS +1 : attribuez en spé principale ou secondaire.", "err")
+        flash(request, t("Ce raid se joue en MS > OS +1 : attribuez en spé principale ou secondaire."), "err")
         return back(f"/raids/{pid}/direct?objet={item_id}")
     if kind == "sr":
         found = raid_bonuses(db, raid, effective_rules(db, raid)).get((character.id, item_id))
         if not found:
-            flash(request, f"{character.name} n'a pas réservé cet objet.", "err")
+            flash(request, t("{character} n'a pas réservé cet objet.", character=character.name), "err")
             return back(f"/raids/{pid}/direct?objet={item_id}")
         bonus = found.bonus
     db.add(Award(raid_id=raid.id, item_id=item_id, character_id=character.id, kind=kind, bonus=bonus,
                  roll=int(roll) if roll.strip().isdigit() and len(roll.strip()) <= 5 else None,
                  by_user_id=user.id))
-    audit(db, user, "butin.attribution", f"{raid.title} : objet {item_id} à {character.name} (bonus {bonus})")
+    audit(db, user, "butin.attribution", t("{raid} : objet {item_id} à {character} (bonus {bonus})",
+                                           raid=raid.title, item_id=item_id, character=character.name, bonus=bonus))
     db.commit()
-    flash(request, f"Attribué à {character.name}.")
+    flash(request, t("Attribué à {character}.", character=character.name))
     return back(f"/raids/{pid}/direct")
 
 
@@ -513,11 +516,11 @@ def _import_plan(db: Session, raid: Raid, text: str, all_days: bool) -> dict:
         item_id = line.item_id if line.item_id in items else gargul_import.ALIASES.get(line.item_id, 0)
         row["item"] = items.get(item_id)
         if line.winner == gargul_import.DISENCHANTED:
-            row["skip"] = "désenchanté"
+            row["skip"] = t("désenchanté")
         elif line.day and line.day not in days and not all_days:
-            row["skip"] = f"autre jour ({line.day:%d/%m})"
+            row["skip"] = t("autre jour ({day:%d/%m})", day=line.day)
         elif not row["item"]:
-            row["skip"] = "objet hors de la table de butin"
+            row["skip"] = t("objet hors de la table de butin")
         else:
             # « Nom-Royaume » ou « Prénom-Nom » : on essaie le nom entier, puis sans son dernier morceau.
             parts, character = external.character_slug(line.winner).split("-"), None
@@ -527,10 +530,10 @@ def _import_plan(db: Session, raid: Raid, text: str, all_days: bool) -> dict:
                 parts.pop()
             row["character"] = character
             if not character:
-                row["skip"] = "personnage inconnu du site"
+                row["skip"] = t("personnage inconnu du site")
             elif already[(character.id, item_id)] > 0:
                 already[(character.id, item_id)] -= 1
-                row["skip"] = "déjà attribué"
+                row["skip"] = t("déjà attribué")
             else:
                 found = bonuses.get((character.id, item_id))
                 row["kind"] = "sr" if found else ("os" if line.offspec else "ms")
@@ -558,11 +561,12 @@ def gargul_import_run(request: Request, pid: str, text: str = Form(""), all_days
         db.add(Award(raid_id=raid.id, item_id=row["item"].id, character_id=row["character"].id, kind=row["kind"],
                      bonus=row["bonus"], by_user_id=user.id))
     if plan["todo"]:
-        audit(db, user, "butin.import", f"{raid.title} : {len(plan['todo'])} attribution(s) lues dans l'export Gargul")
+        audit(db, user, "butin.import", t("{raid} : {todo} attribution(s) lues dans l'export Gargul",
+                                          raid=raid.title, todo=len(plan['todo'])))
     db.commit()
     skipped = len(plan["rows"]) - len(plan["todo"])
-    flash(request, f"{len(plan['todo'])} attribution(s) importée(s) de Gargul"
-                   + (f", {skipped} ligne(s) laissée(s) de côté." if skipped else "."), "ok" if plan["todo"] else "warn")
+    flash(request, t("{todo} attribution(s) importée(s) de Gargul", todo=len(plan['todo']))
+                   + (t(", {skipped} ligne(s) laissée(s) de côté.", skipped=skipped) if skipped else "."), "ok" if plan["todo"] else "warn")
     return back(f"/raids/{pid}/direct")
 
 
@@ -571,8 +575,9 @@ def remove_award(request: Request, pid: str, award_id: int, user: User = Depends
     raid = _raid(db, pid)
     entry = db.get(Award, award_id)
     if entry and entry.raid_id == raid.id:
-        audit(db, user, "butin.retrait", f"{raid.title} : objet {entry.item_id} repris à {entry.character.name}")
+        audit(db, user, "butin.retrait", t("{raid} : objet {item_id} repris à {character}",
+                                           raid=raid.title, item_id=entry.item_id, character=entry.character.name))
         db.delete(entry)
         db.commit()
-        flash(request, "Attribution retirée.")
+        flash(request, t("Attribution retirée."))
     return back(f"/raids/{pid}/direct")

@@ -11,6 +11,7 @@ from . import insights, services
 from .config import get_settings
 from .db import get_db
 from .deps import back, current_user, flash, now_local, officer, render
+from .i18n import t
 from .models import Character, InstanceItem, User
 from .rules import effective_rules, guild_rules
 
@@ -38,7 +39,7 @@ def calendar_link(request: Request, user: User = Depends(current_user), db: Sess
     """Crée (ou remplace) l'adresse secrète du flux : l'ancienne cesse de répondre."""
     user.calendar_token = secrets.token_urlsafe(24)
     db.commit()
-    flash(request, "Adresse d'abonnement prête : collez-la dans votre agenda.")
+    flash(request, t("Adresse d'abonnement prête : collez-la dans votre agenda."))
     return back("/calendrier#abonnement")
 
 
@@ -81,9 +82,9 @@ def wish(request: Request, character_id: int = Form(...), item_id: int = Form(..
     if not character or character.user_id != user.id:
         raise HTTPException(404)
     if on and not db.scalar(select(InstanceItem.id).where(InstanceItem.item_id == item_id)):
-        raise HTTPException(400, "Objet hors des tables de butin.")
+        raise HTTPException(400, t("Objet hors des tables de butin."))
     insights.toggle_wish(db, character, item_id, bool(on))
-    flash(request, "Ajouté à vos souhaits." if on else "Retiré de vos souhaits.")
+    flash(request, t("Ajouté à vos souhaits.") if on else t("Retiré de vos souhaits."))
     return back(next_url if next_url.startswith("/") and not next_url.startswith("//") else "/moi")
 
 
@@ -102,7 +103,7 @@ def raid_report(request: Request, pid: str, user: User = Depends(current_user), 
     if not raid:
         raise HTTPException(404)
     if raid.status != "done":
-        flash(request, "Le bilan paraît quand le raid est terminé.", "warn")
+        flash(request, t("Le bilan paraît quand le raid est terminé."), "warn")
         return back(f"/raids/{pid}")
     rules = effective_rules(db, raid)
     report = insights.raid_report(db, raid, rules)

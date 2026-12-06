@@ -2,10 +2,10 @@
 {% block title %}{{ instance.name }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ instance.name }}</h1>
-  <div class="sub">{{ instance.size }} joueurs · <a href="/butin">toutes les instances</a>{% if instance.sync_status %} · {{ instance.sync_status }}{% endif %}</div></div>
-  <input type="search" data-filter placeholder="Filtrer : objet ou boss…" aria-label="Filtrer la table de butin"></div>
-{% if wisher %}<p class="muted small" style="margin:-8px 0 14px">☆ marque un objet que vous visez{% if user.characters|length > 1 %} avec
-  {% for c in user.characters %}<a href="?perso={{ c.id }}" class="{{ 'on' if c.id == wisher.id }}">{{ c.name }}</a>{{ " / " if not loop.last }}{% endfor %}{% endif %} ; « ★ 3 » = trois joueurs le souhaitent encore. <a href="/moi#souhaits">Ma liste</a></p>{% endif %}
+  <div class="sub">{{ _("{n} joueurs", n=instance.size) }} · <a href="/butin">{{ _("toutes les instances") }}</a>{% if instance.sync_status %} · {{ instance.sync_status }}{% endif %}</div></div>
+  <input type="search" data-filter placeholder="{{ _('Filtrer : objet ou boss…') }}" aria-label="{{ _('Filtrer la table de butin') }}"></div>
+{% if wisher %}<p class="muted small" style="margin:-8px 0 14px">{{ _("☆ marque un objet que vous visez") }}{% if user.characters|length > 1 %} {{ _("avec") }}
+  {% for c in user.characters %}<a href="?perso={{ c.id }}" class="{{ 'on' if c.id == wisher.id }}">{{ c.name }}</a>{{ " / " if not loop.last }}{% endfor %}{% endif %}{{ _(" ; « ★ 3 » = trois joueurs le souhaitent encore.") }} <a href="/moi#souhaits">{{ _("Ma liste") }}</a></p>{% endif %}
 <div class="panel">
   {% for boss, rows in groups %}
   <div class="boss" data-boss><h3>{{ boss }}</h3>
@@ -13,25 +13,25 @@
     <div class="loot-row" data-search="{{ (li.item.name ~ ' ' ~ boss)|lower }}">
       <div class="grow">{{ item_link(li.item) }} {% if li.item.slot %}<span class="muted small">{{ li.item.slot }}</span>{% endif %}
         {% for k in li.item.class_keys|sort %}<span class="small c-{{ k }}">{{ CLASSES[k] }}</span> {% endfor %}</div>
-      {% if demand.get(li.item_id) %}<span class="wanted small" title="Souhaité par {% for c in demand[li.item_id] %}{{ c.name }}{{ ', ' if not loop.last }}{% endfor %}">★ {{ demand[li.item_id]|length }}</span>{% endif %}
+      {% if demand.get(li.item_id) %}<span class="wanted small" title="{{ _('Souhaité par {names}', names=demand[li.item_id]|map(attribute='name')|join(', ')) }}">★ {{ demand[li.item_id]|length }}</span>{% endif %}
       {% if li.chance %}<span class="muted small">{{ li.chance }} %</span>{% endif %}
-      {% if li.manual %}<span class="tag">saisi</span>{% endif %}
+      {% if li.manual %}<span class="tag">{{ _("saisi") }}</span>{% endif %}
       {% if wisher %}<form method="post" action="/souhaits" class="inline">{{ csrf_field() }}<input type="hidden" name="character_id" value="{{ wisher.id }}"><input type="hidden" name="item_id" value="{{ li.item_id }}"><input type="hidden" name="next_url" value="/butin/{{ instance.slug }}?perso={{ wisher.id }}">
-        {% if li.item_id in wished %}<button class="btn small star on" title="Retirer de mes souhaits" aria-label="Retirer {{ li.item.name }} de mes souhaits">★</button>
-        {% else %}<button class="btn small ghost star" name="on" value="1" title="Ajouter à mes souhaits" aria-label="Ajouter {{ li.item.name }} à mes souhaits">☆</button>{% endif %}</form>{% endif %}
-      {% if user.is_officer %}<form method="post" action="/butin/{{ instance.slug }}/retirer" class="inline" data-confirm="Retirer {{ li.item.name }} de la table ?">{{ csrf_field() }}<input type="hidden" name="row_id" value="{{ li.id }}"><button class="btn small ghost danger">✕</button></form>{% endif %}
+        {% if li.item_id in wished %}<button class="btn small star on" title="{{ _('Retirer de mes souhaits') }}" aria-label="{{ _('Retirer {name} de mes souhaits', name=li.item.name) }}">★</button>
+        {% else %}<button class="btn small ghost star" name="on" value="1" title="{{ _('Ajouter à mes souhaits') }}" aria-label="{{ _('Ajouter {name} à mes souhaits', name=li.item.name) }}">☆</button>{% endif %}</form>{% endif %}
+      {% if user.is_officer %}<form method="post" action="/butin/{{ instance.slug }}/retirer" class="inline" data-confirm="{{ _('Retirer {name} de la table ?', name=li.item.name) }}">{{ csrf_field() }}<input type="hidden" name="row_id" value="{{ li.id }}"><button class="btn small ghost danger">✕</button></form>{% endif %}
     </div>
     {% endfor %}
   </div>
-  {% else %}<div class="empty"><p>Cette table est vide.</p>
-    <p class="muted small">{% if user.is_officer %}Synchronisez-la depuis ForeverDB ou ajoutez les objets ci-dessous.{% else %}Les officiers la rempliront avant le premier raid.{% endif %}</p></div>{% endfor %}
-  <p class="muted" data-filter-empty hidden>Aucun objet ne correspond.</p>
+  {% else %}<div class="empty"><p>{{ _("Cette table est vide.") }}</p>
+    <p class="muted small">{% if user.is_officer %}{{ _("Synchronisez-la depuis ForeverDB ou ajoutez les objets ci-dessous.") }}{% else %}{{ _("Les officiers la rempliront avant le premier raid.") }}{% endif %}</p></div>{% endfor %}
+  <p class="muted" data-filter-empty hidden>{{ _("Aucun objet ne correspond.") }}</p>
   {% if removed %}
-  <details style="margin-top:14px"><summary>Objets retirés de la table ({{ removed|length }})</summary>
-    <p class="muted small">Lus chez ForeverDB puis retirés par un officier : la synchronisation ne les rajoute pas.</p>
+  <details style="margin-top:14px"><summary>{{ _("Objets retirés de la table ({n})", n=removed|length) }}</summary>
+    <p class="muted small">{{ _("Lus chez ForeverDB puis retirés par un officier : la synchronisation ne les rajoute pas.") }}</p>
     {% for li in removed %}
-    <div class="loot-row"><div class="grow">{{ item_link(li.item) }} <span class="muted small">{{ li.boss or "Autres" }}</span></div>
-      <form method="post" action="/butin/{{ instance.slug }}/remettre" class="inline">{{ csrf_field() }}<input type="hidden" name="row_id" value="{{ li.id }}"><button class="btn small">Remettre</button></form></div>
+    <div class="loot-row"><div class="grow">{{ item_link(li.item) }} <span class="muted small">{{ li.boss or _("Autres") }}</span></div>
+      <form method="post" action="/butin/{{ instance.slug }}/remettre" class="inline">{{ csrf_field() }}<input type="hidden" name="row_id" value="{{ li.id }}"><button class="btn small">{{ _("Remettre") }}</button></form></div>
     {% endfor %}
   </details>
   {% endif %}
@@ -39,53 +39,53 @@
 {% if user.is_officer %}
 <div class="grid g2">
   <div class="panel" id="ajouter">
-    <h2>Ajouter un objet</h2>
+    <h2>{{ _("Ajouter un objet") }}</h2>
     <form method="post" action="/butin/{{ instance.slug }}/objet" data-item-form>{{ csrf_field() }}
       {% if foreverdb %}
-      <div class="field"><label for="obj_search">Chercher sur ForeverDB</label>
-        <div class="combo"><input id="obj_search" type="text" autocomplete="off" placeholder="Tapez au moins trois lettres du nom" data-item-search="/recherche-objets">
+      <div class="field"><label for="obj_search">{{ _("Chercher sur ForeverDB") }}</label>
+        <div class="combo"><input id="obj_search" type="text" autocomplete="off" placeholder="{{ _('Tapez au moins trois lettres du nom') }}" data-item-search="/recherche-objets">
           <ul role="listbox" hidden></ul></div>
-        <div class="help">Choisir un résultat remplit les champs ci-dessous. Les objets de raid que le jeu cache encore n'y sont pas : saisissez alors leur numéro.</div></div>
+        <div class="help">{{ _("Choisir un résultat remplit les champs ci-dessous. Les objets de raid que le jeu cache encore n'y sont pas : saisissez alors leur numéro.") }}</div></div>
       {% endif %}
-      <div class="field"><label for="obj_name">Nom de l'objet</label><input id="obj_name" name="name" maxlength="200" {{ 'required' if not foreverdb }}>
-        {% if foreverdb %}<div class="help">Facultatif si ForeverDB connaît l'objet : le numéro suffit.</div>{% endif %}</div>
+      <div class="field"><label for="obj_name">{{ _("Nom de l'objet") }}</label><input id="obj_name" name="name" maxlength="200" {{ 'required' if not foreverdb }}>
+        {% if foreverdb %}<div class="help">{{ _("Facultatif si ForeverDB connaît l'objet : le numéro suffit.") }}</div>{% endif %}</div>
       <div class="pair">
-        <div class="field"><label for="obj_id">Identifiant</label><input id="obj_id" name="item_id" type="number" min="1" required inputmode="numeric">
-          <div class="help">Le nombre dans l'adresse de l'objet sur ForeverDB.</div></div>
-        <div class="field"><label for="obj_quality">Qualité</label>
-          <select id="obj_quality" name="quality">{% if foreverdb %}<option value="">Lue sur ForeverDB</option>{% endif %}{% for value, label in [(4, 'Épique'), (3, 'Rare'), (2, 'Inhabituel'), (5, 'Légendaire'), (1, 'Commun')] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="obj_id">{{ _("Identifiant") }}</label><input id="obj_id" name="item_id" type="number" min="1" required inputmode="numeric">
+          <div class="help">{{ _("Le nombre dans l'adresse de l'objet sur ForeverDB.") }}</div></div>
+        <div class="field"><label for="obj_quality">{{ _("Qualité") }}</label>
+          <select id="obj_quality" name="quality">{% if foreverdb %}<option value="">{{ _("Lue sur ForeverDB") }}</option>{% endif %}{% for value, label in [(4, _('Épique')), (3, _('Rare')), (2, _('Inhabituel')), (5, _('Légendaire')), (1, _('Commun'))] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
       </div>
       <div class="pair">
-        <div class="field"><label for="obj_boss">Boss</label><input id="obj_boss" name="boss" maxlength="100" list="bosses" autocomplete="off">
+        <div class="field"><label for="obj_boss">{{ _("Boss") }}</label><input id="obj_boss" name="boss" maxlength="100" list="bosses" autocomplete="off">
           <datalist id="bosses">{% for boss in bosses %}<option value="{{ boss }}">{% endfor %}</datalist></div>
-        <div class="field"><label for="obj_slot">Emplacement</label><input id="obj_slot" name="slot" maxlength="64" list="slots" autocomplete="off" placeholder="Tête, Arme…">
+        <div class="field"><label for="obj_slot">{{ _("Emplacement") }}</label><input id="obj_slot" name="slot" maxlength="64" list="slots" autocomplete="off" placeholder="{{ _('Tête, Arme…') }}">
           <datalist id="slots">{% for s in ['Tête', 'Cou', 'Épaules', 'Dos', 'Torse', 'Poignets', 'Mains', 'Taille', 'Jambes', 'Pieds', 'Doigt', 'Bijou', 'Arme à une main', 'Arme à deux mains', 'Main gauche', 'Bouclier', 'À distance'] %}<option value="{{ s }}">{% endfor %}</datalist></div>
       </div>
-      <fieldset class="field classes"><legend>Réservé à certaines classes ? <span class="muted small">(aucune case = toutes)</span></legend>
+      <fieldset class="field classes"><legend>{{ _('Réservé à certaines classes ? <span class="muted small">(aucune case = toutes)</span>') }}</legend>
         {% for key, label in CLASSES.items() %}<label class="chip c-{{ key }}"><input type="checkbox" name="classes" value="{{ key }}"> {{ label }}</label>{% endfor %}</fieldset>
-      <button class="btn gold">Ajouter l'objet</button>
+      <button class="btn gold">{{ _("Ajouter l'objet") }}</button>
     </form>
-    <details style="margin-top:18px"><summary>Coller plusieurs objets d'un coup</summary>
+    <details style="margin-top:18px"><summary>{{ _("Coller plusieurs objets d'un coup") }}</summary>
     <form method="post" action="/butin/{{ instance.slug }}/importer">{{ csrf_field() }}
-      <textarea name="lines" aria-label="Objets à importer, un par ligne" placeholder="18814 ; Collier du Seigneur du Feu ; Ragnaros ; 4 ; Cou ; "></textarea>
-      <div class="help muted small" style="margin:6px 0 12px">Une ligne par objet : identifiant ; nom ; boss ; qualité (0 à 5) ; emplacement ; classes. Seuls les deux premiers champs sont obligatoires. Un copier-coller depuis un tableur fonctionne aussi.</div>
-      <button class="btn">Importer</button>
+      <textarea name="lines" aria-label="{{ _('Objets à importer, un par ligne') }}" placeholder="{{ _('18814 ; Collier du Seigneur du Feu ; Ragnaros ; 4 ; Cou ; ') }}"></textarea>
+      <div class="help muted small" style="margin:6px 0 12px">{{ _("Une ligne par objet : identifiant ; nom ; boss ; qualité (0 à 5) ; emplacement ; classes. Seuls les deux premiers champs sont obligatoires. Un copier-coller depuis un tableur fonctionne aussi.") }}</div>
+      <button class="btn">{{ _("Importer") }}</button>
     </form>
     </details>
   </div>
   <div class="panel">
-    <h2>Réglages de l'instance</h2>
+    <h2>{{ _("Réglages de l'instance") }}</h2>
     <form method="post" action="/butin/{{ instance.slug }}/reference">{{ csrf_field() }}
-      <div class="field"><label for="loot_instance_name">Nom</label><input id="loot_instance_name" name="name" value="{{ instance.name }}" maxlength="100"></div>
-      <div class="field"><label for="loot_instance_size">Taille</label><input id="loot_instance_size" name="size" type="number" min="1" max="100" value="{{ instance.size }}"></div>
-      <div class="field"><label for="loot_instance_source_ref">Numéro ForeverDB</label><input id="loot_instance_source_ref" name="source_ref" value="{{ instance.source_ref }}" maxlength="64">
-        <div class="help">Le nombre dans l'adresse de l'instance sur ForeverDB (249 pour Onyxia). Laissé vide ou en toutes lettres, il est retrouvé par le nom à la première synchronisation.</div></div>
-      <button class="btn">Enregistrer</button>
+      <div class="field"><label for="loot_instance_name">{{ _("Nom") }}</label><input id="loot_instance_name" name="name" value="{{ instance.name }}" maxlength="100"></div>
+      <div class="field"><label for="loot_instance_size">{{ _("Taille") }}</label><input id="loot_instance_size" name="size" type="number" min="1" max="100" value="{{ instance.size }}"></div>
+      <div class="field"><label for="loot_instance_source_ref">{{ _("Numéro ForeverDB") }}</label><input id="loot_instance_source_ref" name="source_ref" value="{{ instance.source_ref }}" maxlength="64">
+        <div class="help">{{ _("Le nombre dans l'adresse de l'instance sur ForeverDB (249 pour Onyxia). Laissé vide ou en toutes lettres, il est retrouvé par le nom à la première synchronisation.") }}</div></div>
+      <button class="btn">{{ _("Enregistrer") }}</button>
     </form>
-    <h2 style="margin-top:22px">Synchronisation ForeverDB</h2>
+    <h2 style="margin-top:22px">{{ _("Synchronisation ForeverDB") }}</h2>
     <form method="post" action="/butin/{{ instance.slug }}/synchroniser">{{ csrf_field() }}
-      <button class="btn gold" {{ 'disabled' if not foreverdb }}>Synchroniser maintenant</button>
-      {% if not foreverdb %}<span class="muted small">Clé FOREVERDB_API_KEY absente.</span>{% endif %}
+      <button class="btn gold" {{ 'disabled' if not foreverdb }}>{{ _("Synchroniser maintenant") }}</button>
+      {% if not foreverdb %}<span class="muted small">{{ _("Clé FOREVERDB_API_KEY absente.") }}</span>{% endif %}
     </form>
   </div>
 </div>
