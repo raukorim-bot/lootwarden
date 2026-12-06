@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: ruff check app tests tools
-      - run: pytest -q
+      - run: python -m pytest -q
 
   image:
     needs: tests

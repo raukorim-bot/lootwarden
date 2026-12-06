@@ -22,4 +22,4 @@ jobs:
       - run: ruff check app tests tools
       - run: python tools/i18n_check.py
         continue-on-error: true  # three known leftovers (a proper noun, two cookie names); the test suite is the gate
-      - run: pytest -q
+      - run: python -m pytest -q
