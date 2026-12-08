@@ -24,5 +24,6 @@
  "Tous vos jetons sont posés : retirez-en un d'abord.": "All your tokens are placed: remove one first.",
  "+ Encore un jeton": "+ One more token",
  "{n} raids": "{n} raids",
- "1 raid": "1 raid"
+ "1 raid": "1 raid",
+ "Créer {n} raid(s)": "Create {n} raid(s)"
 }

@@ -4,9 +4,10 @@ Chaque action rend un `Result` (réussite, message) : le site en fait un bandeau
 Les règles sont donc appliquées une seule fois, au même endroit, quel que soit le chemin pris par le joueur.
 """
 
+import secrets
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -192,6 +193,45 @@ def lock_roster(db: Session, raid: Raid, rest: str = "confirmed") -> dict[str, i
             s.status = "bench" if rest == "confirmed" else rest
     raid.roster_at = now_local()
     return {key: sum(1 for s in raid.signups if s.status == key) for key in ("confirmed", "bench", "out")}
+
+
+BULK_MAX = 31  # un mois au plus par envoi
+
+
+def bulk_defaults(db: Session) -> dict:
+    """Ce que le formulaire de création en masse propose : l'instance, l'heure et le verrouillage du dernier raid."""
+    instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
+    last = db.scalars(select(Raid).order_by(Raid.starts_at.desc()).limit(1)).first()
+    hours = 3.0
+    if last and last.lock_at:
+        hours = round(max(0.0, (last.starts_at - last.lock_at).total_seconds() / 3600), 2)
+    hours = int(hours) if hours == int(hours) else hours  # « 3 » plutôt que « 3.0 »
+    return {"instances": instances, "instance_id": last.instance_id if last else None,
+            "hour": last.starts_at.strftime("%H:%M") if last else "21:00", "lock_hours": hours,
+            "title": last.title if last else ""}
+
+
+def create_raids(db: Session, user: User, days: list[date], instance: Instance, hour: time, lock_hours: float | None,
+                 title: str = "", note: str = "") -> tuple[list[Raid], list[date]]:
+    """Crée un raid par jour choisi, à la même heure. Un jour passé, ou qui a déjà un raid sur cette instance, est
+    sauté. Rend (raids créés, jours sautés). Rien n'est annoncé ici."""
+    now = now_local()
+    created, skipped = [], []
+    for day in sorted(set(days))[:BULK_MAX]:
+        start = datetime.combine(day, hour)
+        taken = db.scalar(select(Raid.id).where(Raid.instance_id == instance.id,
+                                                Raid.starts_at >= datetime.combine(day, time.min),
+                                                Raid.starts_at < datetime.combine(day + timedelta(days=1), time.min)))
+        if start <= now or taken:
+            skipped.append(day)
+            continue
+        lock = start - timedelta(hours=lock_hours) if lock_hours is not None else None
+        raid = Raid(public_id=secrets.token_urlsafe(6), instance_id=instance.id, title=title.strip()[:120] or instance.name,
+                    starts_at=start, lock_at=lock, note=note.strip()[:2000], created_by=user.id)
+        db.add(raid)
+        created.append(raid)
+    db.flush()
+    return created, skipped
 
 
 def unlock_roster(raid: Raid) -> None:

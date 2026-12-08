@@ -237,5 +237,15 @@
  "Pris": "In",
  "Remplaçant": "Bench",
  "Non pris": "Not picked",
- "Absent": "Absent"
+ "Absent": "Absent",
+ "Créer plusieurs raids": "Create several raids",
+ "Cochez les jours du raid, ou cliquez sur un jour de la semaine pour les prendre tous ce mois-ci, puis remplissez le formulaire sous le calendrier.": "Tick the raid days, or click a weekday to take all of them this month, then fill in the form below the calendar.",
+ "Tous les {day}s du mois": "Every {day} of the month",
+ "Choisir": "Pick",
+ "Créer un raid sur chaque jour coché": "Create a raid on each ticked day",
+ "Heure de début": "Start time",
+ "Verrouillage des réserves (heures avant)": "Reserve lock (hours before)",
+ "Vide : pas de verrouillage automatique.": "Empty: no automatic lock.",
+ "Créer les raids": "Create the raids",
+ "Proposé d'après le dernier raid. Un jour qui a déjà un raid sur cette instance est sauté. Chaque raid est annoncé sur Discord.": "Suggested from the last raid. A day that already has a raid on this instance is skipped. Each raid is announced on Discord."
 }

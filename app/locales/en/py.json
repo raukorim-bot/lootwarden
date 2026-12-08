@@ -357,5 +357,9 @@
  "❔ **{raid}** ({when}) : {names}, vous êtes en « Peut-être ». Dites si vous venez ou non, sinon vous passez après les inscrits fermes.\n{url}": "❔ **{raid}** ({when}): {names}, you are on “Maybe”. Say whether you are coming, otherwise you come after firm sign-ups.\n{url}",
  "❔ Peut-être": "❔ Maybe",
  "❔ Peut-être ({maybe})": "❔ Maybe ({maybe})",
- " · ❔ {maybe} peut-être": " · ❔ {maybe} maybe"
+ " · ❔ {maybe} peut-être": " · ❔ {maybe} maybe",
+ "Cochez au moins un jour, et donnez une instance et une heure.": "Tick at least one day, and give an instance and a time.",
+ "Jours sautés (passés ou déjà pris sur cette instance) : {days}.": "Days skipped (past or already taken on this instance): {days}.",
+ "{n} jours au plus à la fois.": "{n} days at most at once.",
+ "{n} raid(s) créé(s).": "{n} raid(s) created."
 }

@@ -2,7 +2,7 @@
 
 import secrets
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from pydantic import ValidationError
@@ -317,6 +317,47 @@ def raid_remind(request: Request, pid: str, user: User = Depends(officer), db: S
         notify.send_reminder(raid)
         flash(request, t("Rappel envoyé sur Discord."))
     return back(f"/raids/{pid}")
+
+
+@router.post("/en-masse")
+def raid_bulk_create(request: Request, days: list[str] = Form(default=[]), instance_id: int = Form(...),
+                     hour: str = Form("21:00"), lock_hours: str = Form(""), title: str = Form(""), note: str = Form(""),
+                     user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Un raid par jour coché sur le calendrier, tous à la même heure et avec le même verrouillage."""
+    picked = []
+    for value in days:
+        try:
+            picked.append(date.fromisoformat(value))
+        except ValueError:
+            continue
+    try:
+        start_hour = time.fromisoformat(hour)
+    except ValueError:
+        start_hour = None
+    try:
+        lock = max(0.0, min(float(lock_hours.replace(",", ".")), 24 * 14)) if lock_hours.strip() else None
+    except ValueError:
+        lock = None
+    instance = db.get(Instance, instance_id)
+    month = f"{picked[0]:%Y-%m}" if picked else ""
+    if not instance or not start_hour or not picked:
+        flash(request, t("Cochez au moins un jour, et donnez une instance et une heure."), "err")
+        return back(f"/calendrier?mois={month}&choisir=1" if month else "/calendrier?choisir=1")
+    if len(set(picked)) > services.BULK_MAX:
+        flash(request, t("{n} jours au plus à la fois.", n=services.BULK_MAX), "err")
+        return back(f"/calendrier?mois={month}&choisir=1")
+    created, skipped = services.create_raids(db, user, picked, instance, start_hour, lock, title, note)
+    if created:
+        audit(db, user, "raid.bulk", f"{len(created)} raid(s) : {', '.join(f'{r.starts_at:%d/%m}' for r in created)}")
+    db.commit()
+    for raid in created:
+        notify.raid_announced(raid)
+    message = t("{n} raid(s) créé(s).", n=len(created))
+    if skipped:
+        message += " " + t("Jours sautés (passés ou déjà pris sur cette instance) : {days}.",
+                           days=", ".join(f"{d:%d/%m}" for d in skipped))
+    flash(request, message, "ok" if created else "err")
+    return back(f"/calendrier?mois={month}")
 
 
 @router.post("/{pid}/dupliquer")

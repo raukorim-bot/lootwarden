@@ -21,7 +21,8 @@ router = APIRouter()
 # ---------- Calendrier ----------
 
 @router.get("/calendrier")
-def calendar_page(request: Request, mois: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
+def calendar_page(request: Request, mois: str = "", choisir: int = 0, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
     today = now_local().date()
     year, month = today.year, today.month
     parts = mois.split("-")
@@ -30,8 +31,9 @@ def calendar_page(request: Request, mois: str = "", user: User = Depends(current
     feed = ""
     if user.calendar_token:
         feed = f"{get_settings().public_url.rstrip('/')}/calendrier.ics?cle={user.calendar_token}"
+    bulk = services.bulk_defaults(db) if choisir and user.is_officer else None
     return render(request, "calendar.html", user, view=insights.month_view(db, year, month, user), today=today,
-                  feed=feed, weekdays=insights.WEEKDAYS)
+                  feed=feed, weekdays=insights.WEEKDAYS, bulk=bulk)
 
 
 @router.post("/calendrier/lien")

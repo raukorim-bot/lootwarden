@@ -252,6 +252,28 @@
     });
   }
 
+  // Plusieurs raids depuis le calendrier : un jour coché s'allume, un jour de la semaine coche tout le mois,
+  // et le bouton dit combien de raids partent.
+  const bulk = document.querySelector("#bulk");
+  if (bulk) {
+    const boxes = [...document.querySelectorAll('input[name="days"][form="bulk"]')];
+    const submit = bulk.querySelector("[data-bulk-submit]");
+    const refresh = () => {
+      boxes.forEach((b) => b.closest(".cal-day").classList.toggle("picked", b.checked));
+      const n = boxes.filter((b) => b.checked).length;
+      submit.textContent = n ? T("Créer {n} raid(s)", { n }) : T("Créer les raids");
+      submit.disabled = !n;
+    };
+    boxes.forEach((b) => b.addEventListener("change", refresh));
+    document.querySelectorAll("[data-pick-dow]").forEach((head) => head.addEventListener("click", () => {
+      const same = boxes.filter((b) => b.dataset.dow === head.dataset.pickDow);
+      const all = same.length && same.every((b) => b.checked);
+      same.forEach((b) => { b.checked = !all; });
+      refresh();
+    }));
+    refresh();
+  }
+
   // ---------- Choix des réserves ----------
   const picker = document.querySelector("[data-picker]");
   if (picker) {

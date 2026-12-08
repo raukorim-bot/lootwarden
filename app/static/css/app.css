@@ -452,3 +452,15 @@ tr.first-pick td { background: rgba(214, 170, 80, .08); }
 .prose li { margin: 6px 0; }
 .prose li::marker { color: var(--gold); }
 .prose strong { color: var(--text); }
+/* Création de plusieurs raids depuis le calendrier */
+.cal-hint { color: var(--gold2); margin: 0 0 12px; }
+button.cal-dow { background: none; border: 1px dashed transparent; border-radius: 6px; cursor: pointer; text-align: left; font: inherit; font-size: .76rem; }
+button.cal-dow:hover { border-color: var(--gold); color: var(--gold2); }
+.cal-pick { display: flex; gap: 6px; align-items: center; font-size: .78rem; color: var(--muted); cursor: pointer; }
+.cal-pick input { width: 16px; height: 16px; accent-color: var(--gold); }
+.cal-day.picked { border-color: var(--gold); background: #1d1a10; } .cal-day.picked .cal-pick { color: var(--gold2); }
+.cal-bulk { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.cal-bulk-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 14px; }
+@media (max-width: 760px) {
+  .cal-grid.choosing .cal-day:not(.other) { display: flex; }
+}
