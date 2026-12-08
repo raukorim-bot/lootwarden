@@ -345,5 +345,17 @@
  "Hors boss": "Trash",
  "Repaire d'Onyxia": "Onyxia's Lair",
  "Sommet d'Hyjal": "Mount Hyjal",
- "Barrow Deeps": "Barrow Deeps"
+ "Barrow Deeps": "Barrow Deeps",
+ "Gestion": "Manage",
+ "Je viens": "I'm coming",
+ "Peut-être": "Maybe",
+ "Répondre dans Discord": "Answer in Discord",
+ "Répondre sur le site": "Answer on the site",
+ "Tu passes après les inscrits fermes tant que tu n'as pas confirmé.": "You come after firm sign-ups until you confirm.",
+ "❔ **{character}** est noté « Peut-être » pour **{raid}** en {role}. Confirme dès que tu sais : sans réponse ferme, tu passes après les inscrits fermes.": "❔ **{character}** is down as “Maybe” for **{raid}** as {role}. Confirm as soon as you know: without a firm answer, you come after firm sign-ups.",
+ "❔ **{raid}** ({when}) : tu es en « Peut-être ». Dis-nous si tu viens ou non : sans réponse, tu passes après les inscrits fermes pour le roster.": "❔ **{raid}** ({when}): you are on “Maybe”. Tell us whether you are coming: without an answer, you come after firm sign-ups for the roster.",
+ "❔ **{raid}** ({when}) : {names}, vous êtes en « Peut-être ». Dites si vous venez ou non, sinon vous passez après les inscrits fermes.\n{url}": "❔ **{raid}** ({when}): {names}, you are on “Maybe”. Say whether you are coming, otherwise you come after firm sign-ups.\n{url}",
+ "❔ Peut-être": "❔ Maybe",
+ "❔ Peut-être ({maybe})": "❔ Maybe ({maybe})",
+ " · ❔ {maybe} peut-être": " · ❔ {maybe} maybe"
 }

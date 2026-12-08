@@ -18,7 +18,8 @@ CLASSES = Labels({
     "druid": "Druide",
 })
 ROLES = Labels({"tank": "Tank", "heal": "Soigneur", "melee": "DPS mêlée", "ranged": "DPS distance"})
-SIGNUP_STATUS = Labels({"signed": "Inscrit", "confirmed": "Pris", "bench": "Remplaçant", "out": "Non pris", "declined": "Absent"})
+SIGNUP_STATUS = Labels({"signed": "Inscrit", "tentative": "Peut-être", "confirmed": "Pris", "bench": "Remplaçant",
+                        "out": "Non pris", "declined": "Absent"})
 RAID_STATUS = Labels({"open": "Ouvert", "locked": "Verrouillé", "done": "Terminé"})
 # Spécialisations par classe : clé -> (nom affiché, rôle qu'elle tient en raid).
 SPECS: dict[str, dict[str, tuple[str, str]]] = {
@@ -156,6 +157,8 @@ class Raid(Base):
     custom_rules: Mapped[bool] = mapped_column(Boolean, default=False)
     # Date du rappel Discord déjà envoyé pour ce raid (un seul par raid).
     reminded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Date du rappel envoyé aux « Peut-être » pour qu'ils tranchent (un seul par raid).
+    maybe_reminded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Roster bouclé par un officier : pris, remplaçants et non pris sont arrêtés, plus d'inscription libre.
     roster_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Annonce du raid publiée par le bot Discord (mise à jour à chaque inscription).

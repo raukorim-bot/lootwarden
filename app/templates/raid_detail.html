@@ -58,7 +58,7 @@
   </div>
   <ul class="pilot-stats">
     <li><b>{{ present_count }}/{{ raid.instance.size }}</b> {{ _("inscrits") }}</li>
-    <li class="{{ 'warn' if raid.roster_at and tally['signed'] }}"><b>{{ tally['confirmed'] }}</b> {{ _("pris") }} · <b>{{ tally['bench'] }}</b> {{ _("rempl.") }} · <b>{{ tally['out'] }}</b> {{ _("non pris") }}{% if tally['signed'] %} · <b>{{ tally['signed'] }}</b> {{ _("à classer") }}{% endif %}</li>
+    <li class="{{ 'warn' if raid.roster_at and tally['signed'] }}"><b>{{ tally['confirmed'] }}</b> {{ _("pris") }} · <b>{{ tally['bench'] }}</b> {{ _("rempl.") }} · <b>{{ tally['out'] }}</b> {{ _("non pris") }}{% if tally['signed'] %} · <b>{{ tally['signed'] }}</b> {{ _("à classer") }}{% endif %}{% if tally['tentative'] %} · <b>{{ tally['tentative'] }}</b> {{ _("peut-être") }}{% endif %}</li>
     {% if ms %}<li><b>{{ plus.values()|sum }}</b> {{ _("objet(s) en spé principale (+1)") }}</li>
     {% else %}<li><b>{{ raid.reserves|length }}</b> {{ _("jetons posés") }}</li>
     <li class="{{ 'warn' if missing and raid.status == 'open' }}"><b>{{ missing|length }}</b> {{ _("sans réserve") }}</li>
@@ -102,7 +102,7 @@
       <p>{{ _("<b>Roster bouclé</b> le {date}. Les joueurs ne peuvent plus s'inscrire eux-mêmes ; vous pouvez toujours ajouter ou reclasser quelqu'un ci-dessus.", date=when(raid.roster_at)) }}</p>
       <form method="post" action="/raids/{{ raid.public_id }}/roster/rouvrir" class="inline">{{ csrf_field() }}<button class="btn ghost">{{ _("Rouvrir les inscriptions") }}</button></form>
       {% else %}
-      {% if tally['signed'] %}
+      {% if tally['signed'] or tally['tentative'] %}
       <form method="get" action="/raids/{{ raid.public_id }}#composer" class="inline propose">
         <input type="hidden" name="proposer" value="1">
         <b>{{ _("Proposer un roster") }}</b>
@@ -118,6 +118,7 @@
       <form method="post" action="/raids/{{ raid.public_id }}/roster/boucler" class="inline" data-confirm="{{ _("Boucler le roster et l'annoncer sur Discord ?") }}">{{ csrf_field() }}
         {% if tally['signed'] %}<label style="margin:0">{{ _("Les {n} inscrit(s) pas encore classé(s) deviennent", n=tally['signed']) }}
           <select name="rest"><option value="confirmed">{{ _("Pris") }}</option><option value="bench">{{ _("Remplaçants") }}</option><option value="out">{{ _("Non pris") }}</option></select></label>{% endif %}
+        {% if tally['tentative'] %}<p class="muted small">{{ _("Les {n} « Peut-être » sans réponse ne sont jamais pris d'office : ils deviennent remplaçants (non pris si vous choisissez Non pris).", n=tally['tentative']) }}</p>{% endif %}
         <button class="btn gold">{{ _("Boucler le roster") }}</button>
       </form>
       {% endif %}
@@ -178,6 +179,14 @@
       <p>{{ char(s.character) }} — {{ ROLES[s.role] }} <span class="tag {{ 'open' if s.status in ['signed', 'confirmed'] }}">{{ SIGNUP_STATUS[s.status] }}</span></p>
       {% endfor %}
       {% for s in my_signups if s.status == 'out' %}<p class="muted small">{{ _("Vous n'êtes pas pris pour ce raid. Votre bonus ne bouge pas : il ne monte pas, il ne retombe pas.") }}</p>{% endfor %}
+      {% for s in my_signups if s.status == 'tentative' %}
+      <form method="post" action="/raids/{{ raid.public_id }}/inscription" class="maybe-answer">{{ csrf_field() }}
+        <input type="hidden" name="character_id" value="{{ s.character_id }}">
+        <p class="muted small">{{ _("Vous êtes en « Peut-être » : vous passez après les inscrits fermes tant que vous n'avez pas confirmé.") }}</p>
+        <div class="actions"><button class="btn gold" name="status" value="signed">{{ _("Je viens") }}</button>
+          <button class="btn" name="status" value="declined">{{ _("Je serai absent") }}</button></div>
+      </form>
+      {% endfor %}
       {% if not can_raid %}
       <p class="muted">{{ not_a_raider }}</p>
       {% elif raid.roster_at and not user.is_officer and (not my_signups or state.step == 'declined') %}
@@ -187,6 +196,7 @@
       <form method="post" action="/raids/{{ raid.public_id }}/inscription">{{ csrf_field() }}
         <input type="hidden" name="character_id" value="{{ quick.id }}">
         <button class="btn gold big" name="status" value="signed">{{ _("{action} avec {name}", action=(_("Finalement, je viens") if state.step == 'declined' else _("Je m'inscris")|forceescape), name=quick.name) }}</button>
+        <button class="btn" name="status" value="tentative" title="{{ _("Vous passerez après les inscrits fermes tant que vous n'aurez pas confirmé.") }}">{{ _("Peut-être") }}</button>
         <p class="muted small" style="margin:8px 0 0">{{ _("En {role}, comme à votre dernière inscription. Tout se change ci-dessous.", role=ROLES[usual_role if quick.id == main_char.id and usual_role else quick.role]) }}</p>
       </form>
       {% endif %}
@@ -198,7 +208,8 @@
           <select id="su_role" name="role"><option value="">{{ _("Garder le rôle actuel") if active and active.character.user_id == user.id else _("Comme à sa dernière inscription") }}</option>{% for key, label in ROLES.items() %}<option value="{{ key }}" {{ 'selected' if active and active.character.user_id == user.id and active.role == key }}>{{ label }}</option>{% endfor %}</select></div>
         <div class="field"><label for="su_note">{{ _("Mot pour les officiers") }}</label><input id="su_note" name="note" maxlength="200" placeholder="{{ _('Retard, départ anticipé…') }}" value="{{ active.note if active and active.character.user_id == user.id else '' }}"></div>
         <div class="actions">
-          <button class="btn gold" name="status" value="signed">{{ _("Mettre à jour") if my_signups else _("Je m'inscris")|forceescape }}</button>
+          <button class="btn gold" name="status" value="signed">{{ _("Je viens") if active and active.status == 'tentative' else (_("Mettre à jour") if my_signups else _("Je m'inscris")|forceescape) }}</button>
+          <button class="btn" name="status" value="tentative">{{ _("Peut-être") }}</button>
           <button class="btn" name="status" value="declined">{{ _("Je serai absent") }}</button>
         </div>
       </form>

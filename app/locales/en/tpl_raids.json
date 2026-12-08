@@ -273,5 +273,9 @@
  "Terminer le raid": "Finish the raid",
  "Raid fini ? Pointez les présences dans le <a href=\"{url}\">roster</a>, puis terminez : {outcome}": "Raid over? Check attendance in the <a href=\"{url}\">roster</a>, then finish: {outcome}",
  "c'est ce qui fixe les présences et publie le bilan.": "this is what locks attendance and publishes the summary.",
- "c'est ce qui fait monter le bonus des réserves non servies.": "this is what raises the bonus of unserved reserves."
+ "c'est ce qui fait monter le bonus des réserves non servies.": "this is what raises the bonus of unserved reserves.",
+ "peut-être": "maybe",
+ "Les {n} « Peut-être » sans réponse ne sont jamais pris d'office : ils deviennent remplaçants (non pris si vous choisissez Non pris).": "The {n} unanswered “Maybe” players are never taken by default: they become bench (not taken if you choose Not taken).",
+ "Vous êtes en « Peut-être » : vous passez après les inscrits fermes tant que vous n'avez pas confirmé.": "You are on “Maybe”: you come after firm sign-ups until you confirm.",
+ "Vous passerez après les inscrits fermes tant que vous n'aurez pas confirmé.": "You will come after firm sign-ups until you confirm."
 }

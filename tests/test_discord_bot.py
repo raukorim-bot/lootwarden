@@ -240,8 +240,8 @@ def test_raid_announcement_is_posted_then_kept_up_to_date(world, discord):
     assert (method, path) == ("POST", f"/channels/{CHANNEL}/messages")
     embed = message["embeds"][0]
     assert embed["title"] == f"Ony {W1}" and embed["url"].endswith(f"/raids/{pid}") and "0 inscrit(s)" in embed["footer"]["text"]
-    labels = [c["label"] for c in message["components"][0]["components"]]
-    assert labels == ["S'inscrire", "Absent", "Réserver", "Mes réserves", "Ouvrir sur le site"]
+    rows = [[c["label"] for c in row["components"]] for row in message["components"]]
+    assert rows == [["S'inscrire", "Peut-être", "Absent"], ["Réserver", "Mes réserves", "Ouvrir sur le site"]]
     assert message["allowed_mentions"] == {"parse": []}
     raid = world.raid(pid)
     assert (raid.discord_channel_id, raid.discord_message_id) == (CHANNEL, "501")
@@ -255,10 +255,10 @@ def test_raid_announcement_is_posted_then_kept_up_to_date(world, discord):
     assert sum(1 for m, _, d in discord.announces() if m == "POST") == 1
     # Verrouillé : on ne réserve plus. Terminé : plus rien ne se clique.
     world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
-    state = {c["label"]: c.get("disabled") for c in discord.announces()[-1][2]["components"][0]["components"]}
+    state = {c["label"]: c.get("disabled") for row in discord.announces()[-1][2]["components"] for c in row["components"]}
     assert state["Réserver"] is True and state["S'inscrire"] is False
     world.admin.post(f"/raids/{pid}/statut", {"status": "done"})
-    state = {c["label"]: c.get("disabled") for c in discord.announces()[-1][2]["components"][0]["components"]}
+    state = {c["label"]: c.get("disabled") for row in discord.announces()[-1][2]["components"] for c in row["components"]}
     assert state["S'inscrire"] is True and state["Mes réserves"] is True
     # Message effacé à la main dans Discord : l'annonce est republiée.
     pid2 = world.new_raid(W2)

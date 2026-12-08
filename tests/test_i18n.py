@@ -145,6 +145,6 @@ def test_the_raid_announcement_is_english(world, english, monkeypatch):
     message = discord_bot.announcement(world.raid(pid))
     embed = message["embeds"][0]
     text = " ".join([embed["description"], embed["footer"]["text"]] + [f["name"] + " " + f["value"] for f in embed["fields"]]
-                    + [b.get("label", "") for b in message["components"][0]["components"]])
+                    + [b.get("label", "") for row in message["components"] for b in row["components"]])
     assert not FRENCH.search(text.replace("Repaire d'Onyxia", "")), text
     assert "Sign up" in text and "Mage" in text

@@ -188,6 +188,8 @@ def lock_roster(db: Session, raid: Raid, rest: str = "confirmed") -> dict[str, i
     for s in raid.signups:
         if s.status == "signed":
             s.status = rest
+        elif s.status == "tentative":  # un « Peut-être » qui n'a pas tranché n'est jamais pris d'office
+            s.status = "bench" if rest == "confirmed" else rest
     raid.roster_at = now_local()
     return {key: sum(1 for s in raid.signups if s.status == key) for key in ("confirmed", "bench", "out")}
 
@@ -276,7 +278,8 @@ def propose_roster(db: Session, raid: Raid, tanks: int, heals: int, bench: int) 
 
     Rien n'est écrit. Les décisions déjà prises par un officier restent et occupent leur place. Dans chaque rôle,
     passent d'abord ceux qui ont été le plus souvent non pris, puis non pris la dernière fois, puis le plus
-    souvent remplaçants, puis ceux qui ont le moins raidé, puis les premiers inscrits.
+    souvent remplaçants, puis ceux qui ont le moins raidé, puis les premiers inscrits. Les « Peut-être » ne passent
+    qu'après tous les inscrits fermes.
     """
     fair = participation(db)
     size = raid.instance.size
@@ -288,13 +291,14 @@ def propose_roster(db: Session, raid: Raid, tanks: int, heals: int, bench: int) 
 
     def priority(s: Signup):
         f = fair.get(s.character.user_id, {})
-        return (-f.get("out", 0), 0 if f.get("last") == "out" else 1, -f.get("bench", 0), f.get("taken", 0),
-                s.created_at, s.id)
+        # Les « Peut-être » passent après tous les inscrits fermes, quels que soient leurs autres titres.
+        return (s.status == "tentative", -f.get("out", 0), 0 if f.get("last") == "out" else 1, -f.get("bench", 0),
+                f.get("taken", 0), s.created_at, s.id)
 
     taken = Counter(group(s) for s in raid.signups if s.status == "confirmed")
     seats = max(0, bench - sum(1 for s in raid.signups if s.status == "bench"))
     proposal = {}
-    for s in sorted((s for s in raid.signups if s.status == "signed"), key=priority):
+    for s in sorted((s for s in raid.signups if s.status in ("signed", "tentative")), key=priority):
         g = group(s)
         if taken[g] < quota[g] and sum(taken.values()) < size:
             taken[g] += 1
@@ -383,7 +387,7 @@ def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: st
         db.add(entry)
     if role in ROLES:
         entry.role = role
-    wanted = status if status in ("signed", "declined") else "signed"
+    wanted = status if status in ("signed", "tentative", "declined") else "signed"
     # Un joueur peut se déclarer absent, mais pas défaire une décision d'officier (pris, remplaçant, non pris).
     if actor.is_officer or wanted == "declined" or entry.status not in ("bench", "confirmed", "out"):
         entry.status = wanted

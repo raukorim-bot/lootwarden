@@ -250,7 +250,7 @@ def _fit(embed: dict, note: str) -> None:
     def shorten(text: str, excess: int) -> str:
         return text[:max(0, len(text) - excess - 1)].rstrip(" ,") + t("…")
 
-    for target in (t("Non pris"), "Absents", "note", t("🪑 Remplaçants")):
+    for target in (t("Non pris"), "Absents", "note", t("❔ Peut-être"), t("🪑 Remplaçants")):
         excess = _size(embed) - EMBED_BUDGET
         if excess <= 0:
             return
@@ -344,13 +344,18 @@ def announcement(raid: Raid) -> dict:
         per_class = [(key, sum(1 for s in active if s.character.wow_class == key)) for key in CLASSES]
         lines.append(" · ".join(
             f"{class_icon(key) or CLASSES[key]} **{n}**" for key, n in per_class if n))
+    def benched(s) -> str:
+        icon = class_icon(s.character.wow_class)
+        who = f"{icon} {_short(s.character.name)}" if icon else \
+            f"{_short(s.character.name)} ({CLASSES.get(s.character.wow_class, '?')}"
+        return f"{who} {ROLE_ICONS[s.role]}" + ("" if icon else ")")
+
+    maybe = sorted((s for s in raid.signups if s.status == "tentative"), key=lambda s: (s.created_at, s.id))
+    if maybe:  # pas comptés dans le roster : ils passent après les inscrits fermes
+        fields.append({"name": t("❔ Peut-être ({maybe})", maybe=len(maybe)), "value": ", ".join(map(benched, maybe))[:1024],
+                       "inline": False})
     bench = sorted((s for s in raid.signups if s.status == "bench"), key=lambda s: s.character.name)
     if bench:
-        def benched(s) -> str:
-            icon = class_icon(s.character.wow_class)
-            who = f"{icon} {_short(s.character.name)}" if icon else \
-                f"{_short(s.character.name)} ({CLASSES.get(s.character.wow_class, '?')}"
-            return f"{who} {ROLE_ICONS[s.role]}" + ("" if icon else ")")
         fields.append({"name": t("🪑 Remplaçants ({bench})", bench=len(bench)), "value": ", ".join(map(benched, bench))[:1024],
                        "inline": False})
     declined = sorted(_clean(s.character.name) for s in raid.signups if s.status == "declined")
@@ -360,7 +365,7 @@ def announcement(raid: Raid) -> dict:
     if left_out:
         fields.append({"name": t("Non pris ({left_out})", left_out=len(left_out)), "value": ", ".join(left_out)[:1024],
                        "inline": False})
-    present = sum(1 for s in raid.signups if s.status not in ("declined", "out"))
+    present = sum(1 for s in raid.signups if s.status not in ("declined", "out", "tentative"))  # un « Peut-être » à part
     legend = "👍 pris" if ms else t("✅ réserves posées · ❌ pas encore de réserve · 👍 pris")
     embed = {
         "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines)[:4000], "color": GOLD,
@@ -376,11 +381,15 @@ def announcement(raid: Raid) -> dict:
         embed["footer"]["text"] = f"{present} inscrit(s){hint}"
     _fit(embed, note)
     pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open"
-    buttons = [_button("S'inscrire", f"su:{pid}", 3, done or bool(raid.roster_at)), _button("Absent", f"ab:{pid}", 4, done)]
-    if not ms:
-        buttons += [_button(t("Réserver"), f"rv:{pid}", 1, closed), _button(t("Mes réserves"), f"mr:{pid}", 2, done)]
-    buttons.append(_link(t("Ouvrir sur le site"), raid_url(raid)))
-    return {"embeds": [embed], "components": [{"type": 1, "components": buttons}], "allowed_mentions": {"parse": []}}
+    shut = done or bool(raid.roster_at)
+    answers = [_button(t("S'inscrire"), f"su:{pid}", 3, shut), _button(t("Peut-être"), f"pe:{pid}", 2, shut),
+               _button(t("Absent"), f"ab:{pid}", 4, done)]
+    tools = [] if ms else [_button(t("Réserver"), f"rv:{pid}", 1, closed), _button(t("Mes réserves"), f"mr:{pid}", 2, done)]
+    tools.append(_link(t("Ouvrir sur le site"), raid_url(raid)))
+    # Discord limite une rangée à cinq boutons : les réponses d'abord, les réserves et le site en dessous.
+    rows = [answers + tools] if len(answers + tools) <= 5 else [answers, tools]
+    return {"embeds": [embed], "components": [{"type": 1, "components": row} for row in rows],
+            "allowed_mentions": {"parse": []}}
 
 
 def publish(raid_id: int) -> None:
@@ -409,6 +418,41 @@ def publish(raid_id: int) -> None:
 
 def unpublish(channel_id: str, message_id: str) -> None:
     api("DELETE", f"/channels/{channel_id}/messages/{message_id}")
+
+
+def remind_maybe(raid_id: int) -> None:
+    """Relance des « Peut-être » avant le raid : en privé à chacun, puis un mot dans le salon pour ceux qu'on n'a pas
+    pu joindre."""
+    from . import notify, services
+    from .db import session_factory
+
+    with session_factory()() as db:
+        row = db.get(Raid, raid_id)
+        if not row:
+            return
+        raid = services.load_raid(db, row.public_id)
+        text = t("❔ **{raid}** ({when}) : tu es en « Peut-être ». Dis-nous si tu viens ou non : sans réponse, tu passes "
+                 "après les inscrits fermes pour le roster.", raid=notify._clean(raid.title), when=notify._when(raid.starts_at))
+        # En message privé, les boutons du bot ne marchent pas : des liens vers le site et vers l'annonce.
+        links = [_link(t("Répondre sur le site"), notify.raid_url(raid))]
+        guild = get_settings().discord_guild_id
+        if guild and raid.discord_message_id:
+            links.append(_link(t("Répondre dans Discord"),
+                               f"https://discord.com/channels/{guild}/{raid.discord_channel_id}/{raid.discord_message_id}"))
+        links = [{"type": 1, "components": links}]
+        reached, unreached = 0, []
+        for s in notify._maybe(raid):
+            discord_id = s.character.user.discord_id
+            if discord_id.isdigit() and dm(discord_id, text, links):
+                reached += 1
+            else:
+                unreached.append(s)
+        names, ids = notify._mentions(unreached)
+        if names:
+            notify._post(notify.payload(t("❔ **{raid}** ({when}) : {names}, vous êtes en « Peut-être ». Dites si vous "
+                                          "venez ou non, sinon vous passez après les inscrits fermes.\n{url}",
+                                          raid=notify._clean(raid.title), when=notify._when(raid.starts_at), names=names,
+                                          url=notify.raid_url(raid)), ids))
 
 
 def remind(raid_id: int) -> None:

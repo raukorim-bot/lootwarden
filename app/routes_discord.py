@@ -276,7 +276,8 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
     elif step == "signup":
         lines.append(t("Le roster est bouclé : demande une place à un officier.") if raid.roster_at
                      else t("Tu n'es pas encore inscrit."))
-        buttons = [bot._button("S'inscrire", f"su:{pid}", 3, bool(raid.roster_at)), bot._button("Absent", f"ab:{pid}", 4)]
+        buttons = [bot._button(t("S'inscrire"), f"su:{pid}", 3, bool(raid.roster_at)),
+                   bot._button(t("Peut-être"), f"pe:{pid}", 2, bool(raid.roster_at)), bot._button(t("Absent"), f"ab:{pid}", 4)]
     elif step == "declined":
         lines.append(t("Tu es noté absent."))
         buttons = [bot._button("Finalement, je viens", f"su:{pid}", 3, bool(raid.roster_at))]
@@ -284,20 +285,25 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
         lines.append(t("Ce raid est terminé. Tes bonus : commande `/bonus`."))
     else:
         verdict = {"confirmed": "✅ Pris", "bench": t("🪑 Remplaçant"), "out": t("Non pris cette fois (ton bonus ne bouge "
-                                                                                  "pas)")}
+                                                                                  "pas)"),
+                   "tentative": t("❔ Peut-être")}
         ms = is_ms_os(raid)
         tail = t("butin en **MS > OS +1**, rien à réserver") if ms else t("jetons posés : **{tokens}/{allowed}**",
                                                                          tokens=state['tokens'], allowed=state['allowed'])
         lines.append(f"{verdict.get(entry.status, '✅ Inscrit')} avec **{entry.character.name}** ({ROLES[entry.role]}) — {tail}")
+        if entry.status == "tentative":
+            lines.append(t("Tu passes après les inscrits fermes tant que tu n'as pas confirmé."))
         if step == "reserve":
             lines.append(t("Il te reste des réserves à poser."))
-        buttons = [] if ms else [bot._button(t("Réserver"), f"rv:{pid}", 3 if step == "reserve" else 2, step != "reserve"),
-                                 bot._button(t("Mes réserves"), f"mr:{pid}")]
-        buttons.append(bot._button("Absent", f"ab:{pid}", 4, step == "locked"))
+        buttons = [bot._button(t("Je viens"), f"su:{pid}", 3, bool(raid.roster_at))] if entry.status == "tentative" else []
+        buttons += [] if ms else [bot._button(t("Réserver"), f"rv:{pid}", 3 if step == "reserve" else 2, step != "reserve"),
+                                  bot._button(t("Mes réserves"), f"mr:{pid}")]
+        buttons.append(bot._button(t("Absent"), f"ab:{pid}", 4, step == "locked"))
     if user.is_officer:
-        buttons.append(bot._button("Gestion", f"gs:{pid}"))
+        buttons.append(bot._button(t("Gestion"), f"gs:{pid}"))
     buttons.append(bot._link(t("Sur le site"), f"{_site()}/raids/{pid}"))
-    return _say("\n".join(lines), [_row(*buttons[:5])], update)
+    rows = [_row(*buttons[:5])] + ([_row(*buttons[5:])] if buttons[5:] else [])  # cinq boutons au plus par rangée
+    return _say("\n".join(lines), rows, update)
 
 
 def _help() -> dict:
@@ -319,11 +325,13 @@ def _manage(db: Session, raid: Raid, user: User, update: bool = False, head: str
     """L'état du raid pour un officier, avec les deux gestes qui pressent : verrouiller et relancer."""
     if not user.is_officer:
         return _say(t("Cette commande est réservée aux officiers."), update=update)
-    present = [s for s in raid.signups if s.status not in ("declined", "out")]
+    present = [s for s in raid.signups if s.status not in ("declined", "out", "tentative")]
+    maybe = len(notify._maybe(raid))
     by_role = " · ".join(f"{bot.ROLE_ICONS[key]} {sum(1 for s in present if s.role == key)}" for key in ROLES)
     missing = sorted(notify._clean(s.character.name) for s in notify._missing(raid))
     lines = [f"{head}**{notify._clean(raid.title)}** — {_when(raid.starts_at)} — {RAID_STATUS[raid.status].lower()}",
              f"Inscrits : **{len(present)}/{raid.instance.size}** ({by_role})"
+             + (t(" · ❔ {maybe} peut-être", maybe=maybe) if maybe else "")
              + (t(" — butin en MS > OS +1") if is_ms_os(raid) else t(" — jetons posés : **{reserves}**",
                                                                     reserves=len(raid.reserves)))]
     if raid.status == "open" and raid.lock_at:
@@ -434,18 +442,26 @@ def _add_character(user_id: int, token: str, name: str, wow_class: str, role: st
 # ---------- Inscription ----------
 
 def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, role: str = "",
-             update: bool = False) -> dict:
+             update: bool = False, status: str = "") -> dict:
     if not character:
         return _no_character(raid.public_id, update)
-    result = services.sign_up(db, raid, character, user, role=role)
+    if not status:  # un changement de rôle ou de spé garde la réponse donnée (« Peut-être » compris)
+        known = next((s for s in raid.signups if s.character_id == character.id), None)
+        status = "tentative" if known and known.status == "tentative" else "signed"
+    result = services.sign_up(db, raid, character, user, role=role, status=status)
     if not result.ok:
         return _say(f"❌ {result.message}", update=update)
     raid = services.load_raid(db, raid.public_id)
     entry = next(s for s in raid.signups if s.character_id == character.id)
-    text = (t("✅ **{character}** est inscrit à **{raid}** en {role}.",
-              character=character.name, raid=notify._clean(raid.title), role=ROLES[entry.role])
-            if entry.status != "bench" else t("🪑 **{character}** reste sur le banc (décision d'un officier).",
-                                              character=character.name))
+    if entry.status == "bench":
+        text = t("🪑 **{character}** reste sur le banc (décision d'un officier).", character=character.name)
+    elif entry.status == "tentative":
+        text = t("❔ **{character}** est noté « Peut-être » pour **{raid}** en {role}. Confirme dès que tu sais : sans "
+                 "réponse ferme, tu passes après les inscrits fermes.",
+                 character=character.name, raid=notify._clean(raid.title), role=ROLES[entry.role])
+    else:
+        text = t("✅ **{character}** est inscrit à **{raid}** en {role}.",
+                 character=character.name, raid=notify._clean(raid.title), role=ROLES[entry.role])
     pid = raid.public_id
     roles = _row(*[bot._button(label, f"ro:{pid}:{character.id}:{key}", 1 if key == entry.role else 2)
                    for key, label in ROLES.items()])
@@ -688,14 +704,21 @@ def _component(db: Session, user: User, data: dict) -> dict:
             return _character_modal(raid.public_id)  # première fois : le nom du personnage, puis l'inscription suit
         if len(user.characters) == 1 or services.active_signup(raid, user):
             signup = services.active_signup(raid, user)
-            return _sign_up(db, raid, user, signup.character if signup else user.characters[0], update=update)
+            return _sign_up(db, raid, user, signup.character if signup else user.characters[0], update=update,
+                            status="signed")
         usual = services.usual_character(db, user)  # présélectionné : celui de la dernière inscription
         options = [{"label": c.name[:100], "value": str(c.id), "description": CLASSES.get(c.wow_class, "")[:100],
                     "default": c.id == usual.id} for c in user.characters[:25]]
         return _say(t("Avec quel personnage t'inscrire à **{raid}** ?", raid=notify._clean(raid.title)),
                     [_row(_select(f"suc:{raid.public_id}", t("Choisir un personnage"), options))], update)
     if action == "suc":
-        return _sign_up(db, raid, user, _own(user, values[0] if values else None), update=True)
+        return _sign_up(db, raid, user, _own(user, values[0] if values else None), update=True, status="signed")
+    if action == "pe":  # « Peut-être » : avec le personnage déjà inscrit, sinon celui de sa dernière inscription
+        if not user.characters:
+            return _character_modal(raid.public_id)
+        signup = services.active_signup(raid, user)
+        character = signup.character if signup else services.usual_character(db, user)
+        return _sign_up(db, raid, user, character, update=update, status="tentative")
     if action == "ro" and len(parts) == 3:
         character = _own(user, parts[1])
         return _sign_up(db, raid, user, character, parts[2], update=True) if character else _no_character(raid.public_id, True)

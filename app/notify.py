@@ -83,6 +83,23 @@ def send_reminder(raid: Raid) -> None:
         dispatch(raid_reminder(raid))
 
 
+def send_maybe_reminder(raid: Raid) -> None:
+    """Relance des « Peut-être » : en privé par le bot, sinon avec mentions dans le salon."""
+    from . import discord_bot
+    if discord_bot.ready():
+        discord_bot.later(discord_bot.remind_maybe, raid.id)
+    else:
+        names, ids = _mentions(_maybe(raid))
+        if names:
+            dispatch(payload(t("❔ **{raid}** ({when}) : {names}, vous êtes en « Peut-être ». Dites si vous venez ou "
+                               "non, sinon vous passez après les inscrits fermes.\n{url}", raid=_clean(raid.title),
+                               when=_when(raid.starts_at), names=names, url=raid_url(raid)), ids))
+
+
+def _maybe(raid: Raid) -> list[Signup]:
+    return [s for s in raid.signups if s.status == "tentative"]
+
+
 def raid_url(raid: Raid) -> str:
     return f"{get_settings().public_url.rstrip('/')}/raids/{raid.public_id}"
 
@@ -192,7 +209,7 @@ def send_due_reminders(db: Session, now) -> int:
     hours = get_settings().reminder_hours
     from . import discord_bot
     if hours <= 0 or not (enabled() or discord_bot.ready()):
-        return 0
+        return send_due_maybe_reminders(db, now)
     sent = 0
     raids = db.scalars(
         select(Raid).where(Raid.status == "open", Raid.reminded_at.is_(None))
@@ -206,12 +223,33 @@ def send_due_reminders(db: Session, now) -> int:
             db.commit()
             send_reminder(raid)
             sent += 1
+    return sent + send_due_maybe_reminders(db, now)
+
+
+def send_due_maybe_reminders(db: Session, now) -> int:
+    """Une relance, une seule fois par raid, aux « Peut-être » : dans les heures qui précèdent le début du raid."""
+    hours = get_settings().maybe_reminder_hours
+    from . import discord_bot
+    if hours <= 0 or not (enabled() or discord_bot.ready()):
+        return 0
+    sent = 0
+    raids = db.scalars(
+        select(Raid).where(Raid.status != "done", Raid.maybe_reminded_at.is_(None))
+        .options(selectinload(Raid.signups).selectinload(Signup.character), selectinload(Raid.instance))
+    ).all()
+    for raid in raids:
+        if raid.starts_at - timedelta(hours=hours) <= now < raid.starts_at and _maybe(raid):
+            raid.maybe_reminded_at = now  # marqué avant l'envoi : au pire une relance manque, jamais deux
+            db.commit()
+            send_maybe_reminder(raid)
+            sent += 1
     return sent
 
 
 def start_reminder_loop(stop: threading.Event) -> threading.Thread | None:
     from . import discord_bot
-    if not (enabled() or discord_bot.ready()) or get_settings().reminder_hours <= 0:
+    settings = get_settings()
+    if not (enabled() or discord_bot.ready()) or (settings.reminder_hours <= 0 and settings.maybe_reminder_hours <= 0):
         return None
     from .db import session_factory
     from .deps import now_local
