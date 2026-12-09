@@ -247,5 +247,11 @@
  "Verrouillage des réserves (heures avant)": "Reserve lock (hours before)",
  "Vide : pas de verrouillage automatique.": "Empty: no automatic lock.",
  "Créer les raids": "Create the raids",
- "Proposé d'après le dernier raid. Un jour qui a déjà un raid sur cette instance est sauté. Chaque raid est annoncé sur Discord.": "Suggested from the last raid. A day that already has a raid on this instance is skipped. Each raid is announced on Discord."
+ "Proposé d'après le dernier raid. Un jour qui a déjà un raid sur cette instance est sauté. Chaque raid est annoncé sur Discord.": "Suggested from the last raid. A day that already has a raid on this instance is skipped. Each raid is announced on Discord.",
+ "Vous êtes remplaçant": "You are on the bench",
+ "Vous avez répondu « Peut-être »": "You answered “Maybe”",
+ "Vous n'y serez pas": "You won't be there",
+ "Vous n'avez pas encore répondu": "You have not answered yet",
+ "J'y suis": "I'm in",
+ "Pas répondu": "No answer"
 }

@@ -214,6 +214,16 @@ def dashboard(db: Session) -> dict:
 
 # ---------- Calendrier ----------
 
+def my_answer(entries: list, away: bool) -> str:
+    """Où en est le joueur pour ce raid, d'un mot : in (inscrit ou pris), bench (remplaçant), maybe (peut-être),
+    out (absent ou non pris, ou absence annoncée ce jour-là), none (pas encore répondu)."""
+    statuses = {s.status for s in entries}
+    for status, answer in (("confirmed", "in"), ("signed", "in"), ("bench", "bench"), ("tentative", "maybe")):
+        if status in statuses:
+            return answer
+    return "out" if statuses or away else "none"
+
+
 def month_view(db: Session, year: int, month: int, viewer: User) -> dict:
     """La grille du mois : raids et absences annoncées, jour par jour."""
     weeks = calendar.Calendar(firstweekday=0).monthdatescalendar(year, month)
@@ -225,15 +235,16 @@ def month_view(db: Session, year: int, month: int, viewer: User) -> dict:
                           .order_by(Absence.starts_on, Absence.id).options(selectinload(Absence.user))).all()
     mine = {c.id for c in viewer.characters}
     by_day: dict[date, dict] = {day: {"day": day, "raids": [], "away": [], "me_away": False} for week in weeks for day in week}
-    for raid in raids:
-        entry = next((s for s in raid.signups if s.character_id in mine and s.status != "declined"), None)
-        by_day[raid.starts_at.date()]["raids"].append({"raid": raid, "signed": bool(entry)})
     for a in absences:
         day = max(a.starts_on, first)
         while day <= min(a.ends_on, last):
             by_day[day]["away"].append(a)
             by_day[day]["me_away"] = by_day[day]["me_away"] or a.user_id == viewer.id
             day += timedelta(days=1)
+    for raid in raids:
+        entries = [s for s in raid.signups if s.character_id in mine]
+        by_day[raid.starts_at.date()]["raids"].append(
+            {"raid": raid, "me": my_answer(entries, by_day[raid.starts_at.date()]["me_away"])})
     before = date(year, month, 1) - timedelta(days=1)
     after = date(year, month, 28) + timedelta(days=7)
     return {"weeks": [[by_day[day] for day in week] for week in weeks], "month": month, "year": year,

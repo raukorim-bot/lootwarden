@@ -199,7 +199,8 @@ BULK_MAX = 31  # un mois au plus par envoi
 
 
 def bulk_defaults(db: Session) -> dict:
-    """Ce que le formulaire de création en masse propose : l'instance, l'heure et le verrouillage du dernier raid."""
+    """Ce que le formulaire de création en masse propose : l'instance, l'heure et le verrouillage du dernier raid.
+    Pas son titre : il ne vaut que pour son donjon, et vide donne le nom de l'instance choisie."""
     instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
     last = db.scalars(select(Raid).order_by(Raid.starts_at.desc()).limit(1)).first()
     hours = 3.0
@@ -207,8 +208,7 @@ def bulk_defaults(db: Session) -> dict:
         hours = round(max(0.0, (last.starts_at - last.lock_at).total_seconds() / 3600), 2)
     hours = int(hours) if hours == int(hours) else hours  # « 3 » plutôt que « 3.0 »
     return {"instances": instances, "instance_id": last.instance_id if last else None,
-            "hour": last.starts_at.strftime("%H:%M") if last else "21:00", "lock_hours": hours,
-            "title": last.title if last else ""}
+            "hour": last.starts_at.strftime("%H:%M") if last else "21:00", "lock_hours": hours}
 
 
 def create_raids(db: Session, user: User, days: list[date], instance: Instance, hour: time, lock_hours: float | None,

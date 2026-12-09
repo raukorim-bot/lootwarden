@@ -464,3 +464,12 @@ button.cal-dow:hover { border-color: var(--gold); color: var(--gold2); }
 @media (max-width: 760px) {
   .cal-grid.choosing .cal-day:not(.other) { display: flex; }
 }
+/* Calendrier : la couleur d'un raid dit où en est le joueur (le raid terminé reste grisé) */
+.cal-raid.me-in { background: #173a2c; border-left-color: var(--ok); }
+.cal-raid.me-bench { background: #172a44; border-left-color: #5b8def; }
+.cal-raid.me-maybe { background: #3a2a10; border-left-color: var(--warn); }
+.cal-raid.me-out { background: #3a1719; border-left-color: var(--err); color: #e9b8b8; }
+.cal-raid.me-none { background: #161b26; border-left-color: #48557a; border-left-style: dashed; color: var(--muted); }
+.cal-raid.s-done { background: var(--panel2); border-left-color: var(--muted); border-left-style: solid; color: var(--muted); }
+.cal-raid .me-mark { font-weight: 800; }
+.cal-raid.me-in .me-mark { color: var(--ok); } .cal-raid.me-maybe .me-mark { color: var(--warn); } .cal-raid.me-out .me-mark { color: var(--err); }

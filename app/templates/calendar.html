@@ -23,8 +23,9 @@
       <div class="cal-num"><span class="cal-long">{{ weekdays[d.day.weekday()] }} </span>{{ d.day.day }}</div>
       {% if bulk and d.day >= today and d.day.month == view.month %}<label class="cal-pick"><input type="checkbox" name="days" value="{{ d.day.isoformat() }}" form="bulk" data-dow="{{ d.day.weekday() }}"> {{ _("Choisir") }}</label>{% endif %}
       {% for r in d.raids %}
-      <a class="cal-raid s-{{ r.raid.status }}" href="/raids/{{ r.raid.public_id }}" title="{{ r.raid.instance.name }} · {{ RAID_STATUS[r.raid.status] }}">
-        {% if r.signed %}<span class="ok" title="{{ _('Vous êtes inscrit') }}">✓</span> {% endif %}<b>{{ r.raid.starts_at.strftime('%H:%M') }}</b> {{ r.raid.title }}</a>
+      {% set answer = {"in": _("Vous êtes inscrit"), "bench": _("Vous êtes remplaçant"), "maybe": _("Vous avez répondu « Peut-être »"), "out": _("Vous n'y serez pas"), "none": _("Vous n'avez pas encore répondu")}[r.me] %}
+      <a class="cal-raid s-{{ r.raid.status }} me-{{ r.me }}" href="/raids/{{ r.raid.public_id }}" title="{{ r.raid.instance.name }} · {{ RAID_STATUS[r.raid.status] }} · {{ answer }}">
+        <span class="me-mark" aria-label="{{ answer }}">{{ {"in": "✓", "bench": "🪑", "maybe": "?", "out": "✗", "none": "·"}[r.me] }}</span> <b>{{ r.raid.starts_at.strftime('%H:%M') }}</b> {% if r.raid.status == 'locked' %}🔒 {% endif %}{{ r.raid.title }}</a>
       {% endfor %}
       {% if d.away %}
       <div class="cal-away {{ 'me' if d.me_away }}" title="{% for a in d.away %}{{ a.user.username }}{{ ', ' if not loop.last }}{% endfor %}">
@@ -42,7 +43,7 @@
       <div class="field"><label for="bulk_hour">{{ _("Heure de début") }}</label><input id="bulk_hour" type="time" name="hour" required value="{{ bulk.hour }}"></div>
       <div class="field"><label for="bulk_lock">{{ _("Verrouillage des réserves (heures avant)") }}</label><input id="bulk_lock" type="number" name="lock_hours" min="0" max="336" step="0.5" value="{{ bulk.lock_hours }}">
         <div class="help">{{ _("Vide : pas de verrouillage automatique.") }}</div></div>
-      <div class="field"><label for="bulk_title">{{ _("Titre") }}</label><input id="bulk_title" name="title" maxlength="120" value="{{ bulk.title }}" placeholder="{{ _("Laisser vide pour reprendre le nom de l'instance") }}"></div>
+      <div class="field"><label for="bulk_title">{{ _("Titre") }}</label><input id="bulk_title" name="title" maxlength="120" placeholder="{{ _("Laisser vide pour reprendre le nom de l'instance") }}"></div>
     </div>
     <div class="field"><label for="bulk_note">{{ _("Consignes") }}</label><textarea id="bulk_note" name="note" maxlength="2000" style="font-family:inherit"></textarea></div>
     <button class="btn gold" data-bulk-submit>{{ _("Créer les raids") }}</button>
@@ -50,8 +51,10 @@
   </form>
   {% endif %}
   {% if not view.busy %}<p class="muted small" style="margin:14px 0 0">{{ _("Rien de prévu ce mois-ci.") }}</p>{% endif %}
-  <p class="cal-legend muted small"><span class="cal-raid s-open">{{ _("Raid ouvert") }}</span> <span class="cal-raid s-locked">{{ _("Verrouillé") }}</span>
-    <span class="cal-raid s-done">{{ _("Terminé") }}</span> <span class="cal-away">{{ _("Absence annoncée") }}</span> <span class="cal-away me">{{ _("La vôtre") }}</span></p>
+  <p class="cal-legend muted small"><span class="cal-raid me-in">✓ {{ _("J'y suis") }}</span> <span class="cal-raid me-bench">🪑 {{ _("Remplaçant") }}</span>
+    <span class="cal-raid me-maybe">? {{ _("Peut-être") }}</span> <span class="cal-raid me-out">✗ {{ _("Absent") }}</span>
+    <span class="cal-raid me-none">· {{ _("Pas répondu") }}</span> <span class="cal-raid s-done">{{ _("Terminé") }}</span>
+    <span>🔒 {{ _("Verrouillé") }}</span> <span class="cal-away">{{ _("Absence annoncée") }}</span> <span class="cal-away me">{{ _("La vôtre") }}</span></p>
 </div>
 <div class="panel" id="abonnement">
   <h2>{{ _("Dans votre agenda") }}</h2>

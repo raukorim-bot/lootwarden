@@ -162,6 +162,30 @@ def test_calendar_shows_raids_and_absences_of_the_month(world):
     assert world.players["Alice"].get("/calendrier?mois=n-importe").status_code == 200
 
 
+def test_calendar_colours_each_raid_by_the_viewer_answer(world):
+    pid = world.new_raid(SOON.strftime("%Y-%m-%dT%H:%M"))
+    month = f"{SOON.year}-{SOON.month:02d}"
+
+    def mark(name):
+        page = world.players[name].get(f"/calendrier?mois={month}").text
+        return page.split(f'href="/raids/{pid}"')[0].rsplit('class="cal-raid ', 1)[1].split('"')[0]
+
+    def answer(name, status):
+        world.players[name].post(f"/raids/{pid}/inscription", {"character_id": world.char(name).id, "status": status})
+
+    assert mark("Alice") == "s-open me-none"
+    answer("Alice", "signed")
+    answer("Bob", "tentative")
+    answer("Cleo", "declined")
+    assert (mark("Alice"), mark("Bob"), mark("Cleo")) == ("s-open me-in", "s-open me-maybe", "s-open me-out")
+    for s in world.raid(pid).signups:
+        s.status = {"Alice Test": "bench", "Bob Test": "out", "Cleo Test": "confirmed"}.get(s.character.name, s.status)
+    world.session.commit()
+    assert (mark("Alice"), mark("Bob"), mark("Cleo")) == ("s-open me-bench", "s-open me-out", "s-open me-in")
+    world.add_player("Dora", "rogue").post("/absences", {"starts_on": SOON.date().isoformat(), "ends_on": ""})
+    assert mark("Dora") == "s-open me-out"  # absence annoncée ce jour-là, sans réponse au raid
+
+
 def test_calendar_feed_needs_the_secret_key_and_a_new_key_kills_the_old_one(world, browser):
     pid = world.new_raid(SOON.strftime("%Y-%m-%dT%H:%M"))
     alice = world.players["Alice"]

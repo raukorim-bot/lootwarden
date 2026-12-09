@@ -65,4 +65,4 @@ def test_bulk_form_suggests_the_last_raid(world):
     world.new_raid(f"{_future(5)}T20:30", lock_at=f"{_future(5)}T18:30", title="Ony hebdo")
     page = world.admin.get("/calendrier?choisir=1").text
     assert "Tous les lundis du mois" in page
-    assert 'value="20:30"' in page and 'value="2"' in page and 'value="Ony hebdo"' in page
+    assert 'value="20:30"' in page and 'value="2"' in page and 'value="Ony hebdo"' not in page  # sinon un autre donjon en hérite
