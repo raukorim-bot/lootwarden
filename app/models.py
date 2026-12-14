@@ -184,6 +184,7 @@ class Signup(Base):
     role: Mapped[str] = mapped_column(String(16), default="melee")
     status: Mapped[str] = mapped_column(String(16), default="signed")
     present: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    told: Mapped[str | None] = mapped_column(String(16), nullable=True)  # dernière décision dite en privé au joueur
     note: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     raid: Mapped[Raid] = relationship(back_populates="signups")

@@ -618,7 +618,7 @@ def test_only_raiders_may_sign_up_once_the_guild_names_the_role(world, discord, 
     assert statuses == [("Alice Test", "signed"), ("Bob Test", "declined"), ("Cleo Test", "signed")]
 
 
-def test_a_roster_decision_is_told_in_private_unless_the_player_turned_it_off(world, discord):
+def test_roster_decisions_are_told_in_private_when_the_roster_is_locked(world, discord):
     pid = world.new_raid(W1)
     for name in ("Alice", "Bob", "Cleo"):
         world.reserve(pid, name, [1])
@@ -628,12 +628,25 @@ def test_a_roster_decision_is_told_in_private_unless_the_player_turned_it_off(wo
     assert 'name="dm_roster" value="1" >' in world.players["Bob"].get("/personnages").text
     entries = {s.character.name.split()[0]: s for s in world.raid(pid).signups}
     discord.dms.clear()
+    # Enregistrer le roster n'écrit à personne : seul le bouclage prévient.
     world.admin.post(f"/raids/{pid}/roster", {f"decision_{entries['Alice'].id}": "confirmed",
                                               f"decision_{entries['Bob'].id}": "bench"})
-    assert [who for who, _ in discord.dms] == [ALICE]
-    assert "Tu es pris" in discord.dms[0][1] and "/personnages#notifications" in discord.dms[0][1]
-    # Enregistrer de nouveau sans rien changer ne réécrit à personne ; boucler prévient ceux qui restaient à classer.
-    world.admin.post(f"/raids/{pid}/roster", {f"decision_{entries['Alice'].id}": "confirmed"})
-    assert len(discord.dms) == 1
+    assert discord.dms == []
     world.admin.post(f"/raids/{pid}/roster/boucler", {"rest": "out"})
-    assert [who for who, _ in discord.dms] == [ALICE, CLEO] and "pas pris cette fois" in discord.dms[1][1]
+    assert [who for who, _ in discord.dms] == [ALICE, CLEO]
+    assert "Tu es pris" in discord.dms[0][1] and "/personnages#notifications" in discord.dms[0][1]
+    assert "pas pris cette fois" in discord.dms[1][1]
+    # Rouvert puis bouclé de nouveau : seul celui dont la décision a changé est prévenu.
+    world.admin.post(f"/raids/{pid}/roster/rouvrir", {})
+    world.admin.post(f"/raids/{pid}/roster", {f"decision_{entries['Cleo'].id}": "confirmed"})
+    world.admin.post(f"/raids/{pid}/roster/boucler", {"rest": "out"})
+    assert [who for who, _ in discord.dms] == [ALICE, CLEO, CLEO] and "Tu es pris" in discord.dms[2][1]
+
+
+def test_a_player_can_send_themselves_a_test_message(world, discord):
+    discord.dms.clear()
+    assert "Message de test envoyé" in world.players["Alice"].post("/moi/notifications/test", {}).text
+    assert [who for who, _ in discord.dms] == [ALICE]
+    assert "Message de test" in discord.dms[0][1] and "Tu es pris" in discord.dms[0][1]
+    discord.closed_dms.add(BOB)
+    assert "pas pu vous écrire" in world.players["Bob"].post("/moi/notifications/test", {}).text

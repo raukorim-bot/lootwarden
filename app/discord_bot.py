@@ -502,42 +502,46 @@ def remind_maybe(raid_id: int) -> None:
 DECISIONS = ("confirmed", "bench", "out")
 
 
-def decided(before: dict[int, str], raid: Raid) -> list[int]:
-    """Les inscriptions dont la décision d'officier vient de changer, par rapport aux statuts relevés avant."""
-    return [s.id for s in raid.signups if s.status in DECISIONS and before.get(s.id) != s.status]
+def decision_text(status: str, raid_title: str, when: str, character: str, role: str) -> str:
+    """Le message privé qui dit à un joueur ce qui a été décidé pour lui."""
+    values = {"raid": raid_title, "when": when, "character": character, "role": role}
+    text = {
+        "confirmed": t("✅ **Tu es pris** pour **{raid}** ({when}), avec {character} en {role}. À l'heure, et bon raid !",
+                       **values),
+        "bench": t("🪑 **Tu es remplaçant** pour **{raid}** ({when}), avec {character}. Reste joignable : on "
+                   "t'appelle si une place se libère.", **values),
+        "out": t("**Tu n'es pas pris cette fois** pour **{raid}** ({when}), avec {character}. Ton bonus ne bouge "
+                 "pas, et on en tient compte pour le prochain roster.", **values),
+    }[status]
+    site = get_settings().public_url.rstrip("/")
+    return text + t("\n-# Ne plus recevoir ces messages : {url}", url=f"{site}/personnages#notifications")
 
 
-def tell_decisions(raid_id: int, signup_ids: list[int]) -> None:
-    """Dit en privé à chaque joueur concerné ce qu'un officier vient de décider pour lui : pris, remplaçant, non pris.
+def tell_decisions(raid_id: int) -> None:
+    """Roster bouclé : dit en privé à chaque joueur ce qui a été décidé pour lui (pris, remplaçant, non pris).
+    Une décision déjà dite n'est pas répétée si le roster est rouvert puis bouclé de nouveau sans qu'elle change.
     Rien pour qui a coupé ces messages dans ses réglages, ni pour qui a fermé ses messages privés."""
     from . import notify, services
     from .db import session_factory
 
-    if not ready() or not signup_ids:
+    if not ready():
         return
     with session_factory()() as db:
         row = db.get(Raid, raid_id)
         raid = services.load_raid(db, row.public_id) if row else None
         if not raid or raid.status == "done":
             return
-        site = get_settings().public_url.rstrip("/")
         links = [{"type": 1, "components": [_link(t("Voir le raid"), notify.raid_url(raid))]}]
         for s in raid.signups:
             user = s.character.user
-            if s.id not in signup_ids or s.status not in DECISIONS or user.dm_roster is False or not user.discord_id.isdigit():
+            if s.status not in DECISIONS or s.told == s.status:
                 continue
-            values = {"raid": notify._clean(raid.title), "when": notify._when(raid.starts_at),
-                      "character": notify._clean(s.character.name), "role": ROLES[s.role]}
-            text = {
-                "confirmed": t("✅ **Tu es pris** pour **{raid}** ({when}), avec {character} en {role}. À l'heure, et bon raid !",
-                               **values),
-                "bench": t("🪑 **Tu es remplaçant** pour **{raid}** ({when}), avec {character}. Reste joignable : on "
-                           "t'appelle si une place se libère.", **values),
-                "out": t("**Tu n'es pas pris cette fois** pour **{raid}** ({when}), avec {character}. Ton bonus ne bouge "
-                         "pas, et on en tient compte pour le prochain roster.", **values),
-            }[s.status]
-            dm(user.discord_id, text + t("\n-# Ne plus recevoir ces messages : {url}", url=f"{site}/personnages#notifications"),
-               links)
+            s.told = s.status  # noté même sans envoi : qui a coupé ces messages n'en reçoit pas un vieux plus tard
+            if user.dm_roster is False or not user.discord_id.isdigit():
+                continue
+            dm(user.discord_id, decision_text(s.status, notify._clean(raid.title), notify._when(raid.starts_at),
+                                              notify._clean(s.character.name), ROLES[s.role]), links)
+        db.commit()
 
 
 def remind(raid_id: int) -> None:

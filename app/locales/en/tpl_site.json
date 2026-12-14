@@ -320,7 +320,8 @@
  "Aucun bonus pour l'instant. Il naît quand un objet que vous avez réservé tombe et part à un autre, et grandit chaque fois que cela se reproduit. Un raid où l'objet ne tombe pas ne change rien.": "No bonus for now. It starts when an item you reserved drops and goes to someone else, and grows each time that happens again. A raid where the item does not drop changes nothing.",
  "Bonus obtenu après 1 à 8 tentatives sans obtenir le même objet (selon le réglage « Le bonus monte » : chaque raid, ou seulement quand l'objet tombe).": "Bonus obtained after 1 to 8 attempts without getting the same item (depending on the “The bonus goes up” setting: every raid, or only when the item drops).",
  "Mes notifications": "My notifications",
- "Recevoir un message privé du bot Discord quand un officier me prend, me met remplaçant ou ne me prend pas pour un raid": "Get a private message from the Discord bot when an officer picks me, benches me or does not pick me for a raid",
  "Décoché, vous restez prévenu par la mention dans le salon quand le roster est bouclé. Le bot ne peut pas vous écrire si vos messages privés sont fermés sur le serveur Discord.": "Unticked, you are still notified by the mention in the channel when the roster is locked. The bot cannot message you if your private messages are closed on the Discord server.",
- "Enregistrer": "Save"
+ "Enregistrer": "Save",
+ "M'envoyer un message de test": "Send me a test message",
+ "Recevoir un message privé du bot Discord quand le roster d'un raid est bouclé, pour savoir si je suis pris, remplaçant ou non pris": "Get a private message from the Discord bot when a raid's roster is locked, to know whether I am in, on the bench or not picked"
 }

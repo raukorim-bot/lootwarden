@@ -203,7 +203,6 @@ def save_reserves(request: Request, pid: str, character_id: int = Form(...), ite
 async def update_roster(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
     raid = _raid(db, pid)
     form = await request.form()
-    before = {s.id: s.status for s in raid.signups}
     for s in list(raid.signups):
         if form.get(f"remove_{s.id}"):
             for r in [r for r in raid.reserves if r.character_id == s.character_id]:
@@ -233,7 +232,6 @@ async def update_roster(request: Request, pid: str, user: User = Depends(officer
             db.add(Signup(raid_id=raid.id, character_id=character.id, role=character.role, status="confirmed"))
     db.commit()
     notify.raid_touched(raid)
-    discord_bot.later(discord_bot.tell_decisions, raid.id, discord_bot.decided(before, services.load_raid(db, pid)))
     flash(request, t("Roster mis à jour."))
     return back(f"/raids/{pid}#roster")
 
@@ -246,13 +244,12 @@ def roster_lock(request: Request, pid: str, rest: str = Form("confirmed"), user:
     if raid.status == "done":
         flash(request, t("Ce raid est terminé."), "err")
         return back(f"/raids/{pid}")
-    before = {s.id: s.status for s in raid.signups}
     count = services.lock_roster(db, raid, rest)
     audit(db, user, "raid.roster", t("{raid} : roster bouclé", raid=raid.title))
     db.commit()
     notify.dispatch(notify.roster_locked(raid))
     notify.raid_touched(raid)
-    discord_bot.later(discord_bot.tell_decisions, raid.id, discord_bot.decided(before, services.load_raid(db, pid)))
+    discord_bot.later(discord_bot.tell_decisions, raid.id)
     flash(request, t("Roster bouclé : {confirmed} pris, {bench} remplaçant(s), {out} non pris.",
                      confirmed=count['confirmed'], bench=count['bench'], out=count['out']))
     return back(f"/raids/{pid}#gestion")

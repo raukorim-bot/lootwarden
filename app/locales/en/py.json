@@ -372,5 +372,10 @@
  "**Tu n'es pas pris cette fois** pour **{raid}** ({when}), avec {character}. Ton bonus ne bouge pas, et on en tient compte pour le prochain roster.": "**You are not picked this time** for **{raid}** ({when}), with {character}. Your bonus does not move, and it counts for the next roster.",
  "\n-# Ne plus recevoir ces messages : {url}": "\n-# Stop receiving these messages: {url}",
  "Réglage enregistré : le bot vous écrira quand vous serez pris, remplaçant ou non pris.": "Setting saved: the bot will message you when you are in, on the bench or not picked.",
- "Réglage enregistré : le bot ne vous écrira plus pour le roster.": "Setting saved: the bot will no longer message you about the roster."
+ "Réglage enregistré : le bot ne vous écrira plus pour le roster.": "Setting saved: the bot will no longer message you about the roster.",
+ "🧪 **Message de test** : voici ce que tu recevras quand un roster sera bouclé.\n": "🧪 **Test message**: here is what you will receive when a roster is locked.\n",
+ "Raid d'exemple": "Sample raid",
+ "Le bot Discord n'est pas configuré sur ce site.": "The Discord bot is not set up on this site.",
+ "Message de test envoyé : regardez vos messages privés Discord.": "Test message sent: check your Discord private messages.",
+ "Le bot n'a pas pu vous écrire : ouvrez vos messages privés pour le serveur Discord de la guilde (clic droit sur le serveur, Paramètres de confidentialité), puis réessayez.": "The bot could not message you: open your private messages for the guild's Discord server (right-click the server, Privacy Settings), then try again."
 }

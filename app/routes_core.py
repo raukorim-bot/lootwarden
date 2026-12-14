@@ -221,6 +221,24 @@ def my_notifications(request: Request, dm_roster: str = Form(""), user: User = D
     return back("/personnages#notifications")
 
 
+@router.post("/moi/notifications/test")
+def test_my_notifications(request: Request, user: User = Depends(current_user)):
+    """Envoie au joueur lui-même un exemple du message privé du roster : il voit s'il lui arrive, et à quoi il ressemble."""
+    from .notify import _clean, _when
+    character = services.main_character(user)
+    text = t("🧪 **Message de test** : voici ce que tu recevras quand un roster sera bouclé.\n") + discord_bot.decision_text(
+        "confirmed", t("Raid d'exemple"), _when(now_local()), _clean(character.name) if character else user.username,
+        ROLES[character.role] if character else ROLES["melee"])
+    if not discord_bot.ready():
+        flash(request, t("Le bot Discord n'est pas configuré sur ce site."), "err")
+    elif user.discord_id.isdigit() and discord_bot.dm(user.discord_id, text):
+        flash(request, t("Message de test envoyé : regardez vos messages privés Discord."))
+    else:
+        flash(request, t("Le bot n'a pas pu vous écrire : ouvrez vos messages privés pour le serveur Discord de la guilde "
+                         "(clic droit sur le serveur, Paramètres de confidentialité), puis réessayez."), "err")
+    return back("/personnages#notifications")
+
+
 # ---------- Absences ----------
 
 def _parse_day(value: str) -> date | None:
