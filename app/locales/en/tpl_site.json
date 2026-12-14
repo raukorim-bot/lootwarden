@@ -191,7 +191,6 @@
  "Elles s'appliquent à tout raid ouvert ; un raid verrouillé garde les règles qu'il avait à ce moment-là.": "They apply to every open raid; a locked raid keeps the rules it had at that time.",
  "Enregistrer les règles": "Save the rules",
  "Simulateur": "Simulator",
- "Bonus obtenu après 1 à 8 raids passés à réserver le même objet sans l'obtenir.": "Bonus obtained after 1 to 8 raids spent reserving the same item without getting it.",
  "Sur un /roll 1-100, un bonus de 100 revient à une réserve ferme : gardez un plafond en dessous.": "On a /roll 1-100, a bonus of 100 amounts to a hard reserve: keep the cap below it.",
  "Vue d'ensemble": "Overview",
  "Cookies et données personnelles": "Cookies and personal data",
@@ -316,5 +315,8 @@
  "Cookies réservés au HTTPS": "HTTPS-only cookies",
  "COOKIE_SECURE=true en production": "COOKIE_SECURE=true in production",
  "Connexion de test coupée": "Test login turned off",
- "DEV_LOGIN=false en production": "DEV_LOGIN=false in production"
+ "DEV_LOGIN=false en production": "DEV_LOGIN=false in production",
+ "tombé {n} fois sans l'obtenir": "dropped {n} time(s) without getting it",
+ "Aucun bonus pour l'instant. Il naît quand un objet que vous avez réservé tombe et part à un autre, et grandit chaque fois que cela se reproduit. Un raid où l'objet ne tombe pas ne change rien.": "No bonus for now. It starts when an item you reserved drops and goes to someone else, and grows each time that happens again. A raid where the item does not drop changes nothing.",
+ "Bonus obtenu après 1 à 8 tentatives sans obtenir le même objet (selon le réglage « Le bonus monte » : chaque raid, ou seulement quand l'objet tombe).": "Bonus obtained after 1 to 8 attempts without getting the same item (depending on the “The bonus goes up” setting: every raid, or only when the item drops)."
 }

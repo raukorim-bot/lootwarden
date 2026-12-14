@@ -20,7 +20,7 @@ from .engine import character_bonuses
 from .i18n import t
 from .models import CLASSES, RAID_STATUS, ROLES, Character, Raid, Reserve, User
 from .routes_core import loot_by_boss
-from .rules import Rules, effective_rules, is_ms_os
+from .rules import Rules, effective_rules, guild_rules, is_ms_os
 
 router = APIRouter()
 PAGE = 24
@@ -212,7 +212,7 @@ def _command(db: Session, user: User, data: dict) -> dict:
                   str(options.get("classe") or ""), str(options.get("role") or ""))
         return {"type": 5, "data": {"flags": 64}}
     if name == "aide":
-        return _help()
+        return _help(db)
     raid = _pick_raid(db, user, options.get("raid"))
     if not raid:
         return _no_raid()
@@ -306,12 +306,15 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
     return _say("\n".join(lines), rows, update)
 
 
-def _help() -> dict:
+def _help(db: Session) -> dict:
+    per_drop = guild_rules(db).trigger == "per_drop"
     return _say("\n".join([
         t("**Comment ça marche**"),
         t("1. **Inscris-toi** au raid : bouton « S'inscrire » sous l'annonce, ou `/inscription`."),
         t("2. **Réserve** les objets que tu veux : bouton « Réserver », ou `/reserve` suivi de quelques lettres du nom."),
         t("3. Si l'objet tombe, les joueurs qui l'ont réservé lancent les dés entre eux."),
+        t("4. Tu ne l'as pas eu ? Garde ta réserve : ton **bonus** au jet grandit chaque fois que l'objet tombe et "
+          "part à un autre (`/bonus`).") if per_drop else
         t("4. Tu ne l'as pas eu ? Garde ta réserve : ton **bonus** au jet grandit à chaque raid (`/bonus`)."),
         "",
         t("`/raids` : les prochains raids et où tu en es · `/mes-reserves` : voir ou retirer tes jetons · `/absent` : "
@@ -394,15 +397,22 @@ def _cmd_bonus(db: Session, user: User) -> dict:
         return _no_character()
     lines, instance = [], None
     several = len(user.characters) > 1
+    per_drop = guild_rules(db).trigger == "per_drop"
     for b in services.user_bonuses(db, user)[:30]:
         if b["instance"] is not instance:
             instance = b["instance"]
             lines.append(f"**{instance.name}**")
         name = b["item"].name if b["item"] else t("objet inconnu")
         after = t("plafond atteint") if b["capped"] else t("+{next} si tu le rates encore", next=b['next'])
-        lines.append(f"• {name} : **+{b['bonus']}** ({b['attempts']} raid(s) sans l'obtenir) → {after}"
+        missed = (t("tombé {n} fois sans l'obtenir", n=b['attempts']) if per_drop
+                  else t("{n} raid(s) sans l'obtenir", n=b['attempts']))
+        lines.append(f"• {name} : **+{b['bonus']}** ({missed}) → {after}"
                      + (f" — {b['character'].name}" if several else ""))
     if not lines:
+        if per_drop:
+            return _say(t("Tu n'as aucun bonus en cours. Il naît quand un objet que tu as réservé tombe et part à un "
+                          "autre, et grandit chaque fois que cela se reproduit. Un raid où l'objet ne tombe pas ne "
+                          "change rien."))
         return _say(t("Tu n'as aucun bonus en cours. Il naît quand tu réserves un objet sans l'obtenir, et grandit à "
                       "chaque raid où tu le réserves de nouveau."))
     lines.append(t("Le bonus s'ajoute à ton jet quand l'objet tombe. Réserve le même objet à chaque raid pour le "
@@ -456,11 +466,11 @@ def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, r
     if entry.status == "bench":
         text = t("🪑 **{character}** reste sur le banc (décision d'un officier).", character=character.name)
     elif entry.status == "tentative":
-        text = t("❔ **{character}** est noté « Peut-être » pour **{raid}** en {role}. Confirme dès que tu sais : sans "
-                 "réponse ferme, tu passes après les inscrits fermes.",
+        text = t("❔ **Peut-être noté : pense à revenir confirmer**\n**{character}** est noté « Peut-être » pour **{raid}** "
+                 "en {role}. Confirme dès que tu sais : sans réponse ferme, tu passes après les inscrits fermes.",
                  character=character.name, raid=notify._clean(raid.title), role=ROLES[entry.role])
     else:
-        text = t("✅ **{character}** est inscrit à **{raid}** en {role}.",
+        text = t("✅ **Inscription confirmée**\n**{character}** est inscrit à **{raid}** en {role}.",
                  character=character.name, raid=notify._clean(raid.title), role=ROLES[entry.role])
     pid = raid.public_id
     roles = _row(*[bot._button(label, f"ro:{pid}:{character.id}:{key}", 1 if key == entry.role else 2)
@@ -505,7 +515,7 @@ def _decline(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
     result = services.sign_up(db, raid, character, user, status="declined")
     if not result.ok:
         return _say(f"❌ {result.message}", update=update)
-    return _say(t("👋 **{character}** est noté absent pour **{raid}**.",
+    return _say(t("👋 **Absence confirmée**\n**{character}** est noté absent pour **{raid}**.",
                   character=character.name, raid=notify._clean(raid.title)),
                 [_row(bot._button("Finalement, je viens", f"su:{raid.public_id}", 3))], update)
 

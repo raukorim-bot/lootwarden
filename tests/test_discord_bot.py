@@ -153,7 +153,7 @@ def test_first_signup_is_guided_from_the_name_to_the_roster(world, discord, monk
     assert menu["custom_id"] == f"pc:{pid}:Nova Star" and len(menu["custom_id"]) <= 100
     assert [o["value"] for o in menu["options"]][:2] == list(routes_discord.CLASSES)[:2]
     assert discord.click("444", menu["custom_id"], ["hunter"], private=True) == {"type": 6}
-    assert discord.followups[-1].startswith("✅ Nova Star ajouté.\n✅ **Nova Star** est inscrit à **Ony")
+    assert discord.followups[-1].startswith("✅ Nova Star ajouté.\n✅ **Inscription confirmée**\n**Nova Star** est inscrit")
     assert f"rv:{pid}" in {c.get("custom_id") for row in discord.followup_components for c in row["components"]}
     nova = world.session.scalar(select(Character).where(Character.name == "Nova Star"))
     assert nova.wow_class == "hunter" and [s.character_id for s in world.raid(pid).signups] == [nova.id]
@@ -161,7 +161,7 @@ def test_first_signup_is_guided_from_the_name_to_the_roster(world, discord, monk
     monkeypatch.setattr(external, "blizzard_character",
                         lambda name: {"name": "Judy-Judgement", "wow_class": "paladin", "level": 60, "item_level": 70})
     discord.modal("666", f"pn:{pid}", nom="judy judgement")
-    assert discord.followups[-1].startswith("✅ Judy-Judgement ajouté depuis l'armurerie.\n✅ **Judy-Judgement** est inscrit")
+    assert discord.followups[-1].startswith("✅ Judy-Judgement ajouté depuis l'armurerie.\n✅ **Inscription confirmée**\n")
     # Sans raid en vue : le personnage est créé, et le prochain raid est proposé.
     discord.modal("888", "pn:-", nom="judy judgement")
     assert "déjà enregistré" in discord.followups[-1]
@@ -396,6 +396,19 @@ def test_reserve_menus_boss_then_item_with_pages(world, discord):
     onyxia = discord.click(BOB, f"rvb:{pid}", ["0"], private=True)["data"]["components"][0]["components"][0]["options"]
     assert [o["label"] for o in onyxia] == ["Anneau", "Cape", "Épée"]  # pas la Robe des mages
     assert [r.item_id for r in world.raid(pid).reserves] == [129]
+
+
+def test_bonus_wording_follows_the_per_drop_trigger(world, discord):
+    world.set_rules(trigger="per_drop")
+    first = world.new_raid(W1)
+    world.reserve(first, "Alice", [1, 3])
+    world.reserve(first, "Bob", [1])
+    world.finish(first, winners={"Bob": 1})
+    text_ = discord.command(ALICE, "bonus")["data"]["content"]
+    assert "• Épée : **+5** (tombé 1 fois sans l'obtenir)" in text_ and "Anneau" not in text_  # l'anneau n'est pas tombé
+    assert "tombe et part à un autre" in discord.command(BOB, "bonus")["data"]["content"]
+    assert "chaque fois que l'objet tombe" in discord.command(BOB, "aide")["data"]["content"]
+    assert "tombé 1 fois sans l'obtenir" in world.players["Alice"].get("/").text
 
 
 def test_bonus_shows_in_commands_and_menus(world, discord):

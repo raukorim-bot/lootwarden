@@ -196,3 +196,38 @@ def test_the_fallback_disc_is_a_valid_png():
     assert len(data) == 64 * (64 * 4 + 1)
     centre = data[32 * 257 + 1 + 32 * 4:32 * 257 + 1 + 32 * 4 + 4]
     assert centre == bytes((0xFF, 0x7D, 0x0A, 255)) and data[1:5][3] == 0  # orange druide au centre, coin transparent
+
+
+def test_a_refused_update_is_retried_and_a_burst_of_changes_makes_one_update(world, monkeypatch):
+    """Discord freine les modifications trop rapprochées (429) : l'annonce restait alors sur l'ancien roster."""
+    from app.config import get_settings
+    s = get_settings()
+    for name, value in (("discord_bot_token", "jeton"), ("discord_public_key", "ab"), ("discord_client_id", "77"),
+                        ("discord_channel_id", "55")):
+        monkeypatch.setattr(s, name, value)
+    monkeypatch.setattr(discord_bot, "RETRY_PAUSES", (0, 0, 0))
+    monkeypatch.setattr(discord_bot, "_icons", {})
+    waiting = []
+    monkeypatch.setattr(discord_bot, "later", lambda function, *args: waiting.append((function, args)))
+    answers, calls = [], []
+
+    def api(method, path, payload=None):
+        calls.append(method)
+        return answers.pop(0) if answers else _Answer(200, {"id": "900"})
+
+    monkeypatch.setattr(discord_bot, "api", api)
+    pid = world.new_raid(W1)
+    raid = world.raid(pid)
+    raid.discord_channel_id, raid.discord_message_id = "55", "900"
+    world.session.commit()
+    waiting.clear()
+    discord_bot._queued.clear()
+    for _ in range(5):  # cinq changements coup sur coup : une seule mise à jour en attente
+        discord_bot.publish_soon(raid.id)
+    assert len(waiting) == 1
+    answers[:] = [_Answer(429, {"retry_after": 0}), None, _Answer(502)]
+    function, args = waiting.pop()
+    function(*args)
+    assert calls == ["PATCH"] * 4  # freiné, réseau coupé, panne : le quatrième essai passe
+    discord_bot.publish_soon(raid.id)  # la suivante repart
+    assert len(waiting) == 1

@@ -62,7 +62,7 @@ def raid_announced(raid: Raid) -> None:
     """Raid créé : annonce à boutons si le bot est là, simple message par webhook sinon."""
     from . import discord_bot
     if discord_bot.can_announce():
-        discord_bot.later(discord_bot.publish, raid.id)
+        discord_bot.publish_soon(raid.id)
     else:
         dispatch(raid_created(raid))
 
@@ -71,7 +71,7 @@ def raid_touched(raid: Raid) -> None:
     """Inscription, réserve ou statut changé : l'annonce du bot est remise à jour."""
     from . import discord_bot
     if discord_bot.can_announce() and raid.id:
-        discord_bot.later(discord_bot.publish, raid.id)
+        discord_bot.publish_soon(raid.id)
 
 
 def send_reminder(raid: Raid) -> None:

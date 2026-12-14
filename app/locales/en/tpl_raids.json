@@ -277,5 +277,7 @@
  "peut-être": "maybe",
  "Les {n} « Peut-être » sans réponse ne sont jamais pris d'office : ils deviennent remplaçants (non pris si vous choisissez Non pris).": "The {n} unanswered “Maybe” players are never taken by default: they become bench (not taken if you choose Not taken).",
  "Vous êtes en « Peut-être » : vous passez après les inscrits fermes tant que vous n'avez pas confirmé.": "You are on “Maybe”: you come after firm sign-ups until you confirm.",
- "Vous passerez après les inscrits fermes tant que vous n'aurez pas confirmé.": "You will come after firm sign-ups until you confirm."
+ "Vous passerez après les inscrits fermes tant que vous n'aurez pas confirmé.": "You will come after firm sign-ups until you confirm.",
+ "tombé {n} fois sans l'obtenir": "dropped {n} time(s) without getting it",
+ "Aucun bonus en cours : il naît quand un objet que vous avez réservé tombe et part à un autre, et grandit chaque fois que cela se reproduit.": "No bonus in progress: it appears when an item you reserved drops and goes to someone else, and grows each time that happens again."
 }

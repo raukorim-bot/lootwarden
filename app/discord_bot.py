@@ -26,6 +26,9 @@ BLANK = {"name": "​", "value": "​", "inline": True}  # case vide de la grill
 EMBED_BUDGET = 5800  # Discord refuse un embed de plus de 6 000 caractères : marge pour son propre décompte
 NAME_WIDTH = 14  # au-delà, un nom passe à la ligne dans une colonne d'un tiers de largeur
 _publish_lock = threading.Lock()
+_queued: set[int] = set()  # raids dont une mise à jour d'annonce attend déjà son tour
+_queued_lock = threading.Lock()
+RETRY_PAUSES = (1.0, 3.0, 8.0)  # secondes entre deux essais quand Discord freine (429), tombe (5xx) ou ne répond pas
 
 
 # ---------- État ----------
@@ -78,6 +81,24 @@ def _guarded(function, *args) -> None:
         function(*args)
     except Exception:
         log.exception("tâche Discord")
+
+
+def api_retry(method: str, path: str, payload: dict | list | None = None) -> httpx.Response | None:
+    """Comme `api`, mais insiste quand l'échec est passager : limite de débit, panne de Discord, réseau.
+
+    Réservé aux tâches de fond : l'attente peut durer plusieurs secondes."""
+    r = api(method, path, payload)
+    for pause in RETRY_PAUSES:
+        if r is not None and r.status_code != 429 and r.status_code < 500:
+            break
+        if r is not None and r.status_code == 429:
+            try:
+                pause = max(pause, min(float(r.json().get("retry_after") or 0), 30.0))
+            except (ValueError, TypeError, AttributeError):
+                pass
+        time.sleep(pause)
+        r = api(method, path, payload)
+    return r
 
 
 def followup(token: str, content: str, components: list | None = None) -> None:
@@ -398,22 +419,45 @@ def publish(raid_id: int) -> None:
     from .db import session_factory
 
     if not can_announce():
+        _queued.discard(raid_id)
         return
     with _publish_lock, session_factory()() as db:
+        # À partir d'ici l'annonce est relue en base : un changement qui arrive après redemande une mise à jour.
+        _queued.discard(raid_id)
         pid = db.get(Raid, raid_id)
         raid = services.load_raid(db, pid.public_id) if pid else None
         if not raid:
             return
         message = announcement(raid)
         if raid.discord_message_id:
-            r = api("PATCH", f"/channels/{raid.discord_channel_id}/messages/{raid.discord_message_id}", message)
+            r = api_retry("PATCH", f"/channels/{raid.discord_channel_id}/messages/{raid.discord_message_id}", message)
             if r is None or r.status_code != 404:
+                if r is None or r.status_code >= 300:
+                    log.error("Annonce du raid %s non mise à jour (%s)", raid.public_id,
+                              r.status_code if r is not None else "réseau")
                 return
-        r = api("POST", f"/channels/{get_settings().discord_channel_id}/messages", message)
+        r = api_retry("POST", f"/channels/{get_settings().discord_channel_id}/messages", message)
         if r is not None and r.status_code < 300:
             raid.discord_channel_id = get_settings().discord_channel_id
             raid.discord_message_id = str(r.json()["id"])
             db.commit()
+
+
+def publish_soon(raid_id: int) -> None:
+    """Demande la mise à jour de l'annonce en tâche de fond. Dix clics d'affilée ne font pas dix envois à Discord
+    (qui en refuserait une partie) : une mise à jour déjà en attente relira de toute façon le dernier état."""
+    with _queued_lock:
+        if raid_id in _queued:
+            return
+        _queued.add(raid_id)
+    later(_publish_queued, raid_id)
+
+
+def _publish_queued(raid_id: int) -> None:
+    try:
+        publish(raid_id)
+    finally:
+        _queued.discard(raid_id)  # même si tout a échoué : la prochaine demande doit pouvoir repartir
 
 
 def unpublish(channel_id: str, message_id: str) -> None:

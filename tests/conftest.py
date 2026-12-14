@@ -45,6 +45,25 @@ class Browser:
         return self.post("/auth/dev", {"name": name, "role": role})
 
 
+@pytest.fixture(autouse=True)
+def frozen_clock(monkeypatch):
+    """Les scénarios datent leurs raids de décembre 2026 : l'horloge de l'application est figée juste avant, pour que
+    la suite ne dépende pas du jour où on la lance (un raid « à venir » ne devient pas passé avec le temps)."""
+    import sys
+    from datetime import datetime
+
+    def fixed() -> datetime:
+        return datetime(2026, 12, 1, 12, 0)
+
+    from app import deps
+    real = deps.now_local
+    for module in list(sys.modules.values()):  # l'application comme les tests qui lisent l'heure
+        if getattr(module, "now_local", None) is real:
+            monkeypatch.setattr(module, "now_local", fixed)
+    from app import discord_bot
+    discord_bot._queued.clear()  # aucune mise à jour d'annonce en attente héritée du test précédent
+
+
 @pytest.fixture
 def app():
     from app.main import create_app

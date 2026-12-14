@@ -580,3 +580,30 @@ def test_admin_page_gathers_everything_and_logs_actions(world):
                       (f"/raids/{pid}/roster", {}), (f"/raids/{pid}/regles", {}), (f"/raids/{pid}/supprimer", {}),
                       (f"/raids/{pid}/reserve-ferme", {"item_id": 1}), ("/admin/test/foreverdb", {"ref": "x"})):
         assert alice.post(url, data).status_code == 403, url
+
+
+def test_synchronisation_reprend_les_lignes_saisies_sous_un_autre_boss(session):
+    """ForeverDB publie un objet déjà saisi à la main sous un autre nom de boss : pas de doublon."""
+    from app import loot
+    hyjal = session.scalar(select(Instance).where(Instance.slug == "hyjal-summit"))
+    saisie = [{"id": 1, "name": "Bâton", "boss": "Elder Minderel", "quality": 4},
+              {"id": 2, "name": "Jeton", "boss": "Kathris the Haunted", "quality": 4},
+              {"id": 3, "name": "Cape", "boss": "", "quality": 4}]
+    assert loot.upsert_loot(session, hyjal, saisie, manual=True) == 3
+    session.commit()
+    session.expire_all()
+    next(li for li in hyjal.loot if li.item_id == 3).hidden = True  # retirée par un officier
+    publie = [{"id": 1, "name": "Bâton", "boss": "Restauration d'Ala'ro", "quality": 4, "chance": 12.0},
+              {"id": 2, "name": "Jeton", "boss": "Kathris the Haunted", "quality": 4},  # même boss : rien ne bouge
+              {"id": 2, "name": "Jeton", "boss": "The Wild King", "quality": 4},  # tombe aussi ailleurs : une ligne de plus
+              {"id": 3, "name": "Cape", "boss": "Hors boss", "quality": 4},
+              {"id": 4, "name": "Anneau", "boss": "The Wild King", "quality": 4}]
+    assert loot.upsert_loot(session, hyjal, publie, manual=False) == 2
+    assert loot.drop_stale(session, hyjal, publie) == 0
+    session.commit()
+    session.expire_all()
+    lignes = sorted((li.item_id, li.boss, li.manual, li.chance, bool(li.hidden)) for li in hyjal.loot)
+    assert lignes == [(1, "Restauration d'Ala'ro", True, 12.0, False), (2, "Kathris the Haunted", True, None, False),
+                      (2, "The Wild King", False, None, False), (3, "Hors boss", True, None, True),
+                      (4, "The Wild King", False, None, False)]
+    assert loot.upsert_loot(session, hyjal, publie, manual=False) == 0  # rejouée : rien ne change

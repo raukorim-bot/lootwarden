@@ -16,9 +16,16 @@ from .models import HardReserve, Instance, InstanceItem, Item, Raid, Reserve
 log = logging.getLogger("srplus.loot")
 
 
+def _misfiled(instance: Instance, item_id: int, published: set) -> InstanceItem | None:
+    """Une ligne saisie à la main pour cet objet, sous un boss où ForeverDB ne le publie pas."""
+    return next((li for li in instance.loot
+                 if li.manual and li.item_id == item_id and (li.item_id, li.boss) not in published), None)
+
+
 def upsert_loot(db: Session, instance: Instance, rows: list[dict], manual: bool) -> int:
     """Ajoute ou met à jour des objets. Rend le nombre de lignes de butin ajoutées."""
     existing = {(li.item_id, li.boss) for li in instance.loot}
+    published = {(row["id"], row.get("boss", "")) for row in rows}
     added = 0
     for row in rows:
         item = db.get(Item, row["id"])
@@ -38,6 +45,14 @@ def upsert_loot(db: Session, instance: Instance, rows: list[dict], manual: bool)
                         li.hidden = None  # ressaisi par un officier : l'objet revient dans la table
                     elif row.get("chance") is not None and not li.manual:
                         li.chance = row["chance"]
+        elif not manual and (moved := _misfiled(instance, row["id"], published)):
+            # Saisi à la main sous un autre boss (ou sans boss) que celui de ForeverDB : la ligne change de boss,
+            # au lieu d'apparaître deux fois. Retirée par un officier, elle le reste.
+            existing.discard((moved.item_id, moved.boss))
+            moved.boss = row.get("boss", "")
+            if moved.chance is None:
+                moved.chance = row.get("chance")
+            existing.add(key)
         else:
             db.add(InstanceItem(instance_id=instance.id, item_id=row["id"], boss=row.get("boss", ""),
                                 chance=row.get("chance"), manual=manual))
