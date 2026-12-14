@@ -142,6 +142,7 @@ details > summary { cursor: pointer; color: var(--gold2); font-weight: 600; marg
 @media (max-width: 760px) {
   .top .wrap { flex-wrap: wrap; height: auto; padding: 8px 14px; gap: 6px 12px; }
   .brand { flex: 1; min-width: 0; white-space: nowrap; }
+  .roster-tools { top: 92px; }
   .nav { order: 3; flex: 0 0 100%; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), #0000); mask-image: linear-gradient(90deg, #000 calc(100% - 34px), #0000); padding-right: 28px; }
   .who a.me { max-width: 18ch; }
   .wrap { padding: 0 14px; }
@@ -279,6 +280,21 @@ fieldset.classes legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
 }
 .roster-lock { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .roster-lock p { margin: 0 0 10px; }
+.bot-trouble { margin-bottom: 16px; }
+.pilot-head .actions .apart { flex: 1 0 24px; }
+.roster-tools { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 10px;
+  position: sticky; top: 60px; z-index: 3; background: var(--panel); padding: 8px 0; border-bottom: 1px solid var(--line); }
+.roster-tools .tally { margin: 0; } .roster-tools .tally b { color: var(--gold2); }
+.roster-tools .tally.over b[data-n="total"] { color: var(--err); }
+.roster-tools .bulk { gap: 6px; align-items: center; }
+table.compose td.pc, table.compose thead th:first-child { position: sticky; left: 0; z-index: 2; background: var(--panel); box-shadow: 1px 0 0 var(--line); }
+table.compose td.pc { min-width: 118px; max-width: 150px; }
+table.compose td.pc > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.compose tr.proposed td.pc { background: #272720; }
+table.compose tr.group th { text-align: left; background: #10141c; color: var(--gold2); padding: 6px 10px; }
+table.compose tr.group.gone th { color: var(--muted); }
+table.compose tr.group .lab { position: sticky; left: 10px; display: inline-block; }
+.untold { display: block; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--gold); border-radius: 10px; }
 .fair { white-space: nowrap; }
 td.answer .force { display: flex; align-items: center; gap: 4px; margin-top: 4px; white-space: nowrap; }
 td.answer select:disabled, select[data-decision]:disabled { opacity: .55; }

@@ -173,3 +173,51 @@ def test_officer_decides_only_for_players_who_come_and_forces_an_answer_explicit
         f"force_{alice.id}": "1", f"answer_{alice.id}": "tentative", f"decision_{alice.id}": "confirmed"})
     world.session.expire_all()
     assert (alice.status, bob.status) == ("tentative", "bench")
+
+
+def test_composing_groups_by_role_counts_live_and_tells_changes_made_after_the_lock(world, monkeypatch):
+    from app import discord_bot
+    told = []
+    monkeypatch.setattr(discord_bot, "ready", lambda: True)
+    monkeypatch.setattr(discord_bot, "later", lambda function, *args: function(*args))
+    monkeypatch.setattr(discord_bot, "publish", lambda raid_id: None)
+    monkeypatch.setattr(discord_bot, "dm", lambda discord_id, text, links=None: told.append(text) or True)
+    from sqlalchemy import select
+
+    from app.models import User
+    for n, account in enumerate(world.session.scalars(select(User)), 1000):
+        account.discord_id = str(n)  # un vrai compte Discord : le bot peut lui écrire
+    world.session.commit()
+    pid = world.new_raid(W1)
+    for name in ("Alice", "Bob", "Cleo"):
+        world.reserve(pid, name, [1])
+    world.players["Bob"].post(f"/raids/{pid}/inscription", {"character_id": world.char("Bob").id, "status": "declined"})
+    page = world.admin.get(f"/raids/{pid}").text
+    table = page[page.index('<table class="compose">'):page.index("</table>", page.index('<table class="compose">'))]
+    # Un groupe par rôle tenu, les absents à part et en dernier ; le compteur et les actions en lot sont là.
+    assert table.index('class="group gone"') > table.index("Alice Test") and table.count('class="group') >= 2
+    assert "data-roster-tally" in page and 'data-bulk="confirmed"' in page and "Composer le roster" in page
+    assert "le bot écrit en privé à chaque joueur" in page  # la confirmation avant de boucler dit ce qui part
+    world.admin.post(f"/raids/{pid}/roster/boucler", {"rest": "confirmed"})
+    assert len(told) == 2 and "Prévenir ces joueurs" not in world.admin.get(f"/raids/{pid}").text
+    # Reclassé après le bouclage : rien ne part tout seul, l'officier le voit et prévient d'un clic.
+    cleo = next(s for s in world.raid(pid).signups if s.character.name.startswith("Cleo"))
+    world.admin.post(f"/raids/{pid}/roster", {f"decision_{cleo.id}": "bench"})
+    page = world.admin.get(f"/raids/{pid}").text
+    assert len(told) == 2 and "Prévenir ces joueurs" in page and "Cleo Test (Remplaçant)" in page
+    world.admin.post(f"/raids/{pid}/roster/prevenir", {})
+    assert len(told) == 3 and "Tu es remplaçant" in told[2]
+    assert "Prévenir ces joueurs" not in world.admin.get(f"/raids/{pid}").text
+
+
+def test_officers_are_told_when_discord_refuses_the_announcement(world, monkeypatch):
+    from app import discord_bot
+    monkeypatch.setattr(discord_bot, "trouble", {})
+    pid = world.new_raid(W1)
+    assert "plus accès au salon" not in world.admin.get(f"/raids/{pid}").text
+    discord_bot._note_trouble(type("R", (), {"status_code": 403})())
+    assert "plus accès au salon" in world.admin.get(f"/raids/{pid}").text
+    assert "plus accès au salon" in world.admin.get("/admin").text
+    assert "plus accès au salon" not in world.players["Alice"].get(f"/raids/{pid}").text  # l'affaire des officiers
+    discord_bot._note_trouble(type("R", (), {"status_code": 200})())
+    assert "plus accès au salon" not in world.admin.get("/admin").text

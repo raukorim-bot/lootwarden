@@ -303,5 +303,18 @@
  "Aussi depuis Discord : les boutons sous l'annonce du raid.": "Also from Discord: the buttons under the raid announcement.",
  "Inscrits fermes : les « Peut-être » et les remplaçants ne comptent pas": "Firm sign-ups: “Maybe” and bench players are not counted",
  "Attribuer cet objet d'office (tank, banque, un joueur) : il apparaît ainsi dans le raid en direct et l'export Gargul": "Assign this item outright (tank, bank, a player): it shows that way in the live raid and the Gargul export",
- "Réserve ferme…": "Hard reserve…"
+ "Réserve ferme…": "Hard reserve…",
+ "tank(s)": "tank(s)",
+ "soigneur(s)": "healer(s)",
+ "Ceux qui restent à classer :": "Those still to sort:",
+ "tous pris": "all in",
+ "tous remplaçants": "all bench",
+ "tous non pris": "all not picked",
+ "Absents": "Absent",
+ "Boucler le roster ? Enregistré à ce jour : {confirmed} pris, {bench} remplaçant(s), {out} non pris, {todo} à classer (ils suivront votre choix). Le roster est annoncé dans le salon et le bot écrit en privé à chaque joueur. Pensez à enregistrer vos derniers changements avant.": "Lock the roster? Saved so far: {confirmed} in, {bench} on the bench, {out} not picked, {todo} to sort (they follow your choice). The roster is announced in the channel and the bot messages each player in private. Remember to save your latest changes first.",
+ "Écrire en privé à ces {n} joueur(s) pour leur dire leur nouvelle décision ?": "Message these {n} player(s) in private to tell them their new decision?",
+ "Décision changée depuis le bouclage, pas encore annoncée :": "Decision changed since the lock, not announced yet:",
+ "Prévenir ces joueurs": "Tell these players",
+ "Composer le roster": "Build the roster",
+ "DPS": "DPS"
 }

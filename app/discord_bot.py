@@ -28,6 +28,7 @@ NAME_WIDTH = 14  # au-delà, un nom passe à la ligne dans une colonne d'un tier
 _publish_lock = threading.Lock()
 _queued: set[int] = set()  # raids dont une mise à jour d'annonce attend déjà son tour
 _queued_lock = threading.Lock()
+trouble: dict = {}  # dernier refus de Discord sur une annonce : {"at", "status"} ; vide quand tout va bien
 RETRY_PAUSES = (1.0, 3.0, 8.0)  # secondes entre deux essais quand Discord freine (429), tombe (5xx) ou ne répond pas
 
 
@@ -432,15 +433,39 @@ def publish(raid_id: int) -> None:
         if raid.discord_message_id:
             r = api_retry("PATCH", f"/channels/{raid.discord_channel_id}/messages/{raid.discord_message_id}", message)
             if r is None or r.status_code != 404:
+                _note_trouble(r)
                 if r is None or r.status_code >= 300:
                     log.error("Annonce du raid %s non mise à jour (%s)", raid.public_id,
                               r.status_code if r is not None else "réseau")
                 return
         r = api_retry("POST", f"/channels/{get_settings().discord_channel_id}/messages", message)
+        _note_trouble(r)
         if r is not None and r.status_code < 300:
             raid.discord_channel_id = get_settings().discord_channel_id
             raid.discord_message_id = str(r.json()["id"])
             db.commit()
+
+
+def _note_trouble(r: httpx.Response | None) -> None:
+    """Retient le dernier échec d'une annonce, pour le dire aux officiers ; l'oublie dès qu'un envoi passe."""
+    from .deps import now_local
+    if r is not None and r.status_code < 300:
+        trouble.clear()
+    elif not trouble or trouble.get("status") != (r.status_code if r is not None else 0):
+        trouble.update(at=now_local(), status=r.status_code if r is not None else 0)
+
+
+def trouble_text() -> str:
+    """La phrase à montrer aux officiers quand l'annonce ne se met plus à jour ; vide si tout va bien."""
+    if not trouble:
+        return ""
+    since = trouble["at"].strftime("%d/%m %H:%M")
+    if trouble["status"] == 403:
+        return t("Le bot Discord n'a plus accès au salon des annonces depuis le {since} : les annonces de raid ne se mettent "
+                 "plus à jour. Rendez-lui, dans ce salon : voir le salon, envoyer des messages, intégrer des liens, voir les "
+                 "anciens messages.", since=since)
+    return t("Depuis le {since}, Discord refuse la mise à jour des annonces de raid (réponse {status}). Les inscriptions "
+             "restent enregistrées sur le site.", since=since, status=trouble["status"] or t("aucune"))
 
 
 def publish_soon(raid_id: int) -> None:

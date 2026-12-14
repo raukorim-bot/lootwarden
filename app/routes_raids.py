@@ -165,6 +165,9 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
         picker_items={str(i): {"name": it.name, "q": it.quality, "bonus": my_bonus.get(i, 0), "ok": i not in hard_ids}
                       for _, rows in groups for li in rows for i, it in [(li.item_id, li.item)]},
         present_count=sum(1 for s in raid.signups if s.status in ("signed", "confirmed")),
+        bot_trouble=discord_bot.trouble_text() if user.is_officer else "",
+        untold=sorted((s for s in raid.signups if raid.roster_at and s.status in discord_bot.DECISIONS and s.told != s.status),
+                      key=lambda s: s.character.name),
         state=services.player_state(db, raid, user), main_char=usual, usual_role=usual_role,
         memo=services.memory(db, raid, active.character) if active and rules.loot_mode == "sr" else None,
         bot=discord_bot.ready(), missing=sorted(notify._missing(raid), key=lambda s: s.character.name),
@@ -253,6 +256,18 @@ def roster_lock(request: Request, pid: str, rest: str = Form("confirmed"), user:
     flash(request, t("Roster bouclé : {confirmed} pris, {bench} remplaçant(s), {out} non pris.",
                      confirmed=count['confirmed'], bench=count['bench'], out=count['out']))
     return back(f"/raids/{pid}#gestion")
+
+
+@router.post("/{pid}/roster/prevenir")
+def roster_tell(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Après le bouclage : écrit en privé aux joueurs dont la décision a changé depuis."""
+    raid = _raid(db, pid)
+    if not raid.roster_at or raid.status == "done":
+        flash(request, t("Le roster de ce raid n'est pas bouclé."), "err")
+    else:
+        discord_bot.later(discord_bot.tell_decisions, raid.id)
+        flash(request, t("Les joueurs dont la décision a changé sont prévenus en privé."))
+    return back(f"/raids/{pid}#composer")
 
 
 @router.post("/{pid}/roster/rouvrir")

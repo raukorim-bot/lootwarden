@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Administration") }}{% endblock %}
 {% block content %}
+{% if bot_trouble %}<div class="flash err bot-trouble"><span>{{ bot_trouble }}</span></div>{% endif %}
 <div class="head"><div><h1>{{ _("Administration") }}</h1><div class="sub">{{ _("Tout ce que les officiers règlent, au même endroit.") }}</div></div></div>
 {% include "_admin_nav.html" %}
 

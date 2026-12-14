@@ -377,5 +377,10 @@
  "Raid d'exemple": "Sample raid",
  "Le bot Discord n'est pas configuré sur ce site.": "The Discord bot is not set up on this site.",
  "Message de test envoyé : regardez vos messages privés Discord.": "Test message sent: check your Discord private messages.",
- "Le bot n'a pas pu vous écrire : ouvrez vos messages privés pour le serveur Discord de la guilde (clic droit sur le serveur, Paramètres de confidentialité), puis réessayez.": "The bot could not message you: open your private messages for the guild's Discord server (right-click the server, Privacy Settings), then try again."
+ "Le bot n'a pas pu vous écrire : ouvrez vos messages privés pour le serveur Discord de la guilde (clic droit sur le serveur, Paramètres de confidentialité), puis réessayez.": "The bot could not message you: open your private messages for the guild's Discord server (right-click the server, Privacy Settings), then try again.",
+ "Le bot Discord n'a plus accès au salon des annonces depuis le {since} : les annonces de raid ne se mettent plus à jour. Rendez-lui, dans ce salon : voir le salon, envoyer des messages, intégrer des liens, voir les anciens messages.": "The Discord bot has had no access to the announcement channel since {since}: raid announcements are no longer updated. Give it back, in that channel: view channel, send messages, embed links, read message history.",
+ "Depuis le {since}, Discord refuse la mise à jour des annonces de raid (réponse {status}). Les inscriptions restent enregistrées sur le site.": "Since {since}, Discord has refused to update raid announcements (response {status}). Sign-ups are still recorded on the site.",
+ "aucune": "none",
+ "Le roster de ce raid n'est pas bouclé.": "This raid's roster is not locked.",
+ "Les joueurs dont la décision a changé sont prévenus en privé.": "Players whose decision changed are being told in private."
 }

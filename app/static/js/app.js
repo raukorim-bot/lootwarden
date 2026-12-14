@@ -209,6 +209,39 @@
     sync();
   });
 
+  // Roster : compteur vivant de la composition, et classement en lot de ceux qui restent à classer
+  document.querySelectorAll("[data-roster-tally]").forEach((tools) => {
+    const form = tools.closest("form"), size = parseInt(tools.dataset.size, 10) || 0;
+    const count = () => {
+      const n = { tank: 0, heal: 0, dps: 0, bench: 0, out: 0, todo: 0 };
+      form.querySelectorAll("select[data-decision]").forEach((decision) => {
+        if (decision.disabled) return;
+        const role = decision.closest("tr").querySelector("[data-role]").value;
+        if (decision.value === "confirmed") n[role === "tank" || role === "heal" ? role : "dps"]++;
+        else if (decision.value === "bench") n.bench++;
+        else if (decision.value === "out") n.out++;
+        else n.todo++;
+      });
+      n.total = n.tank + n.heal + n.dps;
+      Object.keys(n).forEach((key) => { tools.querySelector(`[data-n="${key}"]`).textContent = n[key]; });
+      tools.querySelector(".tally").classList.toggle("over", size > 0 && n.total > size);
+    };
+    form.addEventListener("change", count);
+    tools.querySelectorAll("[data-bulk]").forEach((button) => button.addEventListener("click", () => {
+      form.querySelectorAll("select[data-decision]").forEach((decision) => {
+        if (!decision.disabled && decision.value === "signed") decision.value = button.dataset.bulk;
+      });
+      form.dispatchEvent(new Event("change", { bubbles: true }));
+    }));
+    count();
+  });
+
+  // Un bouton qui mène à un volet replié l'ouvre
+  document.querySelectorAll("[data-open]").forEach((link) => link.addEventListener("click", () => {
+    const target = document.getElementById(link.dataset.open);
+    if (target) target.open = true;
+  }));
+
   // Modifications non enregistrées : le bouton d'enregistrement le signale, la page prévient avant d'être quittée
   document.querySelectorAll("form[data-guard]").forEach((form) => {
     let dirty = false, sending = false;
