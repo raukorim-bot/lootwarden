@@ -155,7 +155,7 @@
       <h2>{{ _("Roster") }} <span class="muted small">{{ present_count }}/{{ raid.instance.size }}</span>{% if raid.roster_at and raid.status != 'done' %} <span class="tag">{{ _("Bouclé") }}</span>{% endif %}</h2>
       <div class="roster">
         {% for key, label in ROLES.items() %}
-        <div class="col r-{{ key }}"><h3><span><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#{{ key }}"></use></svg>{{ label }}</span><span class="count">{{ roster[key]|length }}</span></h3>
+        <div class="col r-{{ key }}"><h3><span><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#{{ key }}"></use></svg>{{ label }}</span>{% set firm = roster[key]|selectattr('status', 'in', ['signed', 'confirmed'])|list|length %}<span class="count" title="{{ _('Inscrits fermes : les « Peut-être » et les remplaçants ne comptent pas') }}">{{ firm }}{% if roster[key]|length > firm %}<span class="muted small"> +{{ roster[key]|length - firm }}</span>{% endif %}</span></h3>
           <ul>{% for s in roster[key] %}
             <li><span><a class="plain" href="/joueurs/{{ s.character.user_id }}">{{ char(s.character) }}</a>{% if spec_label(s.character) %} <span class="muted small">{{ spec_label(s.character) }}</span>{% endif %}{% if s.note %} <span class="muted small" title="{{ s.note }}">✎</span>{% endif %}</span>
               <span>{% if ms and plus[s.character_id] %}<span class="tag gold" title="{{ _('Objet(s) reçu(s) en spé principale ce soir') }}">+{{ plus[s.character_id] }}</span> {% endif %}{% if s.status != 'signed' %}<span class="tag">{{ SIGNUP_STATUS[s.status] }}</span>{% endif %}</span></li>
@@ -301,7 +301,7 @@
         {% endif %}
       </form>
       {% if li.item_id not in hard %}
-      <details class="mini"><summary class="btn small ghost" title="{{ _("Sortir l'objet des réserves : il est attribué d'office") }}">{{ _("Ferme") }}</summary>
+      <details class="mini"><summary class="btn small ghost" title="{{ _("Attribuer cet objet d'office (tank, banque, un joueur) : il apparaît ainsi dans le raid en direct et l'export Gargul") if ms else _("Sortir l'objet des réserves : il est attribué d'office") }}">{{ _("Réserve ferme…") if ms else _("Ferme") }}</summary>
         <form method="post" action="/raids/{{ raid.public_id }}/reserve-ferme" class="inline" data-confirm="{{ _('Passer {name} en réserve ferme ? Les réserves déjà posées dessus sont retirées.', name=li.item.name) }}">{{ csrf_field() }}
           <input type="hidden" name="item_id" value="{{ li.item_id }}">
           <input name="for_name" maxlength="64" placeholder="{{ _('Pour qui ? (tank, banque, un nom…)') }}" aria-label="{{ _('Destinataire de la réserve ferme') }}">

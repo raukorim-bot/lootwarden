@@ -300,5 +300,8 @@
  "✅ Vous êtes pris pour ce raid.": "✅ You are in for this raid.",
  "🪑 Vous êtes remplaçant.": "🪑 You are on the bench.",
  "Restez joignable : on vous appelle si une place se libère.": "Stay reachable: we call you if a spot opens.",
- "Aussi depuis Discord : les boutons sous l'annonce du raid.": "Also from Discord: the buttons under the raid announcement."
+ "Aussi depuis Discord : les boutons sous l'annonce du raid.": "Also from Discord: the buttons under the raid announcement.",
+ "Inscrits fermes : les « Peut-être » et les remplaçants ne comptent pas": "Firm sign-ups: “Maybe” and bench players are not counted",
+ "Attribuer cet objet d'office (tank, banque, un joueur) : il apparaît ainsi dans le raid en direct et l'export Gargul": "Assign this item outright (tank, bank, a player): it shows that way in the live raid and the Gargul export",
+ "Réserve ferme…": "Hard reserve…"
 }
