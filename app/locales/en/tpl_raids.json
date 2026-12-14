@@ -288,5 +288,17 @@
  "Changer la réponse à la place du joueur": "Change the answer on the player's behalf",
  "Forcer": "Force",
  "À classer": "To sort",
- "« Décision » ne s'ouvre que pour ceux qui ont dit venir. Pour changer la réponse d'un joueur à sa place, cochez « Forcer ».": "“Decision” only opens for those who said they are coming. To change a player's answer on their behalf, tick “Force”."
+ "« Décision » ne s'ouvre que pour ceux qui ont dit venir. Pour changer la réponse d'un joueur à sa place, cochez « Forcer ».": "“Decision” only opens for those who said they are coming. To change a player's answer on their behalf, tick “Force”.",
+ "❔ Peut-être : confirmez dès que vous savez →": "❔ Maybe: confirm as soon as you know →",
+ "✅ Vous êtes pris": "✅ You are in",
+ "🪑 Vous êtes remplaçant": "🪑 You are on the bench",
+ "Vous n'êtes pas pris cette fois": "You are not picked this time",
+ "Inscrit": "Signed up",
+ "roster pas encore bouclé": "roster not locked yet",
+ "Inscrit · verrouillé": "Signed up · locked",
+ "Votre inscription est enregistrée. Les officiers composent le roster : vous saurez si vous êtes pris quand il sera bouclé.": "Your sign-up is recorded. Officers are building the roster: you will know whether you are in once it is locked.",
+ "✅ Vous êtes pris pour ce raid.": "✅ You are in for this raid.",
+ "🪑 Vous êtes remplaçant.": "🪑 You are on the bench.",
+ "Restez joignable : on vous appelle si une place se libère.": "Stay reachable: we call you if a spot opens.",
+ "Aussi depuis Discord : les boutons sous l'annonce du raid.": "Also from Discord: the buttons under the raid announcement."
 }

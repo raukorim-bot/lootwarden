@@ -115,6 +115,9 @@ tr:last-child td { border-bottom: 0; } tbody tr:hover { background: #ffffff05; }
 .slot.full { border-style: solid; border-color: var(--gold); background: #2a2413; color: var(--text); }
 .slot button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 1.1rem; }
 .slot button:hover { color: var(--err); }
+details.boss.fold { margin-top: 8px; } details.boss.fold > summary { margin: 0; }
+details.boss.fold > summary h3 { display: inline; border: 0; padding: 0; color: var(--text); }
+details.boss.fold[open] > summary { margin-bottom: 8px; }
 .boss { margin-top: 18px; } .boss h3 { color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 .loot-row { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid #202737; flex-wrap: wrap; }
 .loot-row:last-child { border-bottom: 0; } .loot-row .grow { flex: 1; min-width: 200px; }

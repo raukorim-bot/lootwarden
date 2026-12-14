@@ -4,7 +4,7 @@
   {% set n = r.signups|selectattr('status', 'in', ['signed', 'confirmed'])|list|length %}
   <div class="meta">
     <span class="tag {{ r.status }}">{{ RAID_STATUS[r.status] }}</span>
-    <span>{{ r.instance.name }}</span>
+    {% if r.instance.name != r.title %}<span>{{ r.instance.name }}</span>{% endif %}
     <span class="people"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#users"></use></svg>{{ n }}/{{ r.instance.size }}</span>
   </div>
   <div class="bar"><i style="width: {{ [100, (100 * n / r.instance.size)|int]|min }}%"></i></div>
@@ -15,7 +15,13 @@
     {% elif st.step == 'signup' %}<strong>{{ _("S'inscrire →") }}</strong>
     {% elif st.step == 'declined' %}{{ _("Vous êtes noté absent") }}
     {% elif st.step == 'reserve' %}<strong>{{ _("Poser mes réserves →") }}</strong> <span>{{ _("{tokens}/{allowed} jeton(s)", tokens=st.tokens, allowed=st.allowed) }}{% if r.lock_at %} · {{ _("avant {date}", date=when(r.lock_at)) }}{% endif %}</span>
+    {% elif st.signup.status == 'tentative' %}<strong>{{ _("❔ Peut-être : confirmez dès que vous savez →") }}</strong>
+    {% elif st.signup.status == 'confirmed' %}<strong>{{ _("✅ Vous êtes pris") }}</strong>
+    {% elif st.signup.status == 'bench' %}<strong>{{ _("🪑 Vous êtes remplaçant") }}</strong>
+    {% elif st.signup.status == 'out' %}{{ _("Vous n'êtes pas pris cette fois") }}
+    {% elif st.step == 'ready' and not st.allowed %}✓ {{ _("Inscrit") }}{% if not r.roster_at %} <span>· {{ _("roster pas encore bouclé") }}</span>{% endif %}
     {% elif st.step == 'ready' %}✓ {{ _("Inscrit · {tokens}/{allowed} réserves posées", tokens=st.tokens, allowed=st.allowed) }}
+    {% elif st.step == 'locked' and not st.allowed %}✓ {{ _("Inscrit · verrouillé") }}
     {% elif st.step == 'locked' %}✓ {{ _("Inscrit · {tokens} réserve(s) · verrouillé", tokens=st.tokens) }}
     {% endif %}
   </div>

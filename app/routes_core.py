@@ -186,7 +186,7 @@ def home(request: Request, user: User | None = Depends(optional_user), db: Sessi
     todo = next((r for r in upcoming if states[r.id]["step"] in ("signup", "reserve")), None)
     return render(request, "home.html", user, raids=upcoming, my_chars=my_chars, recent=recent, states=states, todo=todo,
                   bot=discord_bot.ready(), bonuses=services.user_bonuses(db, user) if user.characters else [],
-                  per_drop=guild_rules(db).trigger == "per_drop")
+                  per_drop=guild_rules(db).trigger == "per_drop", no_reserves=guild_rules(db).loot_mode == "ms_os")
 
 
 # ---------- Personnages ----------

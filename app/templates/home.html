@@ -31,7 +31,7 @@
     {% if user.is_officer %}<a class="btn" href="/raids/nouveau">{{ _("Créer le premier raid") }}</a>{% else %}<p class="muted small">{{ _("Les officiers annonceront le prochain ici et sur Discord.") if bot else _("Les officiers annonceront le prochain ici.") }}</p>{% endif %}</div>
   {% endfor %}
 </div>
-{% if user.characters %}
+{% if user.characters and (bonuses or not no_reserves) %}
 <div class="panel" style="margin-top:24px" id="bonus">
   <h2>{{ _("Mes bonus de chance") }}</h2>
   {% if bonuses %}

@@ -181,6 +181,9 @@
       {% for s in my_signups %}
       <p>{{ char(s.character) }} — {{ ROLES[s.role] }} <span class="tag {{ 'open' if s.status in ['signed', 'confirmed'] }}">{{ SIGNUP_STATUS[s.status] }}</span></p>
       {% endfor %}
+      {% for s in my_signups if s.status == 'signed' %}<p class="muted small">{{ _("Votre inscription est enregistrée. Les officiers composent le roster : vous saurez si vous êtes pris quand il sera bouclé.") }}</p>{% endfor %}
+      {% for s in my_signups if s.status == 'confirmed' %}<p class="small"><strong>{{ _("✅ Vous êtes pris pour ce raid.") }}</strong></p>{% endfor %}
+      {% for s in my_signups if s.status == 'bench' %}<p class="small"><strong>{{ _("🪑 Vous êtes remplaçant.") }}</strong> {{ _("Restez joignable : on vous appelle si une place se libère.") }}</p>{% endfor %}
       {% for s in my_signups if s.status == 'out' %}<p class="muted small">{{ _("Vous n'êtes pas pris pour ce raid. Votre bonus ne bouge pas : il ne monte pas, il ne retombe pas.") }}</p>{% endfor %}
       {% for s in my_signups if s.status == 'tentative' %}
       <form method="post" action="/raids/{{ raid.public_id }}/inscription" class="maybe-answer">{{ csrf_field() }}
@@ -218,7 +221,7 @@
       </form>
       </details>
       {% endif %}
-      {% if bot and raid.status != 'done' %}<p class="muted small" style="margin:12px 0 0">{{ _("Aussi depuis Discord : les boutons sous l'annonce du raid, ou la commande <code>/reserve</code>.") }}</p>{% endif %}
+      {% if bot and raid.status != 'done' %}<p class="muted small" style="margin:12px 0 0">{{ _("Aussi depuis Discord : les boutons sous l'annonce du raid.") if ms else _("Aussi depuis Discord : les boutons sous l'annonce du raid, ou la commande <code>/reserve</code>.") }}</p>{% endif %}
     </div>
     {% if memo and (memo.rows or memo.last or memo.results) %}
     <div class="panel" id="chance">
@@ -276,7 +279,9 @@
   <p class="muted" data-filter-empty hidden>{{ _("Aucun objet ne correspond à ce filtre.") }}</p>
   {% if not see_all %}<p class="muted small">{% if rules.visibility == 'hidden_until_lock' %}{{ _("Les réserves des autres joueurs sont masquées jusqu'au verrouillage.")|forceescape }}{% else %}{{ _("Les réserves des autres joueurs sont masquées.") }}{% endif %}</p>{% endif %}
   {% for boss, rows in groups %}
-  <div class="boss" data-boss><h3>{{ boss }}</h3>
+  {# Sans réserve à poser, la table se consulte : un boss par ligne, qu'on déplie #}
+  {% if ms %}<details class="boss fold" data-boss><summary><h3>{{ boss }} <span class="muted small">{{ _("{n} objet(s)", n=rows|length) }}</span></h3></summary>
+  {% else %}<div class="boss" data-boss><h3>{{ boss }}</h3>{% endif %}
     {% for li in rows %}
     {% set res = by_item.get(li.item_id, []) %}
     <div class="loot-row" data-item="{{ li.item_id }}" data-search="{{ (li.item.name ~ ' ' ~ boss ~ ' ' ~ res|map(attribute='character.name')|join(' '))|lower }}">
@@ -306,7 +311,7 @@
       {% endif %}
     </div>
     {% endfor %}
-  </div>
+  {{ '</details>'|safe if ms else '</div>'|safe }}
   {% else %}
   <div class="empty"><p>{{ _("La table de butin de {name} est encore vide.", name=raid.instance.name) }}</p>
     {% if user.is_officer %}<a class="btn" href="/butin/{{ raid.instance.slug }}">{{ _("Remplir la table de butin") }}</a>{% else %}<p class="muted small">{{ _("Les officiers la rempliront avant l'ouverture des réserves.") }}</p>{% endif %}</div>

@@ -242,6 +242,7 @@
       });
       document.querySelectorAll("[data-boss]").forEach((boss) => {
         boss.hidden = !boss.querySelector("[data-search]:not([hidden])");
+        if (boss.tagName === "DETAILS") boss.open = q !== "";  // un filtre déplie les boss qui répondent
       });
       document.querySelectorAll("[data-filter-empty]").forEach((el) => { el.hidden = shown > 0; });
     });
