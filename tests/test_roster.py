@@ -151,3 +151,25 @@ def test_a_player_taken_with_one_character_is_not_counted_as_left_out(world):
     world.session.expire_all()
     row = services.participation(world.session)[bob.user_id]
     assert (row["taken"], row["out"], row["total"]) == (1, 0, 1)
+
+
+def test_officer_decides_only_for_players_who_come_and_forces_an_answer_explicitly(world):
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Alice", [1])
+    world.reserve(pid, "Bob", [1])
+    world.players["Bob"].post(f"/raids/{pid}/inscription", {"character_id": world.char("Bob").id, "status": "declined"})
+    alice, bob = (next(s for s in world.raid(pid).signups if s.character.name.startswith(n)) for n in ("Alice", "Bob"))
+    page = world.admin.get(f"/raids/{pid}").text
+    assert f'name="decision_{bob.id}" data-decision disabled' in page
+    assert f'name="decision_{alice.id}" data-decision  aria' in page
+    # Une décision sur un absent est ignorée ; sa réponse ne bouge pas sans « Forcer ».
+    world.admin.post(f"/raids/{pid}/roster", {f"decision_{alice.id}": "confirmed", f"decision_{bob.id}": "confirmed",
+                                              f"answer_{bob.id}": "present"})
+    world.session.expire_all()
+    assert (alice.status, bob.status) == ("confirmed", "declined")
+    # Forcée : l'absent vient, et peut être classé dans la foulée ; un pris forcé en « Peut-être » perd sa place.
+    world.admin.post(f"/raids/{pid}/roster", {
+        f"force_{bob.id}": "1", f"answer_{bob.id}": "present", f"decision_{bob.id}": "bench",
+        f"force_{alice.id}": "1", f"answer_{alice.id}": "tentative", f"decision_{alice.id}": "confirmed"})
+    world.session.expire_all()
+    assert (alice.status, bob.status) == ("tentative", "bench")

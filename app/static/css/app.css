@@ -276,6 +276,8 @@ fieldset.classes legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
 .roster-lock { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .roster-lock p { margin: 0 0 10px; }
 .fair { white-space: nowrap; }
+td.answer .force { display: flex; align-items: center; gap: 4px; margin-top: 4px; white-space: nowrap; }
+td.answer select:disabled, select[data-decision]:disabled { opacity: .55; }
 .fair .owed, .roster-lock .owed { color: var(--gold2); }
 .propose { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
 .propose label { margin: 0; display: inline-flex; gap: 6px; align-items: center; }

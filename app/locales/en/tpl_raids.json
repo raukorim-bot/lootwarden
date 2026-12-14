@@ -279,5 +279,14 @@
  "Vous êtes en « Peut-être » : vous passez après les inscrits fermes tant que vous n'avez pas confirmé.": "You are on “Maybe”: you come after firm sign-ups until you confirm.",
  "Vous passerez après les inscrits fermes tant que vous n'aurez pas confirmé.": "You will come after firm sign-ups until you confirm.",
  "tombé {n} fois sans l'obtenir": "dropped {n} time(s) without getting it",
- "Aucun bonus en cours : il naît quand un objet que vous avez réservé tombe et part à un autre, et grandit chaque fois que cela se reproduit.": "No bonus in progress: it appears when an item you reserved drops and goes to someone else, and grows each time that happens again."
+ "Aucun bonus en cours : il naît quand un objet que vous avez réservé tombe et part à un autre, et grandit chaque fois que cela se reproduit.": "No bonus in progress: it appears when an item you reserved drops and goes to someone else, and grows each time that happens again.",
+ "Ce que le joueur a répondu. Cochez « Forcer » pour la changer à sa place.": "What the player answered. Tick “Force” to change it on their behalf.",
+ "Réponse du joueur": "Player's answer",
+ "Votre décision, pour ceux qui ont dit venir": "Your decision, for those who said they are coming",
+ "Décision": "Decision",
+ "Vient": "Coming",
+ "Changer la réponse à la place du joueur": "Change the answer on the player's behalf",
+ "Forcer": "Force",
+ "À classer": "To sort",
+ "« Décision » ne s'ouvre que pour ceux qui ont dit venir. Pour changer la réponse d'un joueur à sa place, cochez « Forcer ».": "“Decision” only opens for those who said they are coming. To change a player's answer on their behalf, tick “Force”."
 }

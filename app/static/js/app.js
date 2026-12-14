@@ -191,6 +191,20 @@
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); if (e.key === "Escape") close(); });
   });
 
+  // Roster : la réponse du joueur ne se change qu'en cochant « Forcer » ; la décision ne s'ouvre que s'il vient
+  document.querySelectorAll("select[data-answer]").forEach((answer) => {
+    const row = answer.closest("tr"), force = row.querySelector("[data-force]"), decision = row.querySelector("[data-decision]");
+    const initial = answer.value;
+    const sync = () => {
+      answer.disabled = !force.checked;
+      if (!force.checked) answer.value = initial;
+      decision.disabled = answer.value !== "present";
+    };
+    force.addEventListener("change", sync);
+    answer.addEventListener("change", sync);
+    sync();
+  });
+
   // Modifications non enregistrées : le bouton d'enregistrement le signale, la page prévient avant d'être quittée
   document.querySelectorAll("form[data-guard]").forEach((form) => {
     let dirty = false, sending = false;

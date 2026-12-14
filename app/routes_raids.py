@@ -211,6 +211,16 @@ async def update_roster(request: Request, pid: str, user: User = Depends(officer
             continue
         if form.get(f"status_{s.id}") in SIGNUP_STATUS:
             s.status = form[f"status_{s.id}"]
+        # La réponse du joueur (vient, peut-être, absent) lui appartient : un officier ne la change qu'en la forçant.
+        answer = form.get(f"answer_{s.id}")
+        if form.get(f"force_{s.id}") and answer in ("present", "tentative", "declined"):
+            if answer != "present":
+                s.status = answer
+            elif s.status in ("tentative", "declined"):
+                s.status = "signed"
+        # La décision de l'officier (pris, remplaçant, non pris) ne porte que sur un joueur qui a dit venir.
+        if form.get(f"decision_{s.id}") in ("signed", "confirmed", "bench", "out") and s.status not in ("tentative", "declined"):
+            s.status = form[f"decision_{s.id}"]
         if form.get(f"role_{s.id}") in ROLES:
             s.role = form[f"role_{s.id}"]
         if form.get(f"seen_{s.id}"):
