@@ -65,6 +65,8 @@ class User(Base):
     calendar_token: Mapped[str | None] = mapped_column(String(48), nullable=True, unique=True)
     # A-t-il un rôle de raideur sur le Discord de la guilde ? None : ses rôles n'ont pas encore été lus.
     raider: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Message privé du bot quand un officier décide (pris, remplaçant, non pris). Vide = oui ; le joueur peut le couper.
+    dm_roster: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     characters: Mapped[list["Character"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     @property

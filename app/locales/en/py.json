@@ -365,5 +365,12 @@
  "4. Tu ne l'as pas eu ? Garde ta réserve : ton **bonus** au jet grandit chaque fois que l'objet tombe et part à un autre (`/bonus`).": "4. Didn't get it? Keep your reserve: your roll **bonus** grows each time the item drops and goes to someone else (`/bonus`).",
  "tombé {n} fois sans l'obtenir": "dropped {n} time(s) without getting it",
  "{n} raid(s) sans l'obtenir": "{n} raid(s) without getting it",
- "Tu n'as aucun bonus en cours. Il naît quand un objet que tu as réservé tombe et part à un autre, et grandit chaque fois que cela se reproduit. Un raid où l'objet ne tombe pas ne change rien.": "You have no bonus in progress. It starts when an item you reserved drops and goes to someone else, and grows each time that happens again. A raid where the item does not drop changes nothing."
+ "Tu n'as aucun bonus en cours. Il naît quand un objet que tu as réservé tombe et part à un autre, et grandit chaque fois que cela se reproduit. Un raid où l'objet ne tombe pas ne change rien.": "You have no bonus in progress. It starts when an item you reserved drops and goes to someone else, and grows each time that happens again. A raid where the item does not drop changes nothing.",
+ "Voir le raid": "See the raid",
+ "✅ **Tu es pris** pour **{raid}** ({when}), avec {character} en {role}. À l'heure, et bon raid !": "✅ **You are in** for **{raid}** ({when}), with {character} as {role}. Be on time, and have a good raid!",
+ "🪑 **Tu es remplaçant** pour **{raid}** ({when}), avec {character}. Reste joignable : on t'appelle si une place se libère.": "🪑 **You are on the bench** for **{raid}** ({when}), with {character}. Stay reachable: we call you if a spot opens.",
+ "**Tu n'es pas pris cette fois** pour **{raid}** ({when}), avec {character}. Ton bonus ne bouge pas, et on en tient compte pour le prochain roster.": "**You are not picked this time** for **{raid}** ({when}), with {character}. Your bonus does not move, and it counts for the next roster.",
+ "\n-# Ne plus recevoir ces messages : {url}": "\n-# Stop receiving these messages: {url}",
+ "Réglage enregistré : le bot vous écrira quand vous serez pris, remplaçant ou non pris.": "Setting saved: the bot will message you when you are in, on the bench or not picked.",
+ "Réglage enregistré : le bot ne vous écrira plus pour le roster.": "Setting saved: the bot will no longer message you about the roster."
 }

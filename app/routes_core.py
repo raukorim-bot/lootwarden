@@ -210,6 +210,17 @@ def add_character(request: Request, name: str = Form(...), wow_class: str = Form
     return back("/personnages" + ("" if result.ok else "#ajouter"))
 
 
+@router.post("/moi/notifications")
+def my_notifications(request: Request, dm_roster: str = Form(""), user: User = Depends(current_user),
+                     db: Session = Depends(get_db)):
+    """Réglage personnel : recevoir ou non le message privé du bot quand un officier décide du roster."""
+    user.dm_roster = bool(dm_roster)
+    db.commit()
+    flash(request, t("Réglage enregistré : le bot vous écrira quand vous serez pris, remplaçant ou non pris.") if dm_roster
+          else t("Réglage enregistré : le bot ne vous écrira plus pour le roster."))
+    return back("/personnages#notifications")
+
+
 # ---------- Absences ----------
 
 def _parse_day(value: str) -> date | None:

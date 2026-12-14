@@ -616,3 +616,24 @@ def test_only_raiders_may_sign_up_once_the_guild_names_the_role(world, discord, 
         assert "rôle de raideur" not in reply["data"]["content"], who
     statuses = sorted((s.character.name, s.status) for s in world.raid(pid2).signups)
     assert statuses == [("Alice Test", "signed"), ("Bob Test", "declined"), ("Cleo Test", "signed")]
+
+
+def test_a_roster_decision_is_told_in_private_unless_the_player_turned_it_off(world, discord):
+    pid = world.new_raid(W1)
+    for name in ("Alice", "Bob", "Cleo"):
+        world.reserve(pid, name, [1])
+    page = world.players["Bob"].get("/personnages").text
+    assert 'name="dm_roster" value="1" checked' in page  # par défaut : oui
+    world.players["Bob"].post("/moi/notifications", {})    # Bob coupe ces messages
+    assert 'name="dm_roster" value="1" >' in world.players["Bob"].get("/personnages").text
+    entries = {s.character.name.split()[0]: s for s in world.raid(pid).signups}
+    discord.dms.clear()
+    world.admin.post(f"/raids/{pid}/roster", {f"decision_{entries['Alice'].id}": "confirmed",
+                                              f"decision_{entries['Bob'].id}": "bench"})
+    assert [who for who, _ in discord.dms] == [ALICE]
+    assert "Tu es pris" in discord.dms[0][1] and "/personnages#notifications" in discord.dms[0][1]
+    # Enregistrer de nouveau sans rien changer ne réécrit à personne ; boucler prévient ceux qui restaient à classer.
+    world.admin.post(f"/raids/{pid}/roster", {f"decision_{entries['Alice'].id}": "confirmed"})
+    assert len(discord.dms) == 1
+    world.admin.post(f"/raids/{pid}/roster/boucler", {"rest": "out"})
+    assert [who for who, _ in discord.dms] == [ALICE, CLEO] and "pas pris cette fois" in discord.dms[1][1]
