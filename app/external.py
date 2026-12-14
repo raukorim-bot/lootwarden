@@ -272,17 +272,24 @@ def _squash(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", fold(text))
 
 
+def _same_place(wanted: str, name: str) -> bool:
+    """« barrow-deeps » désigne aussi « The Barrow Deeps » : l'article de tête ne compte pas."""
+    def bare(text: str) -> str:
+        return _squash(re.sub(r"^\s*the\s+", "", fold(text)))
+    return bool(bare(name)) and bare(wanted) == bare(name)
+
+
 def foreverdb_find_instance(name: str) -> dict | None:
     """Cherche une instance par son nom dans la liste de ForeverDB (les instances y portent un numéro)."""
-    wanted = _squash(name)
-    if not wanted:
+    if not _squash(name):
         return None
+    wanted = name.replace("-", " ").replace("_", " ")
     offset = 0
     for _ in range(5):
         payload = _foreverdb_get("/dungeons", {"limit": 100, "offset": offset})
         rows = payload.get("data") or []
         for row in rows:
-            if isinstance(row, dict) and wanted in {_squash(str(row.get("name", ""))), _squash(str(row.get("nameEn", "")))}:
+            if isinstance(row, dict) and any(_same_place(wanted, str(row.get(key) or "")) for key in ("name", "nameEn")):
                 return row
         offset += len(rows)
         if not rows or offset >= int((payload.get("meta") or {}).get("total") or 0):

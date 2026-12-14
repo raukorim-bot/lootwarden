@@ -63,7 +63,8 @@ class FakeForeverDB:
         self.calls.append((url, dict(params or {}), dict(headers or {})))
         path = url.split("/api/v1")[1]
         if path == "/dungeons":
-            page = [{"id": 409, "name": "Cœur du Magma", "nameEn": "Molten Core"}, self.ONYXIA]
+            page = [{"id": 409, "name": "Cœur du Magma", "nameEn": "Molten Core"}, self.ONYXIA,
+                    {"id": 3052, "name": "The Barrow Deeps", "nameEn": "The Barrow Deeps"}]
             return Reply(200, {"data": page if not params.get("offset") else [], "meta": {"total": 2}})
         if path == "/dungeons/249":
             return Reply(200, {"data": {**self.ONYXIA, **self.full} if params.get("loot") == "full" else self.ONYXIA})
@@ -88,6 +89,10 @@ def test_foreverdb_real_shapes(monkeypatch):
     url, params, headers = api.calls[-1]
     assert url == "https://api.foreverdb.net/api/v1/dungeons/249" and params == {"lang": "fr", "loot": "full"}
     assert headers == {"X-API-Key": "fdb_test"}
+    # L'article de tête ne compte pas : « barrow-deeps » retrouve « The Barrow Deeps ».
+    assert external.foreverdb_find_instance("barrow-deeps")["id"] == 3052
+    assert external.foreverdb_find_instance("the-barrow-deeps")["id"] == 3052
+    assert external.foreverdb_find_instance("deeps") is None
     api.calls.clear()
     assert external.foreverdb_dungeon("249")["bosses"] == ["Onyxia"] and len(api.calls) == 1  # un numéro : un seul appel
     assert external.foreverdb_item(15138) == {"id": 15138, "name": "Cape en écailles d'Onyxia", "quality": 3, "slot": "Dos",
