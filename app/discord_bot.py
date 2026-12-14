@@ -514,7 +514,7 @@ def decision_text(status: str, raid_title: str, when: str, character: str, role:
                  "pas, et on en tient compte pour le prochain roster.", **values),
     }[status]
     site = get_settings().public_url.rstrip("/")
-    return text + t("\n-# Ne plus recevoir ces messages : {url}", url=f"{site}/personnages#notifications")
+    return text + t("\n-# Ne plus recevoir ces messages : {url}", url=f"{site}/moi#notifications")
 
 
 def tell_decisions(raid_id: int) -> None:

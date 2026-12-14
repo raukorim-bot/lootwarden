@@ -8,7 +8,7 @@
       <div class="sub">{% if player.is_officer %}<span class="tag gold">{{ USER_ROLES[player.role] }}</span> {% endif %}
         {% for c in player.characters %}{{ char(c) }}{% if c.is_main and player.characters|length > 1 %}<span class="muted small">{{ _(" (principal)") }}</span>{% endif %}{{ " · " if not loop.last }}{% else %}{{ _("Aucun personnage") }}{% endfor %}</div></div>
   </div>
-  {% if own %}<div class="actions"><a class="btn" href="/personnages">{{ _("Mes personnages") }}</a><a class="btn" href="/absences">{{ _("Mes absences") }}</a><a class="btn" href="/personnages#notifications">{{ _("Mes notifications") }}</a><a class="btn" href="/calendrier#abonnement">{{ _("Mon agenda") }}</a></div>{% endif %}
+  {% if own %}<div class="actions"><a class="btn" href="/personnages">{{ _("Mes personnages") }}</a><a class="btn" href="/absences">{{ _("Mes absences") }}</a><a class="btn" href="#notifications">{{ _("Mes notifications") }}</a><a class="btn" href="/calendrier#abonnement">{{ _("Mon agenda") }}</a></div>{% endif %}
 </div>
 
 <div class="stats">
@@ -67,5 +67,18 @@
       <span class="tag v-{{ n.verdict }}">{{ verdicts[n.verdict] }}</span></div>
     {% else %}<p class="muted small">{{ _("Aucun raid terminé pour l'instant.") }}</p>{% endfor %}
   </div>
+  {% if own %}
+  <div class="panel" id="notifications">
+    <h2>{{ _("Mes notifications") }}</h2>
+    <form method="post" action="/moi/notifications">{{ csrf_field() }}
+      <label class="check"><input type="checkbox" name="dm_roster" value="1" {{ 'checked' if user.dm_roster is not false }}> {{ _("Recevoir un message privé du bot Discord quand le roster d'un raid est bouclé, pour savoir si je suis pris, remplaçant ou non pris") }}</label>
+      <p class="muted small">{{ _("Décoché, vous restez prévenu par la mention dans le salon quand le roster est bouclé. Le bot ne peut pas vous écrire si vos messages privés sont fermés sur le serveur Discord.") }}</p>
+      <button class="btn">{{ _("Enregistrer") }}</button>
+    </form>
+    <form method="post" action="/moi/notifications/test" style="margin-top:10px">{{ csrf_field() }}
+      <button class="btn ghost">{{ _("M'envoyer un message de test") }}</button>
+    </form>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

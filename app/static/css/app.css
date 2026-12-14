@@ -139,7 +139,7 @@ details > summary { cursor: pointer; color: var(--gold2); font-weight: 600; marg
 @media (max-width: 760px) {
   .top .wrap { flex-wrap: wrap; height: auto; padding: 8px 14px; gap: 6px 12px; }
   .brand { flex: 1; min-width: 0; white-space: nowrap; }
-  .nav { order: 3; flex: 0 0 100%; }
+  .nav { order: 3; flex: 0 0 100%; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), #0000); mask-image: linear-gradient(90deg, #000 calc(100% - 34px), #0000); padding-right: 28px; }
   .who a.me { max-width: 18ch; }
   .wrap { padding: 0 14px; }
   h1 { font-size: 1.5rem; }
@@ -155,6 +155,7 @@ details > summary { cursor: pointer; color: var(--gold2); font-weight: 600; marg
 .subnav { display: flex; gap: 6px; flex-wrap: wrap; margin: -6px 0 20px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .subnav a { padding: 6px 12px; border-radius: 999px; color: var(--muted); border: 1px solid var(--line); font-weight: 600; font-size: .9rem; }
 .subnav a:hover { color: var(--text); text-decoration: none; border-color: #48557a; }
+.subnav a.out { border-style: dashed; }
 .subnav a.on { color: #1c1403; background: linear-gradient(135deg, var(--gold2), #c9932f); border-color: #0000; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }

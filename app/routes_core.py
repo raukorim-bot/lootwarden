@@ -218,7 +218,7 @@ def my_notifications(request: Request, dm_roster: str = Form(""), user: User = D
     db.commit()
     flash(request, t("Réglage enregistré : le bot vous écrira quand vous serez pris, remplaçant ou non pris.") if dm_roster
           else t("Réglage enregistré : le bot ne vous écrira plus pour le roster."))
-    return back("/personnages#notifications")
+    return back("/moi#notifications")
 
 
 @router.post("/moi/notifications/test")
@@ -236,7 +236,7 @@ def test_my_notifications(request: Request, user: User = Depends(current_user)):
     else:
         flash(request, t("Le bot n'a pas pu vous écrire : ouvrez vos messages privés pour le serveur Discord de la guilde "
                          "(clic droit sur le serveur, Paramètres de confidentialité), puis réessayez."), "err")
-    return back("/personnages#notifications")
+    return back("/moi#notifications")
 
 
 # ---------- Absences ----------

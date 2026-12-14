@@ -622,10 +622,10 @@ def test_roster_decisions_are_told_in_private_when_the_roster_is_locked(world, d
     pid = world.new_raid(W1)
     for name in ("Alice", "Bob", "Cleo"):
         world.reserve(pid, name, [1])
-    page = world.players["Bob"].get("/personnages").text
+    page = world.players["Bob"].get("/moi").text
     assert 'name="dm_roster" value="1" checked' in page  # par défaut : oui
     world.players["Bob"].post("/moi/notifications", {})    # Bob coupe ces messages
-    assert 'name="dm_roster" value="1" >' in world.players["Bob"].get("/personnages").text
+    assert 'name="dm_roster" value="1" >' in world.players["Bob"].get("/moi").text
     entries = {s.character.name.split()[0]: s for s in world.raid(pid).signups}
     discord.dms.clear()
     # Enregistrer le roster n'écrit à personne : seul le bouclage prévient.
@@ -634,7 +634,7 @@ def test_roster_decisions_are_told_in_private_when_the_roster_is_locked(world, d
     assert discord.dms == []
     world.admin.post(f"/raids/{pid}/roster/boucler", {"rest": "out"})
     assert [who for who, _ in discord.dms] == [ALICE, CLEO]
-    assert "Tu es pris" in discord.dms[0][1] and "/personnages#notifications" in discord.dms[0][1]
+    assert "Tu es pris" in discord.dms[0][1] and "/moi#notifications" in discord.dms[0][1]
     assert "pas pris cette fois" in discord.dms[1][1]
     # Rouvert puis bouclé de nouveau : seul celui dont la décision a changé est prévenu.
     world.admin.post(f"/raids/{pid}/roster/rouvrir", {})

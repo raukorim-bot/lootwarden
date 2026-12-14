@@ -191,6 +191,10 @@
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); if (e.key === "Escape") close(); });
   });
 
+  // Téléphone : la barre d'onglets défile ; l'onglet de la page en cours est amené à l'écran
+  const tab = document.querySelector(".nav a.on");
+  if (tab) tab.parentElement.scrollLeft = Math.max(0, tab.offsetLeft - tab.parentElement.offsetLeft - 40);
+
   // Roster : la réponse du joueur ne se change qu'en cochant « Forcer » ; la décision ne s'ouvre que s'il vient
   document.querySelectorAll("select[data-answer]").forEach((answer) => {
     const row = answer.closest("tr"), force = row.querySelector("[data-force]"), decision = row.querySelector("[data-decision]");
