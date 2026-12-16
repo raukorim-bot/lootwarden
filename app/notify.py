@@ -137,11 +137,14 @@ def _mentions(signups: list[Signup]) -> tuple[str, list[str]]:
 
 
 def raid_created(raid: Raid) -> dict:
+    from .rules import is_ms_os
+    ms = is_ms_os(raid)
     lines = [t("📅 **Nouveau raid : {raid}** — {instance}, {starts_at}.",
                raid=_clean(raid.title), instance=_clean(raid.instance.name), starts_at=_when(raid.starts_at))]
-    if raid.lock_at:
+    if raid.lock_at and not ms:
         lines.append(t("Réserves ouvertes jusqu'au {lock_at}.", lock_at=_when(raid.lock_at)))
-    lines.append(t("Inscription et réserves : {raid}", raid=raid_url(raid)))
+    lines.append(t("Inscription : {raid}", raid=raid_url(raid)) if ms
+                 else t("Inscription et réserves : {raid}", raid=raid_url(raid)))
     return payload("\n".join(lines))
 
 
@@ -168,6 +171,7 @@ def raid_locked(raid: Raid) -> dict:
 
 def roster_locked(raid: Raid) -> dict:
     """Le roster arrêté : pris, remplaçants, non pris. Les joueurs concernés sont mentionnés."""
+    from .rules import is_ms_os
     lines, ids = [t("📋 **{raid}** ({starts_at}) : le roster est bouclé.",
                     raid=_clean(raid.title), starts_at=_when(raid.starts_at))], []
     for key, label in (("confirmed", "✅ Pris"), ("bench", t("🪑 Remplaçants")), ("out", t("Non pris"))):
@@ -176,7 +180,7 @@ def roster_locked(raid: Raid) -> dict:
             names, mentioned = _mentions(rows)
             ids += mentioned
             lines.append(f"{label} ({len(rows)}) : {names}")
-    lines.append(t("Un non pris garde son bonus tel quel. ") + raid_url(raid))
+    lines.append(("" if is_ms_os(raid) else t("Un non pris garde son bonus tel quel. ")) + raid_url(raid))
     return payload("\n".join(lines)[:1900], ids)
 
 
@@ -208,6 +212,7 @@ def send_due_reminders(db: Session, now) -> int:
     """Un rappel, une seule fois par raid, dans les heures qui précèdent la fermeture des réserves."""
     hours = get_settings().reminder_hours
     from . import discord_bot
+    from .rules import is_ms_os
     if hours <= 0 or not (enabled() or discord_bot.ready()):
         return send_due_maybe_reminders(db, now)
     sent = 0
@@ -217,6 +222,8 @@ def send_due_reminders(db: Session, now) -> int:
                  selectinload(Raid.instance))
     ).all()
     for raid in raids:
+        if is_ms_os(raid):
+            continue  # MS > OS +1 : aucune réserve ne ferme, rien à rappeler
         deadline = raid.lock_at or raid.starts_at
         if deadline - timedelta(hours=hours) <= now < deadline:
             raid.reminded_at = now  # marqué avant l'envoi : au pire un rappel manque, jamais deux

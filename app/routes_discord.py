@@ -375,7 +375,10 @@ def _manage_status(db: Session, raid: Raid, user: User, status: str) -> dict:
     if changed:
         services.status_changed(raid)
     raid = services.load_raid(db, raid.public_id)
-    head = t("✅ Réserves verrouillées.\n") if status == "locked" else t("✅ Réserves rouvertes.\n")
+    if is_ms_os(raid):
+        head = t("✅ Raid verrouillé.\n") if status == "locked" else t("✅ Raid rouvert.\n")
+    else:
+        head = t("✅ Réserves verrouillées.\n") if status == "locked" else t("✅ Réserves rouvertes.\n")
     return _manage(db, raid, user, True, head)
 
 

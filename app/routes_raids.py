@@ -171,7 +171,7 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
         state=services.player_state(db, raid, user), main_char=usual, usual_role=usual_role,
         memo=services.memory(db, raid, active.character) if active and rules.loot_mode == "sr" else None,
         bot=discord_bot.ready(), missing=sorted(notify._missing(raid), key=lambda s: s.character.name),
-        can_remind=notify.enabled() or discord_bot.ready(),
+        can_remind=(notify.enabled() or discord_bot.ready()) and rules.loot_mode != "ms_os",
     )
 
 
@@ -334,6 +334,8 @@ def raid_remind(request: Request, pid: str, user: User = Depends(officer), db: S
     raid = _raid(db, pid)
     if not (notify.enabled() or discord_bot.ready()):
         flash(request, t("Discord n'est pas branché : il faut le bot (DISCORD_BOT_TOKEN) ou un webhook."), "err")
+    elif effective_rules(db, raid).loot_mode == "ms_os":
+        flash(request, t("Raid en MS > OS +1 : pas de réserve, donc pas de rappel."), "err")
     elif raid.status != "open":
         flash(request, t("Les réserves de ce raid ne sont plus ouvertes."), "err")
     else:

@@ -382,5 +382,9 @@
  "Depuis le {since}, Discord refuse la mise à jour des annonces de raid (réponse {status}). Les inscriptions restent enregistrées sur le site.": "Since {since}, Discord has refused to update raid announcements (response {status}). Sign-ups are still recorded on the site.",
  "aucune": "none",
  "Le roster de ce raid n'est pas bouclé.": "This raid's roster is not locked.",
- "Les joueurs dont la décision a changé sont prévenus en privé.": "Players whose decision changed are being told in private."
+ "Les joueurs dont la décision a changé sont prévenus en privé.": "Players whose decision changed are being told in private.",
+ "Inscription : {raid}": "Sign-up: {raid}",
+ "Raid en MS > OS +1 : pas de réserve, donc pas de rappel.": "MS > OS +1 raid: no reserves, so no reminder.",
+ "✅ Raid verrouillé.\n": "✅ Raid locked.\n",
+ "✅ Raid rouvert.\n": "✅ Raid reopened.\n"
 }

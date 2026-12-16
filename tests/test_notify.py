@@ -116,3 +116,19 @@ def test_admin_test_button_and_status(world, sent):
     assert world.players["Alice"].post("/admin/test/discord", {}).status_code == 403
     page = world.admin.get("/admin").text
     assert "Annonces Discord" in page and 'action="/admin/test/discord"' in page
+
+
+def test_a_ms_os_raid_never_talks_about_reserves_in_the_channel(world, sent):
+    world.set_rules(loot_mode="ms_os")
+    soon = (now_local() + timedelta(hours=10)).strftime("%Y-%m-%dT%H:%M")
+    pid = world.new_raid(W1, lock_at=soon)
+    assert "Inscription : " in sent[0]["content"] and "éserve" not in sent[0]["content"]
+    world.reserve(pid, "Bob", [])
+    sent.clear()
+    assert notify.send_due_reminders(world.session, now_local()) == 0
+    assert "pas de rappel" in world.admin.post(f"/raids/{pid}/rappel", {}).text
+    world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
+    assert sent == []  # ni rappel, ni « réserves verrouillées »
+    world.admin.post(f"/raids/{pid}/statut", {"status": "open"})
+    world.admin.post(f"/raids/{pid}/roster/boucler", {"rest": "confirmed"})
+    assert len(sent) == 1 and "roster est bouclé" in sent[0]["content"] and "bonus" not in sent[0]["content"]

@@ -33,7 +33,7 @@ from .models import (
     Signup,
     User,
 )
-from .rules import Rules, bonus_for, effective_rules, guild_rules
+from .rules import Rules, bonus_for, effective_rules, guild_rules, is_ms_os
 
 MAX_CHARACTERS = 12
 
@@ -354,7 +354,8 @@ def propose_roster(db: Session, raid: Raid, tanks: int, heals: int, bench: int) 
 def status_changed(raid: Raid) -> None:
     """Annonce un changement de statut, une fois celui-ci enregistré (l'annonce relit la base)."""
     if raid.status == "locked":
-        notify.dispatch(notify.raid_locked(raid))
+        if not is_ms_os(raid):  # sans réserve, rien à annoncer : l'annonce du raid dit déjà « Raid verrouillé »
+            notify.dispatch(notify.raid_locked(raid))
     elif raid.status == "done":
         from sqlalchemy.orm import object_session
 
