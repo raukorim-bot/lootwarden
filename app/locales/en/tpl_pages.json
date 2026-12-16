@@ -244,7 +244,7 @@
  "Choisir": "Pick",
  "Créer un raid sur chaque jour coché": "Create a raid on each ticked day",
  "Heure de début": "Start time",
- "Verrouillage des réserves (heures avant)": "Reserve lock (hours before)",
+ "Verrouillage (heures avant)": "Lock (hours before)",
  "Vide : pas de verrouillage automatique.": "Empty: no automatic lock.",
  "Créer les raids": "Create the raids",
  "Proposé d'après le dernier raid. Un jour qui a déjà un raid sur cette instance est sauté. Chaque raid est annoncé sur Discord.": "Suggested from the last raid. A day that already has a raid on this instance is skipped. Each raid is announced on Discord.",

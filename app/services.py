@@ -33,7 +33,7 @@ from .models import (
     Signup,
     User,
 )
-from .rules import Rules, bonus_for, effective_rules, guild_rules, is_ms_os
+from .rules import Rules, bonus_for, effective_rules, guild_rules, is_ms_os, signups_closed
 
 MAX_CHARACTERS = 12
 
@@ -402,7 +402,8 @@ def player_state(db: Session, raid: Raid, user: User) -> dict:
         step = "reserve"
     else:
         step = "ready"
-    return {"signup": entry, "tokens": tokens, "allowed": allowed, "step": step}
+    return {"signup": entry, "tokens": tokens, "allowed": allowed, "step": step,
+            "closed": raid.status != "done" and signups_closed(raid) and not user.is_officer}
 
 
 def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: str = "", status: str = "signed",
@@ -412,8 +413,10 @@ def sign_up(db: Session, raid: Raid, character: Character, actor: User, role: st
     if status != "declined" and not can_raid(actor):
         return Result(False, t(NOT_A_RAIDER))
     known = next((s for s in raid.signups if s.character_id == character.id), None)
-    if raid.roster_at and not actor.is_officer and status != "declined" and (not known or known.status == "declined"):
-        return Result(False, t("Le roster de ce raid est bouclé : demandez une place à un officier."))
+    # Déjà inscrit, on peut encore confirmer un « Peut-être », changer de rôle ou se dire absent.
+    if signups_closed(raid) and not actor.is_officer and status != "declined" and (not known or known.status == "declined"):
+        return Result(False, t("Le roster de ce raid est bouclé : demandez une place à un officier.") if raid.roster_at
+                      else t("Les inscriptions de ce raid sont fermées : demandez une place à un officier."))
     rules = effective_rules(db, raid)
     if rules.one_char_per_user:
         for other in list(raid.signups):

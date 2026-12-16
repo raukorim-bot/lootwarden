@@ -41,7 +41,7 @@
       <div class="field"><label for="bulk_instance">{{ _("Instance") }}</label>
         <select id="bulk_instance" name="instance_id" required>{% for i in bulk.instances %}<option value="{{ i.id }}" {{ 'selected' if bulk.instance_id == i.id }}>{{ _("{name} ({size} joueurs)", name=i.name, size=i.size) }}</option>{% endfor %}</select></div>
       <div class="field"><label for="bulk_hour">{{ _("Heure de début") }}</label><input id="bulk_hour" type="time" name="hour" required value="{{ bulk.hour }}"></div>
-      <div class="field"><label for="bulk_lock">{{ _("Verrouillage des réserves (heures avant)") }}</label><input id="bulk_lock" type="number" name="lock_hours" min="0" max="336" step="0.5" value="{{ bulk.lock_hours }}">
+      <div class="field"><label for="bulk_lock">{{ _("Verrouillage (heures avant)") }}</label><input id="bulk_lock" type="number" name="lock_hours" min="0" max="336" step="0.5" value="{{ bulk.lock_hours }}">
         <div class="help">{{ _("Vide : pas de verrouillage automatique.") }}</div></div>
       <div class="field"><label for="bulk_title">{{ _("Titre") }}</label><input id="bulk_title" name="title" maxlength="120" placeholder="{{ _("Laisser vide pour reprendre le nom de l'instance") }}"></div>
     </div>

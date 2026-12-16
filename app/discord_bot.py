@@ -289,13 +289,16 @@ def announcement(raid: Raid) -> dict:
     """L'annonce du raid : roster par rôle, et les boutons pour s'inscrire et réserver."""
     from .deps import to_timestamp
     from .notify import _clean, raid_url
-    from .rules import is_ms_os
+    from .rules import is_ms_os, signups_closed
     ms = is_ms_os(raid)  # MS > OS +1 : aucune réserve, ni bouton ni mention
     lines = [f"**{_clean(raid.instance.name)}** — <t:{to_timestamp(raid.starts_at)}:F> (<t:{to_timestamp(raid.starts_at)}:R>)"]
     if raid.status == "open" and raid.lock_at:
         lines.append(f"{t("Inscriptions ouvertes") if ms else t("Réserves ouvertes")} jusqu'à <t:{to_timestamp(raid.lock_at)}:F>")
     elif raid.status == "locked":
-        lines.append(t("🔒 Raid verrouillé") if ms else t("🔒 Réserves verrouillées"))
+        if not ms:
+            lines.append(t("🔒 Réserves verrouillées"))
+        elif not raid.roster_at:  # roster bouclé : la ligne suivante le dit déjà
+            lines.append(t("🔒 Inscriptions fermées : pour une place, voir un officier"))
     elif raid.status == "done":
         lines.append(t("🏆 Raid terminé"))
     if raid.roster_at and raid.status != "done":
@@ -403,7 +406,7 @@ def announcement(raid: Raid) -> dict:
         embed["footer"]["text"] = f"{present} inscrit(s){hint}"
     _fit(embed, note)
     pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open"
-    shut = done or bool(raid.roster_at)
+    shut = done or signups_closed(raid)
     answers = [_button(t("S'inscrire"), f"su:{pid}", 3, shut), _button(t("Peut-être"), f"pe:{pid}", 2, shut),
                _button(t("Absent"), f"ab:{pid}", 4, done)]
     tools = [] if ms else [_button(t("Réserver"), f"rv:{pid}", 1, closed), _button(t("Mes réserves"), f"mr:{pid}", 2, done)]

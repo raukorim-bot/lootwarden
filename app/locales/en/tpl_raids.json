@@ -316,5 +316,10 @@
  "Décision changée depuis le bouclage, pas encore annoncée :": "Decision changed since the lock, not announced yet:",
  "Prévenir ces joueurs": "Tell these players",
  "Composer le roster": "Build the roster",
- "DPS": "DPS"
+ "DPS": "DPS",
+ "Fermeture des inscriptions": "Sign-ups close",
+ "Inscriptions fermées": "Sign-ups closed",
+ "Passé cette heure, les joueurs ne peuvent plus s'inscrire eux-mêmes ; vous pouvez toujours en ajouter.": "After this time, players can no longer sign themselves up; you can still add some.",
+ "Pour une place, demandez à un officier": "For a spot, ask an officer",
+ "Les inscriptions sont fermées. Pour une place, demandez à un officier.": "Sign-ups are closed. For a spot, ask an officer."
 }

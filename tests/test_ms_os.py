@@ -113,3 +113,45 @@ def test_reserves_placed_before_the_switch_no_longer_count(world):
     assert world.raid(pid).awards == []
     world.admin.post(f"/raids/{pid}/import-gargul", {"text": "1;2026-12-09 21:14;Alice Test", "apply": "1"})
     assert [(a.item_id, a.kind, a.bonus) for a in world.raid(pid).awards] == [(1, "ms", 0)]
+
+
+def _answer(world, pid, name, status):
+    return world.players[name].post(f"/raids/{pid}/inscription", {"character_id": world.char(name).id, "status": status}).text
+
+
+def test_signups_close_at_the_lock_time_of_a_ms_os_raid(world):
+    from datetime import timedelta
+
+    from app import discord_bot
+    from app.deps import now_local
+    world.set_rules(loot_mode="ms_os")
+    pid = world.new_raid("2026-12-09T21:00", lock_at="2026-12-09T18:00")
+    _answer(world, pid, "Alice", "tentative")
+    assert notify.close_due_signups(world.session, now_local()) == 0
+    raid = world.raid(pid)
+    raid.lock_at = now_local() - timedelta(minutes=1)
+    world.session.commit()
+    assert notify.close_due_signups(world.session, now_local()) == 1  # à l'heure, sans attendre une visite
+    assert world.raid(pid).status == "locked"
+    assert "demandez une place à un officier" in _answer(world, pid, "Bob", "signed")
+    assert [s.character.name for s in world.raid(pid).signups] == ["Alice Test"]
+    page = world.players["Bob"].get(f"/raids/{pid}").text
+    assert "Les inscriptions sont fermées" in page and "Je m&#39;inscris avec" not in page
+    assert "Inscriptions fermées" in world.players["Bob"].get("/raids").text
+    message = discord_bot.announcement(world.raid(pid))
+    buttons = {b["label"]: b.get("disabled", False) for row in message["components"] for b in row["components"]}
+    assert buttons["S'inscrire"] and buttons["Peut-être"] and not buttons["Absent"]
+    assert "Inscriptions fermées" in message["embeds"][0]["description"]
+    # Déjà inscrit : confirmer ou se dire absent reste possible ; une fois absent, on repasse par un officier.
+    _answer(world, pid, "Alice", "signed")
+    assert world.raid(pid).signups[0].status == "signed"
+    _answer(world, pid, "Alice", "declined")
+    _answer(world, pid, "Alice", "signed")
+    assert world.raid(pid).signups[0].status == "declined"
+
+
+def test_locking_a_sr_raid_still_leaves_signups_open(world):
+    pid = world.new_raid("2026-12-09T21:00")
+    world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
+    _answer(world, pid, "Bob", "signed")
+    assert [s.status for s in world.raid(pid).signups] == ["signed"]

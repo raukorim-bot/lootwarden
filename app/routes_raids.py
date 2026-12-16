@@ -77,7 +77,8 @@ def raid_new(request: Request, user: User = Depends(officer), db: Session = Depe
             start += timedelta(days=7)
         lock = start - (last.starts_at - last.lock_at) if last.lock_at else None
     days = (start.date() - last.starts_at.date()).days if last else 0
-    return render(request, "raid_new.html", user, instances=instances, last=last, start=start, lock=lock, days=days)
+    return render(request, "raid_new.html", user, instances=instances, last=last, start=start, lock=lock, days=days,
+                  ms=guild_rules(db).loot_mode == "ms_os")
 
 
 @router.post("/nouveau")

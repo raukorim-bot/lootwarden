@@ -253,6 +253,16 @@ def send_due_maybe_reminders(db: Session, now) -> int:
     return sent
 
 
+def close_due_signups(db: Session, now) -> int:
+    """Verrouille à l'heure dite les raids MS > OS +1 : l'annonce grise ses boutons sans attendre une visite du site."""
+    from . import services
+    from .rules import is_ms_os
+    due = [r.public_id for r in db.scalars(select(Raid).where(Raid.status == "open", Raid.lock_at <= now)) if is_ms_os(r)]
+    for pid in due:
+        services.load_raid(db, pid)  # la lecture verrouille le raid échu et met son annonce à jour
+    return len(due)
+
+
 def start_reminder_loop(stop: threading.Event) -> threading.Thread | None:
     from . import discord_bot
     settings = get_settings()
@@ -265,6 +275,7 @@ def start_reminder_loop(stop: threading.Event) -> threading.Thread | None:
         while not stop.wait(300):
             try:
                 with session_factory()() as db:
+                    close_due_signups(db, now_local())
                     send_due_reminders(db, now_local())
             except Exception:
                 log.exception("rappels Discord")

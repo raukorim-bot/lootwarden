@@ -16,7 +16,7 @@
     <div><strong>{{ _("Inscription") }}</strong>
       <span>{% if active %}{{ active.character.name }} · {{ ROLES[active.role] }}{% if active.status != 'signed' %} · {{ SIGNUP_STATUS[active.status] }}{% endif %}
         {% elif state.step == 'declined' %}{{ _("Vous êtes noté absent") }}{% elif state.step == 'character' %}{{ _("Ajoutez d'abord un personnage") }}
-        {% elif raid.status == 'done' %}{{ _("Vous n'étiez pas inscrit") }}{% else %}{{ _("À faire, ci-dessous") }}{% endif %}</span></div></li>
+        {% elif raid.status == 'done' %}{{ _("Vous n'étiez pas inscrit") }}{% elif state.closed %}{{ _("Inscriptions fermées") }}{% else %}{{ _("À faire, ci-dessous") }}{% endif %}</span></div></li>
   {% if ms %}
   <li><b>2</b><div><strong>{{ _("Butin en MS &gt; OS +1") }}</strong><span>{{ _("Pas de réserve : spé principale d'abord, et qui a déjà été servi ce soir (+1) passe après.") }}</span></div></li>
   {% else %}
@@ -25,9 +25,9 @@
       <span>{% if active %}<a href="#butin">{{ _("{tokens}/{allowed} jeton(s) posé(s)", tokens=state.tokens, allowed=state.allowed) }}</a>{% else %}{{ _("{allowed} jeton(s) à poser sur la table de butin", allowed=state.allowed) }}{% endif %}</span></div></li>
   {% endif %}
   <li class="{{ 'done' if raid.status != 'open' else '' }}"><b>{{ '🔒' if raid.status != 'open' else '3' }}</b>
-    <div><strong>{{ _('Raid terminé') if raid.status == 'done' else ((_('Raid verrouillé') if ms else _('Réserves verrouillées')) if raid.status == 'locked' else (_('Verrouillage du raid') if ms else _('Fermeture des réserves'))) }}</strong>
+    <div><strong>{{ _('Raid terminé') if raid.status == 'done' else ((_('Inscriptions fermées') if ms else _('Réserves verrouillées')) if raid.status == 'locked' else (_('Fermeture des inscriptions') if ms else _('Fermeture des réserves'))) }}</strong>
       <span>{% if raid.status == 'open' %}{% if raid.lock_at %}{{ when(raid.lock_at) }}{% else %}{{ _("Quand un officier verrouille le raid") }}{% endif %}
-        {% elif raid.status == 'locked' %}{{ _("Plus de changement possible") }}{% else %}{{ _("Le butin est dans l'historique") }}{% endif %}</span></div></li>
+        {% elif raid.status == 'locked' %}{{ _("Pour une place, demandez à un officier") if ms else _("Plus de changement possible") }}{% else %}{{ _("Le butin est dans l'historique") }}{% endif %}</span></div></li>
 </ol>
 
 {% if user.is_officer %}
@@ -169,7 +169,7 @@
     <form method="post" action="/raids/{{ raid.public_id }}/modifier" style="max-width:560px" data-guard>{{ csrf_field() }}
       <div class="field"><label for="raid_detail_title">{{ _("Titre") }}</label><input id="raid_detail_title" name="title" value="{{ raid.title }}" maxlength="120"></div>
       <div class="field"><label>{{ _("Début") }}</label><input type="datetime-local" name="starts_at" value="{{ raid.starts_at.strftime('%Y-%m-%dT%H:%M') }}"></div>
-      <div class="field"><label>{{ _("Verrouillage des réserves") }}</label><input type="datetime-local" name="lock_at" value="{{ raid.lock_at.strftime('%Y-%m-%dT%H:%M') if raid.lock_at }}"></div>
+      <div class="field"><label>{{ _("Fermeture des inscriptions") if ms else _("Verrouillage des réserves") }}</label><input type="datetime-local" name="lock_at" value="{{ raid.lock_at.strftime('%Y-%m-%dT%H:%M') if raid.lock_at }}"></div>
       <div class="field"><label for="raid_detail_note">{{ _("Consignes") }}</label><textarea id="raid_detail_note" name="note" maxlength="2000" style="font-family:inherit">{{ raid.note }}</textarea></div>
       <button class="btn">{{ _("Enregistrer") }}</button>
     </form>
@@ -223,8 +223,8 @@
       {% endfor %}
       {% if not can_raid %}
       <p class="muted">{{ not_a_raider }}</p>
-      {% elif raid.roster_at and not user.is_officer and (not my_signups or state.step == 'declined') %}
-      <p class="muted">{{ _("Le roster de ce raid est bouclé. Pour une place, demandez à un officier.") }}</p>
+      {% elif state.closed and (not my_signups or state.step == 'declined') %}
+      <p class="muted">{{ _("Le roster de ce raid est bouclé. Pour une place, demandez à un officier.") if raid.roster_at else _("Les inscriptions sont fermées. Pour une place, demandez à un officier.") }}</p>
       {% elif not my_signups or state.step == 'declined' %}
       {% set quick = (state.signup.character if state.signup else main_char) %}
       <form method="post" action="/raids/{{ raid.public_id }}/inscription">{{ csrf_field() }}

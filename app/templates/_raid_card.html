@@ -12,6 +12,7 @@
   {% set st = states[r.id] %}
   <div class="next {{ st.step }}">
     {% if st.step == 'character' %}{{ _("Ajoutez un personnage pour vous inscrire") }}
+    {% elif st.step == 'signup' and st.closed %}🔒 {{ _("Inscriptions fermées") }}
     {% elif st.step == 'signup' %}<strong>{{ _("S'inscrire →") }}</strong>
     {% elif st.step == 'declined' %}{{ _("Vous êtes noté absent") }}
     {% elif st.step == 'reserve' %}<strong>{{ _("Poser mes réserves →") }}</strong> <span>{{ _("{tokens}/{allowed} jeton(s)", tokens=st.tokens, allowed=st.allowed) }}{% if r.lock_at %} · {{ _("avant {date}", date=when(r.lock_at)) }}{% endif %}</span>

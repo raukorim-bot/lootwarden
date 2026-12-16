@@ -200,3 +200,11 @@ def is_ms_os(raid: Raid) -> bool:
 
 def effective_rules(db: Session, raid: Raid) -> Rules:
     return Rules(**raid.rules) if raid.rules else guild_rules(db)
+
+
+def signups_closed(raid: Raid) -> bool:
+    """Vrai si un nouveau joueur ne peut plus s'inscrire lui-même : roster bouclé, ou raid MS > OS +1 verrouillé.
+
+    En SR+, le verrouillage ne fige que les réserves. Les officiers, eux, inscrivent toujours qui ils veulent.
+    """
+    return bool(raid.roster_at) or (raid.status == "locked" and is_ms_os(raid))

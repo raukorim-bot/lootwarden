@@ -386,5 +386,8 @@
  "Inscription : {raid}": "Sign-up: {raid}",
  "Raid en MS > OS +1 : pas de réserve, donc pas de rappel.": "MS > OS +1 raid: no reserves, so no reminder.",
  "✅ Raid verrouillé.\n": "✅ Raid locked.\n",
- "✅ Raid rouvert.\n": "✅ Raid reopened.\n"
+ "✅ Raid rouvert.\n": "✅ Raid reopened.\n",
+ "Les inscriptions de ce raid sont fermées : demandez une place à un officier.": "Sign-ups for this raid are closed: ask an officer for a spot.",
+ "🔒 Inscriptions fermées : pour une place, voir un officier": "🔒 Sign-ups closed: for a spot, see an officer",
+ "Les inscriptions sont fermées : demande une place à un officier.": "Sign-ups are closed: ask an officer for a spot."
 }

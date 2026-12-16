@@ -20,7 +20,7 @@ from .engine import character_bonuses
 from .i18n import t
 from .models import CLASSES, RAID_STATUS, ROLES, Character, Raid, Reserve, User
 from .routes_core import loot_by_boss
-from .rules import Rules, effective_rules, guild_rules, is_ms_os
+from .rules import Rules, effective_rules, guild_rules, is_ms_os, signups_closed
 
 router = APIRouter()
 PAGE = 24
@@ -268,6 +268,7 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
         return _say(t("Ce raid n'existe plus."), update=update)
     state = services.player_state(db, raid, user)
     pid, step, entry = raid.public_id, state["step"], state["signup"]
+    shut = signups_closed(raid)
     lines = [f"**{notify._clean(raid.title)}** — {_when(raid.starts_at)} — {RAID_STATUS[raid.status].lower()}"]
     buttons = []
     if step == "character":
@@ -275,12 +276,13 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
         buttons = [bot._button(t("Ajouter mon personnage"), f"pa:{pid}", 3)]
     elif step == "signup":
         lines.append(t("Le roster est bouclé : demande une place à un officier.") if raid.roster_at
+                     else t("Les inscriptions sont fermées : demande une place à un officier.") if shut
                      else t("Tu n'es pas encore inscrit."))
-        buttons = [bot._button(t("S'inscrire"), f"su:{pid}", 3, bool(raid.roster_at)),
-                   bot._button(t("Peut-être"), f"pe:{pid}", 2, bool(raid.roster_at)), bot._button(t("Absent"), f"ab:{pid}", 4)]
+        buttons = [bot._button(t("S'inscrire"), f"su:{pid}", 3, shut),
+                   bot._button(t("Peut-être"), f"pe:{pid}", 2, shut), bot._button(t("Absent"), f"ab:{pid}", 4)]
     elif step == "declined":
         lines.append(t("Tu es noté absent."))
-        buttons = [bot._button("Finalement, je viens", f"su:{pid}", 3, bool(raid.roster_at))]
+        buttons = [bot._button("Finalement, je viens", f"su:{pid}", 3, shut)]
     elif step == "done":
         lines.append(t("Ce raid est terminé. Tes bonus : commande `/bonus`."))
     else:
@@ -298,7 +300,7 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
         buttons = [bot._button(t("Je viens"), f"su:{pid}", 3, bool(raid.roster_at))] if entry.status == "tentative" else []
         buttons += [] if ms else [bot._button(t("Réserver"), f"rv:{pid}", 3 if step == "reserve" else 2, step != "reserve"),
                                   bot._button(t("Mes réserves"), f"mr:{pid}")]
-        buttons.append(bot._button(t("Absent"), f"ab:{pid}", 4, step == "locked"))
+        buttons.append(bot._button(t("Absent"), f"ab:{pid}", 4, step == "locked" and not ms))
     if user.is_officer:
         buttons.append(bot._button(t("Gestion"), f"gs:{pid}"))
     buttons.append(bot._link(t("Sur le site"), f"{_site()}/raids/{pid}"))
@@ -520,7 +522,7 @@ def _decline(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
         return _say(f"❌ {result.message}", update=update)
     return _say(t("👋 **Absence confirmée**\n**{character}** est noté absent pour **{raid}**.",
                   character=character.name, raid=notify._clean(raid.title)),
-                [_row(bot._button("Finalement, je viens", f"su:{raid.public_id}", 3))], update)
+                [_row(bot._button("Finalement, je viens", f"su:{raid.public_id}", 3, signups_closed(raid)))], update)
 
 
 # ---------- Réserves ----------
