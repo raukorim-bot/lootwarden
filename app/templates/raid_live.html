@@ -95,7 +95,7 @@
     <p class="small" style="margin-top:12px">{{ _("Butin distribué en jeu avec Gargul ? <a href=\"{url}\">Importer son export</a> plutôt que tout ressaisir.", url="/raids/" ~ raid.public_id ~ "/import-gargul") }}</p>
     {% if raid.status != 'done' %}
     <div class="end-raid"><p class="muted small">{{ _("Raid fini ? Pointez les présences dans le <a href=\"{url}\">roster</a>, puis terminez : {outcome}", url="/raids/" ~ raid.public_id ~ "#gestion", outcome=(_("c'est ce qui fixe les présences et publie le bilan.") if ms else _("c'est ce qui fait monter le bonus des réserves non servies."))|forceescape) }}</p>
-      <form method="post" action="/raids/{{ raid.public_id }}/statut" data-confirm="{{ _('Terminer le raid ? Les présences sont figées et les bonus calculés.') }}">{{ csrf_field() }}<button class="btn" name="status" value="done">{{ _("Terminer le raid") }}</button></form></div>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" data-confirm="{{ _('Terminer le raid ? Les présences sont figées et le bilan est publié.') if ms else _('Terminer le raid ? Les présences sont figées et les bonus calculés.') }}">{{ csrf_field() }}<button class="btn" name="status" value="done">{{ _("Terminer le raid") }}</button></form></div>
     {% endif %}
   </div>
 </div>

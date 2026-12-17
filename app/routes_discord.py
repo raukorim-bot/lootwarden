@@ -284,12 +284,11 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
         lines.append(t("Tu es noté absent."))
         buttons = [bot._button("Finalement, je viens", f"su:{pid}", 3, shut)]
     elif step == "done":
-        lines.append(t("Ce raid est terminé. Tes bonus : commande `/bonus`."))
+        lines.append(t("Ce raid est terminé.") if is_ms_os(raid) else t("Ce raid est terminé. Tes bonus : commande `/bonus`."))
     else:
-        verdict = {"confirmed": "✅ Pris", "bench": t("🪑 Remplaçant"), "out": t("Non pris cette fois (ton bonus ne bouge "
-                                                                                  "pas)"),
-                   "tentative": t("❔ Peut-être")}
         ms = is_ms_os(raid)
+        verdict = {"confirmed": "✅ Pris", "bench": t("🪑 Remplaçant"), "tentative": t("❔ Peut-être"),
+                   "out": t("Non pris cette fois") if ms else t("Non pris cette fois (ton bonus ne bouge pas)")}
         tail = t("butin en **MS > OS +1**, rien à réserver") if ms else t("jetons posés : **{tokens}/{allowed}**",
                                                                          tokens=state['tokens'], allowed=state['allowed'])
         lines.append(f"{verdict.get(entry.status, '✅ Inscrit')} avec **{entry.character.name}** ({ROLES[entry.role]}) — {tail}")

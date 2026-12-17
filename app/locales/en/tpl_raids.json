@@ -321,5 +321,14 @@
  "Inscriptions fermées": "Sign-ups closed",
  "Passé cette heure, les joueurs ne peuvent plus s'inscrire eux-mêmes ; vous pouvez toujours en ajouter.": "After this time, players can no longer sign themselves up; you can still add some.",
  "Pour une place, demandez à un officier": "For a spot, ask an officer",
- "Les inscriptions sont fermées. Pour une place, demandez à un officier.": "Sign-ups are closed. For a spot, ask an officer."
+ "Les inscriptions sont fermées. Pour une place, demandez à un officier.": "Sign-ups are closed. For a spot, ask an officer.",
+ "Terminer le raid ? Les présences sont figées et le bilan est publié. Vérifiez d'abord la colonne « Présent » du roster.": "Finish the raid? Attendance gets frozen and the report is published. Check the “Present” column of the roster first.",
+ "Terminer le raid ? Les présences sont figées et le bilan est publié.": "Finish the raid? Attendance gets frozen and the report is published.",
+ "Raid terminé : les présences sont figées et le bilan est publié.": "Raid finished: attendance is frozen and the report is published.",
+ "Rouvrir ce raid terminé ? Ses présences ne compteront plus tant qu'il n'est pas terminé de nouveau.": "Reopen this finished raid? Its attendance will no longer count until it is finished again.",
+ "Supprimer « {title} » ? Ses {signups} inscription(s) partent avec lui{discord}. C'est définitif.": "Delete “{title}”? Its {signups} sign-up(s) go with it{discord}. This is permanent.",
+ "« Présent » se coche le soir du raid : c'est ce qui compte dans l'historique des présences. Un joueur sans compte sur le site ? <a href=\"/membres#invite\">Ajoutez-le comme invité</a>, puis revenez ici.": "“Present” is checked on raid night: it is what counts in the attendance history. A player without an account on the site? <a href=\"/membres#invite\">Add them as a guest</a>, then come back here.",
+ "<b>Boucler le roster</b> : classez chacun ci-dessus (Pris, Remplaçant, Non pris), enregistrez, puis bouclez. Le roster est annoncé sur Discord et les inscriptions libres sont fermées.": "<b>Finalize the roster</b>: rank everyone above (In, Bench, Not picked), save, then finalize. The roster is announced on Discord and open sign-ups are closed.",
+ "Vous n'êtes pas pris pour ce raid.": "You are not picked for this raid.",
+ "Passer {name} en réserve ferme ? L'objet sera attribué d'office.": "Make {name} a hard reserve? The item will be assigned directly."
 }

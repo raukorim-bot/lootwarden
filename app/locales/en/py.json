@@ -389,5 +389,7 @@
  "✅ Raid rouvert.\n": "✅ Raid reopened.\n",
  "Les inscriptions de ce raid sont fermées : demandez une place à un officier.": "Sign-ups for this raid are closed: ask an officer for a spot.",
  "🔒 Inscriptions fermées : pour une place, voir un officier": "🔒 Sign-ups closed: for a spot, see an officer",
- "Les inscriptions sont fermées : demande une place à un officier.": "Sign-ups are closed: ask an officer for a spot."
+ "Les inscriptions sont fermées : demande une place à un officier.": "Sign-ups are closed: ask an officer for a spot.",
+ "**Tu n'es pas pris cette fois** pour **{raid}** ({when}), avec {character}. On en tient compte pour le prochain roster.": "**You are not picked this time** for **{raid}** ({when}), with {character}. It counts for the next roster.",
+ "Non pris cette fois": "Not picked this time"
 }

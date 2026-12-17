@@ -38,7 +38,7 @@
       <p class="muted small">{% if ms and raid.status != 'done' %}{{ _("Raid en MS &gt; OS +1 : personne ne réserve. Bouclez le roster, puis attribuez le butin en direct : le compteur +1 se tient tout seul.") }}
         {% elif raid.status == 'open' %}{{ _("Les joueurs s'inscrivent et réservent. Prochaine étape : verrouiller, puis exporter vers Gargul.") }}
         {% elif raid.status == 'locked' %}{{ _("Réserves figées. Exportez vers Gargul, attribuez le butin en direct, pointez les présences, puis terminez.") }}
-        {% else %}{{ _("Raid terminé : les présences sont figées et les bonus calculés.") }}{% endif %}</p></div>
+        {% else %}{{ _("Raid terminé : les présences sont figées et le bilan est publié.") if ms else _("Raid terminé : les présences sont figées et les bonus calculés.") }}{% endif %}</p></div>
     <div class="actions">
       {% if raid.status == 'open' %}
       {% if not raid.roster_at %}<a class="btn gold" href="#composer" data-open="composer">{{ _("Composer le roster") }}</a>{% endif %}
@@ -47,16 +47,16 @@
       {% elif raid.status == 'locked' %}
       <a class="btn" href="/raids/{{ raid.public_id }}/gargul">{{ _("1. Export Gargul") }}</a>
       <a class="btn gold" href="/raids/{{ raid.public_id }}/direct">{{ _("2. Raid en direct") }}</a>
-      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline" data-confirm="{{ _("Terminer le raid ? Les présences sont figées : chaque inscrit présent qui n'a pas eu son objet voit son bonus monter. Vérifiez d'abord la colonne « Présent » du roster.") }}">{{ csrf_field() }}<button class="btn" name="status" value="done">{{ _("3. Terminer le raid") }}</button></form>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline" data-confirm="{{ _("Terminer le raid ? Les présences sont figées et le bilan est publié. Vérifiez d'abord la colonne « Présent » du roster.") if ms else _("Terminer le raid ? Les présences sont figées : chaque inscrit présent qui n'a pas eu son objet voit son bonus monter. Vérifiez d'abord la colonne « Présent » du roster.") }}">{{ csrf_field() }}<button class="btn" name="status" value="done">{{ _("3. Terminer le raid") }}</button></form>
       <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<button class="btn ghost" name="status" value="open">{{ _("Rouvrir le raid") if ms else _("Rouvrir les réserves") }}</button></form>
       {% else %}
       <a class="btn" href="/raids/{{ raid.public_id }}/direct">{{ _("Attributions") }}</a>
       <a class="btn" href="/raids/nouveau">{{ _("Préparer le raid suivant") }}</a>
-      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline" data-confirm="{{ _("Rouvrir ce raid terminé ? Ses bonus ne compteront plus tant qu'il n'est pas terminé de nouveau.") }}">{{ csrf_field() }}<button class="btn ghost" name="status" value="locked">{{ _("Rouvrir le raid") }}</button></form>
+      <form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline" data-confirm="{{ _("Rouvrir ce raid terminé ? Ses présences ne compteront plus tant qu'il n'est pas terminé de nouveau.") if ms else _("Rouvrir ce raid terminé ? Ses bonus ne compteront plus tant qu'il n'est pas terminé de nouveau.") }}">{{ csrf_field() }}<button class="btn ghost" name="status" value="locked">{{ _("Rouvrir le raid") }}</button></form>
       {% endif %}
       <span class="apart"></span>
       {% if raid.awards %}<button class="btn ghost danger" type="button" disabled title="{{ _('Ce raid a des objets attribués : retirez-les avant de le supprimer.') }}">{{ _("Supprimer le raid") }}</button>
-      {% else %}<form method="post" action="/raids/{{ raid.public_id }}/supprimer" class="inline" data-confirm="{{ _("Supprimer « {title} » ? Ses {signups} inscription(s) et ses {reserves} réserve(s) partent avec lui{discord}. C'est définitif.", title=raid.title, signups=raid.signups|length, reserves=raid.reserves|length, discord=(_(", et son annonce est retirée de Discord") if raid.discord_message_id else "")) }}">{{ csrf_field() }}<button class="btn ghost danger">{{ _("Supprimer le raid") }}</button></form>{% endif %}
+      {% else %}<form method="post" action="/raids/{{ raid.public_id }}/supprimer" class="inline" data-confirm="{{ (_("Supprimer « {title} » ? Ses {signups} inscription(s) partent avec lui{discord}. C'est définitif.") if ms else _("Supprimer « {title} » ? Ses {signups} inscription(s) et ses {reserves} réserve(s) partent avec lui{discord}. C'est définitif.")).format(title=raid.title, signups=raid.signups|length, reserves=raid.reserves|length, discord=(_(", et son annonce est retirée de Discord") if raid.discord_message_id else "")) }}">{{ csrf_field() }}<button class="btn ghost danger">{{ _("Supprimer le raid") }}</button></form>{% endif %}
     </div>
   </div>
   <ul class="pilot-stats">
@@ -122,7 +122,7 @@
         <select name="add_character" data-combo="{{ _('Ajouter un personnage : tapez son nom') }}" aria-label="{{ _('Ajouter un personnage au roster') }}"><option value="">{{ _("Ajouter un personnage…") }}</option>{% for c in others %}<option value="{{ c.id }}">{{ c.name }} ({{ CLASSES[c.wow_class] }})</option>{% endfor %}</select>
         <button class="btn gold">{{ _("Enregistrer le roster") }}</button>
       </div>
-      <p class="muted small" style="margin:10px 0 0">{{ _("« Décision » ne s'ouvre que pour ceux qui ont dit venir. Pour changer la réponse d'un joueur à sa place, cochez « Forcer ».") }} {{ _("« Présent » se coche le soir du raid : un inscrit décoché ne gagne pas de bonus. Un joueur sans compte sur le site ? <a href=\"/membres#invite\">Ajoutez-le comme invité</a>, puis revenez ici.") }}</p>
+      <p class="muted small" style="margin:10px 0 0">{{ _("« Décision » ne s'ouvre que pour ceux qui ont dit venir. Pour changer la réponse d'un joueur à sa place, cochez « Forcer ».") }} {{ _("« Présent » se coche le soir du raid : c'est ce qui compte dans l'historique des présences. Un joueur sans compte sur le site ? <a href=\"/membres#invite\">Ajoutez-le comme invité</a>, puis revenez ici.") if ms else _("« Présent » se coche le soir du raid : un inscrit décoché ne gagne pas de bonus. Un joueur sans compte sur le site ? <a href=\"/membres#invite\">Ajoutez-le comme invité</a>, puis revenez ici.") }}</p>
     </form>
     {% if raid.status != 'done' %}
     <div class="roster-lock">
@@ -145,7 +145,7 @@
       <p class="muted small">{{ _("Le reste des {size} places va aux DPS. Passent d'abord ceux qui ont été le plus souvent non pris ou remplaçants, puis ceux qui ont le moins raidé, puis les premiers inscrits. C'est une proposition : rien n'est enregistré ni annoncé.", size=raid.instance.size) }}</p>
       {% endif %}
       {% if owed %}<p class="small">{{ _("<b>Équité</b> : déjà écartés par le passé, à prendre en priorité —") }} {% for s in owed %}{% set f = fair[s.character.user_id] %}{{ s.character.name }} <span class="muted">({{ _("{out} fois non pris sur {total}, dont la dernière", out=f.out, total=f.total) if f.last == 'out' else _("{out} fois non pris sur {total}", out=f.out, total=f.total) }})</span>{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
-      <p>{{ _("<b>Boucler le roster</b> : classez chacun ci-dessus (Pris, Remplaçant, Non pris), enregistrez, puis bouclez. Le roster est annoncé sur Discord et les inscriptions libres sont fermées. Un non pris garde son bonus tel quel.") }}</p>
+      <p>{{ _("<b>Boucler le roster</b> : classez chacun ci-dessus (Pris, Remplaçant, Non pris), enregistrez, puis bouclez. Le roster est annoncé sur Discord et les inscriptions libres sont fermées.") if ms else _("<b>Boucler le roster</b> : classez chacun ci-dessus (Pris, Remplaçant, Non pris), enregistrez, puis bouclez. Le roster est annoncé sur Discord et les inscriptions libres sont fermées. Un non pris garde son bonus tel quel.") }}</p>
       <form method="post" action="/raids/{{ raid.public_id }}/roster/boucler" class="inline" data-confirm="{{ _("Boucler le roster ? Enregistré à ce jour : {confirmed} pris, {bench} remplaçant(s), {out} non pris, {todo} à classer (ils suivront votre choix). Le roster est annoncé dans le salon et le bot écrit en privé à chaque joueur. Pensez à enregistrer vos derniers changements avant.", confirmed=tally['confirmed'], bench=tally['bench'], out=tally['out'], todo=tally['signed'] + tally['tentative']) }}">{{ csrf_field() }}
         {% if tally['signed'] %}<label style="margin:0">{{ _("Les {n} inscrit(s) pas encore classé(s) deviennent", n=tally['signed']) }}
           <select name="rest"><option value="confirmed">{{ _("Pris") }}</option><option value="bench">{{ _("Remplaçants") }}</option><option value="out">{{ _("Non pris") }}</option></select></label>{% endif %}
@@ -160,10 +160,10 @@
     <form method="post" action="/raids/{{ raid.public_id }}/dupliquer" class="inline">{{ csrf_field() }}
       <label style="margin:0">{{ _("Dans") }} <input name="days" type="number" min="1" max="365" value="7" style="width:80px"> {{ _("jours") }}</label>
       <label class="check" style="margin:0"><input type="checkbox" name="copy_roster" value="1" checked> {{ _("avec le roster") }}</label>
-      <label class="check" style="margin:0"><input type="checkbox" name="copy_reserves" value="1" checked> {{ _("et les réserves non servies") }}</label>
+      {% if not ms %}<label class="check" style="margin:0"><input type="checkbox" name="copy_reserves" value="1" checked> {{ _("et les réserves non servies") }}</label>{% endif %}
       <button class="btn">{{ _("Dupliquer") }}</button>
     </form>
-    <p class="muted small" style="margin-top:8px">{{ _("Les joueurs gardent leurs réserves d'une semaine à l'autre, sauf l'objet qu'ils viennent d'obtenir.") }}</p>
+    {% if not ms %}<p class="muted small" style="margin-top:8px">{{ _("Les joueurs gardent leurs réserves d'une semaine à l'autre, sauf l'objet qu'ils viennent d'obtenir.") }}</p>{% endif %}
   </details>
   <details><summary>{{ _("Modifier le raid") }}</summary>
     <form method="post" action="/raids/{{ raid.public_id }}/modifier" style="max-width:560px" data-guard>{{ csrf_field() }}
@@ -212,7 +212,7 @@
       {% for s in my_signups if s.status == 'signed' %}<p class="muted small">{{ _("Votre inscription est enregistrée. Les officiers composent le roster : vous saurez si vous êtes pris quand il sera bouclé.") }}</p>{% endfor %}
       {% for s in my_signups if s.status == 'confirmed' %}<p class="small"><strong>{{ _("✅ Vous êtes pris pour ce raid.") }}</strong></p>{% endfor %}
       {% for s in my_signups if s.status == 'bench' %}<p class="small"><strong>{{ _("🪑 Vous êtes remplaçant.") }}</strong> {{ _("Restez joignable : on vous appelle si une place se libère.") }}</p>{% endfor %}
-      {% for s in my_signups if s.status == 'out' %}<p class="muted small">{{ _("Vous n'êtes pas pris pour ce raid. Votre bonus ne bouge pas : il ne monte pas, il ne retombe pas.") }}</p>{% endfor %}
+      {% for s in my_signups if s.status == 'out' %}<p class="muted small">{{ _("Vous n'êtes pas pris pour ce raid.") if ms else _("Vous n'êtes pas pris pour ce raid. Votre bonus ne bouge pas : il ne monte pas, il ne retombe pas.") }}</p>{% endfor %}
       {% for s in my_signups if s.status == 'tentative' %}
       <form method="post" action="/raids/{{ raid.public_id }}/inscription" class="maybe-answer">{{ csrf_field() }}
         <input type="hidden" name="character_id" value="{{ s.character_id }}">
@@ -330,7 +330,7 @@
       </form>
       {% if li.item_id not in hard %}
       <details class="mini"><summary class="btn small ghost" title="{{ _("Attribuer cet objet d'office (tank, banque, un joueur) : il apparaît ainsi dans le raid en direct et l'export Gargul") if ms else _("Sortir l'objet des réserves : il est attribué d'office") }}">{{ _("Réserve ferme…") if ms else _("Ferme") }}</summary>
-        <form method="post" action="/raids/{{ raid.public_id }}/reserve-ferme" class="inline" data-confirm="{{ _('Passer {name} en réserve ferme ? Les réserves déjà posées dessus sont retirées.', name=li.item.name) }}">{{ csrf_field() }}
+        <form method="post" action="/raids/{{ raid.public_id }}/reserve-ferme" class="inline" data-confirm="{{ _("Passer {name} en réserve ferme ? L'objet sera attribué d'office.", name=li.item.name) if ms else _('Passer {name} en réserve ferme ? Les réserves déjà posées dessus sont retirées.', name=li.item.name) }}">{{ csrf_field() }}
           <input type="hidden" name="item_id" value="{{ li.item_id }}">
           <input name="for_name" maxlength="64" placeholder="{{ _('Pour qui ? (tank, banque, un nom…)') }}" aria-label="{{ _('Destinataire de la réserve ferme') }}">
           <button class="btn small">{{ _("Valider") }}</button></form>

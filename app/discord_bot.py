@@ -530,8 +530,8 @@ def remind_maybe(raid_id: int) -> None:
 DECISIONS = ("confirmed", "bench", "out")
 
 
-def decision_text(status: str, raid_title: str, when: str, character: str, role: str) -> str:
-    """Le message privé qui dit à un joueur ce qui a été décidé pour lui."""
+def decision_text(status: str, raid_title: str, when: str, character: str, role: str, ms: bool = False) -> str:
+    """Le message privé qui dit à un joueur ce qui a été décidé pour lui. `ms` : raid sans réserve, donc sans bonus."""
     values = {"raid": raid_title, "when": when, "character": character, "role": role}
     text = {
         "confirmed": t("✅ **Tu es pris** pour **{raid}** ({when}), avec {character} en {role}. À l'heure, et bon raid !",
@@ -541,6 +541,9 @@ def decision_text(status: str, raid_title: str, when: str, character: str, role:
         "out": t("**Tu n'es pas pris cette fois** pour **{raid}** ({when}), avec {character}. Ton bonus ne bouge "
                  "pas, et on en tient compte pour le prochain roster.", **values),
     }[status]
+    if ms and status == "out":
+        text = t("**Tu n'es pas pris cette fois** pour **{raid}** ({when}), avec {character}. On en tient compte pour "
+                 "le prochain roster.", **values)
     site = get_settings().public_url.rstrip("/")
     return text + t("\n-# Ne plus recevoir ces messages : {url}", url=f"{site}/moi#notifications")
 
@@ -551,6 +554,7 @@ def tell_decisions(raid_id: int) -> None:
     Rien pour qui a coupé ces messages dans ses réglages, ni pour qui a fermé ses messages privés."""
     from . import notify, services
     from .db import session_factory
+    from .rules import is_ms_os
 
     if not ready():
         return
@@ -568,7 +572,7 @@ def tell_decisions(raid_id: int) -> None:
             if user.dm_roster is False or not user.discord_id.isdigit():
                 continue
             dm(user.discord_id, decision_text(s.status, notify._clean(raid.title), notify._when(raid.starts_at),
-                                              notify._clean(s.character.name), ROLES[s.role]), links)
+                                              notify._clean(s.character.name), ROLES[s.role], is_ms_os(raid)), links)
         db.commit()
 
 

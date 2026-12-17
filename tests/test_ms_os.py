@@ -155,3 +155,26 @@ def test_locking_a_sr_raid_still_leaves_signups_open(world):
     world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
     _answer(world, pid, "Bob", "signed")
     assert [s.status for s in world.raid(pid).signups] == ["signed"]
+
+
+def test_a_ms_os_raid_never_talks_about_bonuses(world):
+    from app import discord_bot
+    world.set_rules(loot_mode="ms_os")
+    pid = world.new_raid("2026-12-09T21:00")
+    _answer(world, pid, "Alice", "signed")
+    pages = ""
+    for status in ("open", "locked", "done"):
+        world.admin.post(f"/raids/{pid}/statut", {"status": status})
+        pages += world.admin.get(f"/raids/{pid}").text + world.admin.get(f"/raids/{pid}/direct").text
+    assert "le bilan est publié" in pages
+    for text in ("son bonus monter", "bonus calculés", "Ses bonus ne", "garde son bonus", "ne gagne pas de bonus",
+                 "réserve(s) partent", "réserves non servies"):
+        assert text not in pages, text
+    assert "bonus" not in discord_bot.decision_text("out", "Hyjal", "ce soir", "Alice", "Tank", True)
+
+
+def test_a_sr_raid_still_explains_its_bonuses(world):
+    pid = world.new_raid("2026-12-09T21:00")
+    world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
+    page = world.admin.get(f"/raids/{pid}").text
+    assert "son bonus monter" in page and "garde son bonus" in page and "réserves non servies" in page
