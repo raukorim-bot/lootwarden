@@ -1,0 +1,18 @@
+<div class="tip-head">{% if item.icon.startswith("https://") %}<img src="{{ item.icon }}" alt="">{% endif %}<strong class="q{{ item.quality }}">{{ item.name }}</strong></div>
+{% if tip.level %}<div class="tip-level">{{ _("Niveau d'objet {n}", n=tip.level) }}</div>{% endif %}
+{% if tip.bonding %}<div>{{ tip.bonding }}</div>{% endif %}
+{% if tip.unique %}<div>{{ _("Unique") }}</div>{% endif %}
+{% if item.slot or tip.type %}<div class="tip-two"><span>{{ item.slot }}</span><span>{{ tip.type }}</span></div>{% endif %}
+{% if tip.low %}<div class="tip-two"><span>{{ _("Dégâts : {low} - {high}", low=tip.low, high=tip.high) }} {{ tip.school }}</span>{% if tip.speed %}<span>{{ _("Vitesse {n}", n=tip.speed) }}</span>{% endif %}</div>{% endif %}
+{% if tip.dps %}<div>{{ _("({n} dégâts par seconde)", n=tip.dps) }}</div>{% endif %}
+{% if tip.armor %}<div>{{ _("Armure : {n}", n=tip.armor) }}</div>{% endif %}
+{% for value, label in tip.stats %}<div>+{{ value }} {{ label }}</div>{% endfor %}
+{% if item.class_keys %}<div>{{ _("Classes :") }} {% for k in item.class_keys|sort %}<span class="c-{{ k }}">{{ CLASSES[k] }}</span>{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
+{% if tip.required %}<div>{{ _("Niveau {n} requis", n=tip.required) }}</div>{% endif %}
+{% for trigger, text in tip.effects %}<div class="tip-effect">{{ trigger }} {{ text }}</div>{% endfor %}
+{% if not item.sheet %}<div class="muted">{{ _("Caractéristiques pas encore connues.") }}</div>{% endif %}
+{% if sources or awards %}<div class="tip-guild">
+{% for li in sources %}<div>{{ li.boss or _("Autres") }} <span class="muted">· {{ li.instance.name }}{% if li.chance %} · {{ li.chance|round(1) }} %{% endif %}</span></div>{% endfor %}
+{% if awards %}<div>{{ _("Déjà reçu par") }} {% for a in awards %}{{ char(a.character) }} <span class="muted">({{ a.raid.starts_at.strftime("%d/%m") }})</span>{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
+</div>{% endif %}
+<div class="tip-foot">{{ _("Data from ForeverDB.net") }}</div>

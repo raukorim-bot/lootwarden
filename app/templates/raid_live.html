@@ -73,7 +73,7 @@
       <div class="boss" data-boss><h3>{{ boss }}</h3>
         {% for li in lrows %}
         <div class="loot-row" data-search="{{ (li.item.name ~ ' ' ~ boss)|lower }}">
-          <a class="grow item q{{ li.item.quality }}" href="?objet={{ li.item_id }}">{{ li.item.name }}</a>
+          <a class="grow item q{{ li.item.quality }}" data-tip="{{ li.item_id }}" href="?objet={{ li.item_id }}">{% if li.item.icon.startswith("https://") %}<img src="{{ li.item.icon }}" alt="" loading="lazy">{% endif %}{{ li.item.name }}</a>
           {% if li.item_id in hard %}<span class="tag hard">{{ _("Ferme") }}</span>{% endif %}
           {% if awarded.get(li.item_id) %}<span class="tag locked" title="{{ _('Déjà attribué ce soir') }}">✓ {{ awarded[li.item_id]|join(", ") }}</span>{% endif %}
           {% if reserved_counts[li.item_id] %}<span class="tag gold">{{ _("{n} réserve(s)", n=reserved_counts[li.item_id]) }}</span>{% endif %}
@@ -83,13 +83,20 @@
       {% else %}<p class="muted">{{ _("Table de butin vide.") }}</p>{% endfor %}
     </div>
   </div>
-  <div class="panel">
+  <div class="panel" id="attributions">
     <h2>{{ _("Attributions du raid") }}</h2>
     {% for a in awards %}
     <div class="loot-row">
       <div class="grow">{{ item_link(a.item) }}<br>{{ char(a.character) }} <span class="muted small">{{ AWARD_KINDS[a.kind] }}{% if a.roll %} · {{ _("jet {roll}", roll=a.roll) }}{% endif %}</span>
         {% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</div>
-      <form method="post" action="/raids/{{ raid.public_id }}/attribution/{{ a.id }}/retirer" class="inline" data-confirm="{{ _('Retirer cette attribution ?') }}">{{ csrf_field() }}<button class="btn small ghost danger">✕</button></form>
+      <form method="post" action="/raids/{{ raid.public_id }}/attribution/{{ a.id }}/retirer" class="inline" data-confirm="{{ _('Retirer cette attribution ?') }}">{{ csrf_field() }}<button class="btn small ghost danger" title="{{ _('Retirer') }}">✕</button></form>
+      <details class="mini"><summary class="btn small ghost">{{ _("Corriger") }}</summary>
+        <form method="post" action="/raids/{{ raid.public_id }}/attribution/{{ a.id }}/modifier" class="inline">{{ csrf_field() }}
+          <select name="character_id" aria-label="{{ _('Gagnant') }}">
+            <optgroup label="{{ _('Inscrits au raid') }}">{% for c in people.signed %}<option value="{{ c.id }}" {{ 'selected' if c.id == a.character_id }}>{{ c.name }}</option>{% endfor %}</optgroup>
+            <optgroup label="{{ _('Autres personnages') }}">{% for c in people.others %}<option value="{{ c.id }}" {{ 'selected' if c.id == a.character_id }}>{{ c.name }}</option>{% endfor %}</optgroup></select>
+          <select name="kind" aria-label="{{ _('Type') }}">{% for key, label in AWARD_KINDS.items() if key != 'sr' or not ms %}<option value="{{ key }}" {{ 'selected' if key == a.kind }}>{{ label }}</option>{% endfor %}</select>
+          <button class="btn small">{{ _("Valider") }}</button></form></details>
     </div>
     {% else %}<p class="muted">{{ _("Rien d'attribué pour l'instant. Choisissez à gauche l'objet qui vient de tomber.") }}</p>{% endfor %}
     <p class="small" style="margin-top:12px">{{ _("Butin distribué en jeu avec Gargul ? <a href=\"{url}\">Importer son export</a> plutôt que tout ressaisir.", url="/raids/" ~ raid.public_id ~ "/import-gargul") }}</p>

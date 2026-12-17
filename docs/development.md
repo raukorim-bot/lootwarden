@@ -39,6 +39,7 @@ FastAPI, SQLAlchemy 2, Postgres, Jinja templates, dependency-free CSS and JavaSc
 | `app/routes_*.py` | pages (`core`, `raids`, `admin`, `insights`) and Discord interactions (`discord`) |
 | `app/discord_bot.py`, `app/notify.py` | bot commands, raid announcement, webhook messages |
 | `app/external.py`, `app/loot.py` | Battle.net and ForeverDB clients, loot table sync |
+| `app/items.py` | item sheets shown on hover: read from ForeverDB, stored in the database |
 | `app/gargul.py`, `app/gargul_import.py` | export to and import from the Gargul addon |
 | `app/i18n.py`, `app/locales/` | translation (see [Translating](translating.md)) |
 | `app/badges.py` | class and specialization icons for Discord |

@@ -25,6 +25,10 @@ class ExternalError(Exception):
     pass
 
 
+class UnknownReference(ExternalError):
+    """ForeverDB répond, mais ne connaît pas ce numéro."""
+
+
 class UnknownInstance(ExternalError):
     """ForeverDB ne connaît pas (encore) cette instance : pas une panne, on réessaiera."""
 
@@ -255,7 +259,7 @@ def _foreverdb_get(path: str, params: dict | None = None) -> dict:
     with _client() as http:
         r = http.get(f"{s.foreverdb_base_url.rstrip('/')}{path}", params=query, headers={"X-API-Key": s.foreverdb_api_key})
     if r.status_code == 404:
-        raise ExternalError(t("ForeverDB ne connaît pas cette référence."))
+        raise UnknownReference(t("ForeverDB ne connaît pas cette référence."))
     if r.status_code in (401, 403):
         raise ExternalError(t("ForeverDB refuse la clé (révoquée, ou site non vérifié)."))
     if r.status_code == 402:
@@ -328,7 +332,7 @@ def foreverdb_dungeon(ref: str) -> dict:
     }
 
 
-def _item_summary(data: dict) -> dict:
+def item_summary(data: dict) -> dict:
     quality = data.get("qualityId")
     return {
         "id": int(data["id"]), "name": str(data.get("name") or ""),
@@ -338,15 +342,20 @@ def _item_summary(data: dict) -> dict:
     }
 
 
-def foreverdb_item(item_id: int) -> dict:
-    """Nom, qualité, emplacement et icône d'un objet. Un objet encore caché par le jeu n'a pas de nom."""
+def foreverdb_item_data(item_id: int) -> dict:
+    """La fiche complète d'un objet, telle que ForeverDB la publie."""
     data = _foreverdb_get(f"/items/{int(item_id)}").get("data")
     if not isinstance(data, dict) or "id" not in data:
         raise ExternalError(t("Réponse de ForeverDB illisible."))
-    return _item_summary(data)
+    return data
+
+
+def foreverdb_item(item_id: int) -> dict:
+    """Nom, qualité, emplacement et icône d'un objet. Un objet encore caché par le jeu n'a pas de nom."""
+    return item_summary(foreverdb_item_data(item_id))
 
 
 def foreverdb_search(query: str, limit: int = 12) -> list[dict]:
     """Objets dont le nom contient `query` (dans la langue réglée, ou en anglais)."""
     rows = _foreverdb_get("/items", {"q": query.strip()[:60], "limit": max(1, min(limit, 25))}).get("data") or []
-    return [_item_summary(row) for row in rows if isinstance(row, dict) and "id" in row]
+    return [item_summary(row) for row in rows if isinstance(row, dict) and "id" in row]

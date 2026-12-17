@@ -1,5 +1,6 @@
 """Raids : création, roster, réserves, export Gargul, attribution en direct."""
 
+import hashlib
 import secrets
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
@@ -9,7 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from . import discord_bot, external, gargul, gargul_import, notify, services
+from . import discord_bot, external, gargul, gargul_import, items, loot, notify, services
 from .config import get_settings
 from .db import get_db
 from .deps import audit, back, current_user, flash, now_local, officer, render, to_timestamp
@@ -99,6 +100,19 @@ def raid_create(request: Request, instance_id: int = Form(...), title: str = For
     return back(f"/raids/{raid.public_id}")
 
 
+def _loot_of(raid: Raid, groups: list) -> list[tuple[str, list[Award]]]:
+    """Les attributions du raid rangées par boss, dans l'ordre de la table de butin."""
+    boss_of: dict[int, str] = {}
+    for boss, rows in groups:
+        for li in rows:
+            boss_of.setdefault(li.item_id, boss)
+    found: dict[str, list[Award]] = defaultdict(list)
+    for a in sorted(raid.awards, key=lambda a: (a.item.name, a.id)):
+        found[boss_of.get(a.item_id, "Autres")].append(a)
+    order = [boss for boss, _ in groups]
+    return sorted(found.items(), key=lambda g: order.index(g[0]) if g[0] in order else len(order))
+
+
 @router.get("/{pid}")
 def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, tanks: int = -1, heals: int = -1,
                 rempl: int = -1, user: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -162,6 +176,7 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
         can_reserve=(raid.status == "open" or user.is_officer) and rules.loot_mode == "sr",
         ms=rules.loot_mode == "ms_os", plus=services.plus_ones(raid),
         items={li.item_id: li.item for _, rows in groups for li in rows},
+        loot=_loot_of(raid, groups),
         free_chars=[c for c in user.characters if c.id not in signed_ids],
         picker_items={str(i): {"name": it.name, "q": it.quality, "bonus": my_bonus.get(i, 0), "ok": i not in hard_ids}
                       for _, rows in groups for li in rows for i, it in [(li.item_id, li.item)]},
@@ -509,11 +524,11 @@ def live(request: Request, pid: str, objet: int = 0, user: User = Depends(office
     raid = _raid(db, pid)
     rules = effective_rules(db, raid)
     groups = loot_by_boss(db, raid.instance)
-    items = {li.item_id: li.item for _, rows in groups for li in rows}
+    table = {li.item_id: li.item for _, rows in groups for li in rows}
     bonuses = raid_bonuses(db, raid, rules)
     reserved_counts = Counter(item_id for (_, item_id) in bonuses)
     rows = []
-    if objet in items:
+    if objet in table:
         names = {r.character_id: r.character for r in raid.reserves}
         status = {s.character_id: s for s in raid.signups}
         for (char_id, item_id), b in bonuses.items():
@@ -524,18 +539,18 @@ def live(request: Request, pid: str, objet: int = 0, user: User = Depends(office
         rows.sort(key=lambda r: (-r["bonus"], r["character"].name))
     roster = sorted((s.character for s in raid.signups if s.status not in ("declined", "out")), key=lambda c: c.name)
     plus = services.plus_ones(raid)
-    if rules.loot_mode == "ms_os" and objet in items:
+    if rules.loot_mode == "ms_os" and objet in table:
         # Sans réserve : tout le roster peut prétendre à l'objet ; ceux qui n'ont encore rien eu passent d'abord.
         rows = [{"character": c, "plus": plus[c.id]} for c in roster
-                if not items[objet].class_keys or c.wow_class in items[objet].class_keys]
+                if not table[objet].class_keys or c.wow_class in table[objet].class_keys]
         rows.sort(key=lambda r: (r["plus"], r["character"].name))
     awards = sorted(raid.awards, key=lambda a: a.created_at, reverse=True)
     awarded: dict[int, list[str]] = defaultdict(list)
     for a in reversed(awards):
         awarded[a.item_id].append(a.character.name)
-    return render(request, "raid_live.html", user, raid=raid, rules=rules, groups=groups, item=items.get(objet),
+    return render(request, "raid_live.html", user, raid=raid, rules=rules, groups=groups, item=table.get(objet),
                   awarded=awarded,
-                  rows=rows, roster=roster, awards=awards, reserved_counts=reserved_counts,
+                  rows=rows, roster=roster, people=_people(db, raid), awards=awards, reserved_counts=reserved_counts,
                   ms=rules.loot_mode == "ms_os", plus=plus,
                   hard={h.item_id: h for h in raid.hard_reserves})
 
@@ -570,47 +585,112 @@ def award(request: Request, pid: str, item_id: int = Form(...), character_id: in
     return back(f"/raids/{pid}/direct")
 
 
-def _import_plan(db: Session, raid: Raid, text: str, all_days: bool) -> dict:
-    """Ce que l'export Gargul collé ferait : une ligne par attribution, avec ce qui en serait fait et pourquoi."""
+def _people(db: Session, raid: Raid) -> dict[str, list[Character]]:
+    """Les personnages qu'un officier peut désigner comme gagnants : les inscrits d'abord, puis tous les autres."""
+    signed = {s.character_id for s in raid.signups}
+    everyone = db.scalars(select(Character).order_by(Character.name)).all()
+    return {"signed": [c for c in everyone if c.id in signed], "others": [c for c in everyone if c.id not in signed]}
+
+
+LOOKUPS = 20  # objets inconnus du site demandés à ForeverDB, au plus, pour un même export
+
+
+def _find_winner(db: Session, signed: dict[str, Character], winner: str) -> Character | None:
+    """« Nom-Royaume » ou « Prénom-Nom » : on essaie le nom entier, puis sans son dernier morceau."""
+    parts = external.character_slug(winner).split("-")
+    while parts:
+        key = "-".join(parts)
+        if character := signed.get(key) or db.scalar(select(Character).where(Character.name_key == key)):
+            return character
+        parts.pop()
+    # Nom inconnu, mais qu'un officier a déjà rattaché à un personnage lors d'un import précédent.
+    known = db.scalar(select(Award).where(Award.gargul_name == winner).order_by(Award.id.desc()).limit(1))
+    return known.character if known else None
+
+
+def _same_line(award: Award, row: dict) -> bool:
+    return award.gargul_key == row["key"]
+
+
+def _same_gift(award: Award, row: dict) -> bool:
+    return bool(row["character"]) and (award.character_id, award.item_id) == (row["character"].id, row["item"].id)
+
+
+def _import_plan(db: Session, raid: Raid, text: str, all_days: bool, choices: dict | None = None) -> dict:
+    """Ce que l'export Gargul collé ferait : une ligne par attribution, avec ce qui en serait fait et pourquoi.
+
+    `choices` : ce que l'officier a coché et corrigé dans l'aperçu (`take_N`, `char_N`, `kind_N` ; `seen_N` dit que la
+    ligne N lui a été montrée). Ligne `locked` : rien à décider ; `missing` : il faut choisir un gagnant.
+    """
+    choices = choices or {}
     lines, unread = gargul_import.parse(text)
-    items = {li.item_id: li.item for li in db.scalars(
+    table = {li.item_id: li.item for li in db.scalars(
         select(InstanceItem).where(InstanceItem.instance_id == raid.instance_id).options(selectinload(InstanceItem.item)))}
     signed = {s.character.name_key: s.character for s in raid.signups}
     rules = effective_rules(db, raid)
     bonuses = raid_bonuses(db, raid, rules) if rules.loot_mode == "sr" else {}
-    already = Counter((a.character_id, a.item_id) for a in raid.awards)
     days = {raid.starts_at.date(), (raid.starts_at + timedelta(days=1)).date()}  # un raid peut passer minuit
-    rows = []
-    for line in lines:
-        row = {"line": line, "item": None, "character": None, "kind": "", "bonus": 0, "skip": ""}
-        item_id = line.item_id if line.item_id in items else gargul_import.ALIASES.get(line.item_id, 0)
-        row["item"] = items.get(item_id)
+    rows, lookups = [], 0
+    for n, line in enumerate(lines):
+        row = {"n": n, "line": line, "item": None, "character": None, "kind": "", "bonus": 0, "skip": "", "locked": True,
+               "missing": False, "take": False, "added": False, "can_sr": False, "done": False, "other_day": False,
+               "key": f"{line.item_id}|{line.winner.lower()}|{line.day or ''}"}
+        rows.append(row)
+        item_id = line.item_id if line.item_id in table else gargul_import.ALIASES.get(line.item_id, 0)
+        row["item"] = table.get(item_id)
         if line.winner == gargul_import.DISENCHANTED:
             row["skip"] = t("désenchanté")
-        elif line.day and line.day not in days and not all_days:
-            row["skip"] = t("autre jour ({day:%d/%m})", day=line.day)
-        elif not row["item"]:
+            continue
+        row["character"] = _find_winner(db, signed, line.winner)
+        if line.day and line.day not in days and not all_days:
+            row["skip"], row["other_day"] = t("autre jour ({day:%d/%m})", day=line.day), True
+            continue
+        if not row["item"] and lookups < LOOKUPS:
+            lookups += 1
+            row["item"], row["added"] = items.ensure(db, line.item_id), True
+        if not row["item"]:
             row["skip"] = t("objet hors de la table de butin")
-        else:
-            # « Nom-Royaume » ou « Prénom-Nom » : on essaie le nom entier, puis sans son dernier morceau.
-            parts, character = external.character_slug(line.winner).split("-"), None
-            while parts and not character:
-                key = "-".join(parts)
-                character = signed.get(key) or db.scalar(select(Character).where(Character.name_key == key))
-                parts.pop()
-            row["character"] = character
-            if not character:
-                row["skip"] = t("personnage inconnu du site")
-            elif already[(character.id, item_id)] > 0:
-                already[(character.id, item_id)] -= 1
-                row["skip"] = t("déjà attribué")
-            else:
-                found = bonuses.get((character.id, item_id))
-                row["kind"] = "sr" if found else ("os" if line.offspec else "ms")
-                row["bonus"] = found.bonus if found else 0
-        rows.append(row)
+            continue
+        row["locked"] = False
+
+    # Déjà enregistré ? D'abord les attributions venues de la même ligne d'export (même corrigées depuis), puis celles
+    # du même objet au même personnage. Chaque attribution ne répond que d'une ligne.
+    left = list(raid.awards)
+    for same in (_same_line, _same_gift):
+        for row in rows:
+            if not row["locked"] and (found := next((a for a in left if same(a, row)), None)):
+                left.remove(found)
+                row.update(locked=True, done=True, skip=t("déjà attribué"), character=found.character)
+
+    people = {c.id: c for group in _people(db, raid).values() for c in group}
+    for row in rows:
+        if row["locked"]:
+            continue
+        n = row["n"]
+        seen = f"seen_{n}" in choices
+        row["take"] = f"take_{n}" in choices if seen else not (row["added"] and row["item"].quality < 3)
+        if seen:
+            chosen = str(choices.get(f"char_{n}") or "")
+            row["character"] = people.get(int(chosen)) if chosen.isdigit() else None
+        found = bonuses.get((row["character"].id, row["item"].id)) if row["character"] else None
+        row["can_sr"] = bool(found)
+        row["kind"] = "sr" if found else ("os" if row["line"].offspec else "ms")
+        wanted = choices.get(f"kind_{n}") if seen else None
+        if wanted in AWARD_KINDS and (wanted != "sr" or found):
+            row["kind"] = wanted
+        row["bonus"] = found.bonus if found and row["kind"] == "sr" else 0
+        if not row["take"]:
+            row["skip"] = t("décoché") if seen else t("hors de la table de butin, qualité inférieure à rare")
+        elif not row["character"]:
+            row["skip"], row["missing"] = t("personnage inconnu du site"), True
     return {"rows": rows, "unread": unread, "todo": [r for r in rows if not r["skip"]],
-            "other_days": any(r["skip"].startswith("autre jour") for r in rows)}
+            "to_fix": sum(r["missing"] for r in rows), "done": sum(r["done"] for r in rows),
+            "aside": sum(1 for r in rows if r["skip"] and not r["missing"] and not r["done"]),
+            "other_days": any(r["other_day"] for r in rows)}
+
+
+async def _raw_form(request: Request) -> dict:
+    return dict(await request.form())
 
 
 @router.get("/{pid}/import-gargul")
@@ -620,16 +700,27 @@ def gargul_import_form(request: Request, pid: str, user: User = Depends(officer)
 
 @router.post("/{pid}/import-gargul")
 def gargul_import_run(request: Request, pid: str, text: str = Form(""), all_days: str = Form(""), apply: str = Form(""),
-                      user: User = Depends(officer), db: Session = Depends(get_db)):
-    """Premier envoi : aperçu, rien n'est écrit. Second (apply) : les attributions sont créées."""
+                      digest: str = Form(""), form: dict = Depends(_raw_form), user: User = Depends(officer),
+                      db: Session = Depends(get_db)):
+    """Premier envoi : aperçu, rien n'est attribué. Second (apply) : les attributions cochées sont créées."""
     raid = _raid(db, pid)
     text = text[:200_000]
-    plan = _import_plan(db, raid, text, bool(all_days))
-    if not apply:
-        return render(request, "raid_import.html", user, raid=raid, plan=plan, text=text, all_days=bool(all_days))
+    # Les corrections portent sur des numéros de ligne : elles ne valent que pour le texte qui a été montré.
+    shown = hashlib.sha256(f"{bool(all_days)}|{' '.join(text.split())}".encode()).hexdigest()[:24]
+    changed = bool(digest) and digest != shown
+    plan = _import_plan(db, raid, text, bool(all_days), {} if changed else form)
+    if not apply or changed:
+        if apply:
+            flash(request, t("Le texte collé a changé depuis l'aperçu : vérifiez-le de nouveau avant d'enregistrer."), "warn")
+        return render(request, "raid_import.html", user, raid=raid, plan=plan, text=text, all_days=bool(all_days),
+                      digest=shown, people=_people(db, raid))
+    new = {r["item"].id: r["item"] for r in plan["todo"] if r["added"]}
+    if new:
+        loot.upsert_loot(db, raid.instance, [{"id": i.id, "name": i.name, "quality": i.quality} for i in new.values()],
+                         manual=True)
     for row in plan["todo"]:
         db.add(Award(raid_id=raid.id, item_id=row["item"].id, character_id=row["character"].id, kind=row["kind"],
-                     bonus=row["bonus"], by_user_id=user.id))
+                     bonus=row["bonus"], by_user_id=user.id, gargul_key=row["key"], gargul_name=row["line"].winner))
     if plan["todo"]:
         audit(db, user, "butin.import", t("{raid} : {todo} attribution(s) lues dans l'export Gargul",
                                           raid=raid.title, todo=len(plan['todo'])))
@@ -638,7 +729,32 @@ def gargul_import_run(request: Request, pid: str, text: str = Form(""), all_days
     flash(request, t("{todo} attribution(s) importée(s) de Gargul", todo=len(plan['todo']))
                    + (t(", {skipped} ligne(s) laissée(s) de côté.", skipped=skipped) if skipped else "."),
           "ok" if plan["todo"] else "warn")
-    return back(f"/raids/{pid}/direct")
+    return back(f"/raids/{pid}#gagne")
+
+
+@router.post("/{pid}/attribution/{award_id}/modifier")
+def edit_award(request: Request, pid: str, award_id: int, character_id: int = Form(...), kind: str = Form(...),
+               user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Corrige le gagnant ou le type d'une attribution, sans la retirer puis la ressaisir."""
+    raid = _raid(db, pid)
+    entry, character = db.get(Award, award_id), db.get(Character, character_id)
+    if not entry or entry.raid_id != raid.id or not character or kind not in AWARD_KINDS:
+        raise HTTPException(400)
+    bonus = 0
+    if kind == "sr":
+        rules = effective_rules(db, raid)
+        found = raid_bonuses(db, raid, rules).get((character.id, entry.item_id)) if rules.loot_mode == "sr" else None
+        if not found:
+            flash(request, t("{character} n'a pas réservé cet objet.", character=character.name), "err")
+            return back(f"/raids/{pid}/direct#attributions")
+        bonus = found.bonus
+    audit(db, user, "butin.correction", t("{raid} : {item}, {before} → {after}", raid=raid.title, item=entry.item.name,
+                                          before=f"{entry.character.name} ({AWARD_KINDS[entry.kind]})",
+                                          after=f"{character.name} ({AWARD_KINDS[kind]})"))
+    entry.character_id, entry.kind, entry.bonus = character.id, kind, bonus
+    db.commit()
+    flash(request, t("Attribution corrigée."))
+    return back(f"/raids/{pid}/direct#attributions")
 
 
 @router.post("/{pid}/attribution/{award_id}/retirer")

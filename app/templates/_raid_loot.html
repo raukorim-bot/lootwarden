@@ -1,0 +1,15 @@
+{# Le butin d'un raid, boss par boss, visible de tous. `loot` : [(boss, [attributions])] #}
+<div class="panel" id="gagne">
+  <div class="head" style="margin-bottom:8px"><h2 style="margin:0">{{ _("Butin du raid") }} <span class="muted small">{{ _("{n} objet(s)", n=raid.awards|length) }}</span></h2>
+    {% if user.is_officer %}<a class="btn small" href="/raids/{{ raid.public_id }}/direct#attributions">{{ _("Corriger les attributions") }}</a>{% endif %}</div>
+  {% for boss, rows in loot %}
+  <div class="boss"><h3>{{ boss }}</h3>
+    {% for a in rows %}
+    <div class="loot-row"><div class="grow">{{ item_link(a.item) }} {% if a.item.slot %}<span class="muted small">{{ a.item.slot }}</span>{% endif %}</div>
+      <a class="plain" href="/joueurs/{{ a.character.user_id }}">{{ char(a.character) }}</a>
+      <span class="muted small">{{ AWARD_KINDS[a.kind] }}{% if a.roll %} · {{ _("jet {roll}", roll=a.roll) }}{% endif %}</span>
+      {% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>

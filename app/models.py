@@ -122,6 +122,8 @@ class Item(Base):
     slot: Mapped[str] = mapped_column(String(64), default="")
     icon: Mapped[str] = mapped_column(String(300), default="")
     classes: Mapped[str] = mapped_column(String(200), default="")
+    sheet: Mapped[str | None] = mapped_column(Text, nullable=True)  # caractéristiques (JSON), voir `items.py`
+    sheet_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     @property
     def class_keys(self) -> set[str]:
@@ -227,6 +229,9 @@ class Award(Base):
     bonus: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # Lue dans un export Gargul : sa ligne d'origine, pour reconnaître l'attribution même corrigée depuis.
+    gargul_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    gargul_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     raid: Mapped[Raid] = relationship(back_populates="awards")
     item: Mapped[Item] = relationship()
     character: Mapped[Character] = relationship()

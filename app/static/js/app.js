@@ -479,4 +479,54 @@
     form.addEventListener("input", draw);
     draw();
   }
+
+  // ---------- Fiche d'un objet au survol (au doigt : premier appui la fiche, second le lien) ----------
+  const sheets = new Map();
+  const sheet = (id) => {
+    if (!sheets.has(id)) {
+      sheets.set(id, fetch("/objets/" + id + "/fiche", { credentials: "same-origin" })
+        .then((r) => { if (!r.ok || r.redirected) throw new Error("HTTP " + r.status); return r.text(); })
+        .catch(() => { sheets.delete(id); return ""; }));
+    }
+    return sheets.get(id);
+  };
+  const tip = document.createElement("div"); tip.className = "item-tip"; tip.id = "item-tip"; tip.hidden = true;
+  tip.setAttribute("role", "tooltip"); document.body.append(tip);
+  let owner = null, wait = 0, touch = false;
+  const closeTip = () => {
+    clearTimeout(wait);
+    if (owner) owner.removeAttribute("aria-describedby");
+    owner = null; tip.hidden = true;
+  };
+  const place = () => {
+    const at = owner.getBoundingClientRect(), box = tip.getBoundingClientRect(), gap = 8;
+    let y = at.bottom + gap;
+    if (y + box.height > innerHeight - gap) y = at.top - box.height - gap;
+    tip.style.left = Math.max(gap, Math.min(at.left, innerWidth - box.width - gap)) + "px";
+    tip.style.top = Math.max(gap, Math.min(y, innerHeight - box.height - gap)) + "px";
+  };
+  const openTip = (el, delay) => {
+    if (owner === el) return;
+    closeTip(); owner = el;
+    wait = setTimeout(async () => {
+      const html = await sheet(el.dataset.tip);
+      if (owner !== el || !html) return;
+      tip.innerHTML = html; tip.hidden = false; el.setAttribute("aria-describedby", tip.id); place();
+    }, delay);
+  };
+  const tipped = (e) => e.target.closest && e.target.closest("[data-tip]");
+  document.addEventListener("pointerdown", (e) => { touch = e.pointerType === "touch"; }, true);
+  document.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch") return;
+    const el = tipped(e);
+    if (el) openTip(el, 120); else if (owner) closeTip();
+  });
+  document.addEventListener("focusin", (e) => { const el = tipped(e); if (el && !touch) openTip(el, 120); });
+  document.addEventListener("focusout", () => { if (!touch) closeTip(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTip(); });
+  document.addEventListener("click", (e) => {
+    const el = tipped(e);
+    if (touch && el && el.target === "_blank" && owner !== el) { e.preventDefault(); openTip(el, 0); } else closeTip();
+  }, true);
+  window.addEventListener("scroll", closeTip, { passive: true });
 })();

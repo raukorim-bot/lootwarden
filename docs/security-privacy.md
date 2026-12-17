@@ -12,7 +12,8 @@
   start a sign-in. A program that does not run JavaScript does not get through (`ANTIBOT=false` to disable).
   `robots.txt` only opens the home page and the information page to search engines.
 - Every form carries an anti-CSRF token; pages are never cached; no third-party script is loaded by default
-  (`FOREVERDB_TOOLTIPS=true` enables foreverdb.net's tooltips, a script executed in the site's pages).
+  (`FOREVERDB_TOOLTIPS=true` replaces the site's own item sheets with foreverdb.net's tooltips, a script executed in the
+  site's pages).
 - A strict Content-Security-Policy, and the usual hardening headers.
 - Discord interactions are authenticated by their Ed25519 signature; the bot only answers on the guild's
   server.

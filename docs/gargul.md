@@ -23,7 +23,8 @@ If loot was handed out in game with Gargul, you do not have to type it again:
 1. In game, open Gargul's export window (`/gl export`, or Shift + right-click its minimap button), pick the
    raid day and copy the whole text.
 2. On the raid page, **Import loot from Gargul**: paste, click *Preview* — nothing is written yet.
-3. The preview lists each line and what will be done with it; *Save N award(s)* creates them all.
+3. The preview lists each line: uncheck the ones you do not want, correct the winner or the type, then *Save the
+   checked lines*.
 
 What the import understands:
 
@@ -31,10 +32,11 @@ What the import understands:
 - The **winner** is matched by name, with or without the realm suffix.
 - A winner who had **reserved** the item is recorded as *Reserve* with that night's bonus; otherwise *Main
   spec*, or *Off spec* when the export says so.
-- Pasting the same export twice **creates no duplicates**.
+- Pasting the same export twice **creates no duplicates**, even after an award was corrected.
+- An **unknown name** can be linked to a character in the preview; later imports remember it.
+- An item **missing from the loot table** is looked up on ForeverDB and added (with an API key).
 
-What it sets aside, and says so in the preview: disenchanted items, items that are not in the raid's loot
-table, characters unknown to the site, lines from another day than the raid (the next day is accepted, for
+What it sets aside, and says so in the preview: disenchanted items, items nobody can identify, lines from another day than the raid (the next day is accepted, for
 raids running past midnight — a checkbox takes the others too), and lines it cannot read.
 
-An award imported by mistake is removed in one click under *Raid awards*, like a manual one.
+An award imported by mistake is corrected or removed under *Raid awards*, like a manual one.

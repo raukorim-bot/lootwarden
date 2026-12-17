@@ -12,12 +12,26 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import charter, discord_bot, external, loot, services, verif
+from . import charter, discord_bot, external, items, loot, services, verif
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, current_user, flash, now_local, officer, optional_user, render
 from .i18n import t
-from .models import CLASSES, ROLES, USER_ROLES, Absence, Adjustment, Award, Character, Instance, InstanceItem, Item, Signup, User
+from .models import (
+    CLASSES,
+    ROLES,
+    USER_ROLES,
+    Absence,
+    Adjustment,
+    Award,
+    Character,
+    Instance,
+    InstanceItem,
+    Item,
+    Raid,
+    Signup,
+    User,
+)
 from .rules import FIELDS, Rules, field_bounds, field_kind, guild_rules, rules_from_form, save_guild_rules
 
 router = APIRouter()
@@ -379,8 +393,8 @@ def loot_by_boss(db: Session, instance: Instance) -> list[tuple[str, list[Instan
     groups: dict[str, list[InstanceItem]] = {}
     for row in rows:
         groups.setdefault(row.boss or "Autres", []).append(row)
-    for items in groups.values():
-        items.sort(key=lambda r: (-r.item.quality, r.item.name))
+    for found in groups.values():
+        found.sort(key=lambda r: (-r.item.quality, r.item.name))
     return list(groups.items())
 
 
@@ -535,6 +549,24 @@ def restore_loot(request: Request, slug: str, row_id: int = Form(...), user: Use
         db.commit()
         flash(request, t("Objet remis dans la table."))
     return back(f"/butin/{slug}")
+
+
+@router.get("/objets/{item_id}/fiche")
+def item_tip(request: Request, item_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """La fiche montrée au survol d'un objet : un fragment de page. Seuls les objets déjà connus du site en ont une."""
+    item = db.get(Item, item_id)
+    if not item:
+        raise HTTPException(404, t("Objet inconnu."))
+    items.refresh(db, item)
+    sources = db.scalars(select(InstanceItem).where(InstanceItem.item_id == item_id, InstanceItem.hidden.isnot(True))
+                         .options(selectinload(InstanceItem.instance)).limit(4)).all()
+    awards = db.scalars(select(Award).join(Award.raid).where(Award.item_id == item_id).order_by(Raid.starts_at.desc())
+                        .limit(5).options(selectinload(Award.character), selectinload(Award.raid))).all()
+    waiting = request.session.get("flash")  # une requête de fond ne consomme pas un message destiné à la page
+    response = render(request, "item_tip.html", user, item=item, tip=items.describe(item), sources=sources, awards=awards)
+    if waiting:
+        request.session["flash"] = waiting
+    return response
 
 
 # ---------- Historique ----------

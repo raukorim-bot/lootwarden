@@ -298,6 +298,8 @@
   </div>
 </div>
 
+{% if raid.awards %}{% include "_raid_loot.html" %}{% endif %}
+
 {# La barre des réserves ne colle au bas de l'écran que pendant qu'on parcourt la table de butin #}
 <div class="loot-zone">
 <div class="panel" id="butin">

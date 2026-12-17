@@ -116,7 +116,8 @@ depuis la page du raid.
 
 Après le raid, le chemin inverse : l'export de butin de Gargul (`/gl export`) se colle dans « Importer le butin de
 Gargul » sur la page du raid. Tous ses formats sont lus (That's My BiS, DFT, personnalisé, JSON) ; un aperçu montre
-ce qui sera enregistré avant toute écriture, et recoller le même export ne crée pas de doublon.
+ce qui sera enregistré et se corrige ligne par ligne (gagnant, type, objet à ignorer). Recoller le même export ne crée
+pas de doublon.
 
 ### Sans réserve : MS > OS +1
 
@@ -232,8 +233,8 @@ Aucun programme de plus à faire tourner : Discord envoie chaque clic au site, q
   pour entamer une connexion. Un programme qui n'exécute pas le JavaScript ne passe pas (`ANTIBOT=false`
   pour couper). Le `robots.txt` n'ouvre aux moteurs que l'accueil et la page d'information.
 - Chaque formulaire porte un jeton anti-CSRF ; les pages ne sont jamais mises en cache ; aucun script tiers
-  n'est chargé par défaut (`FOREVERDB_TOOLTIPS=true` active les infobulles de foreverdb.net, un script
-  exécuté dans les pages du site).
+  n'est chargé par défaut (`FOREVERDB_TOOLTIPS=true` remplace les fiches d'objet du site par les infobulles
+  de foreverdb.net, un script exécuté dans les pages du site).
 - Le conteneur tourne sans privilège, en lecture seule.
 - L'armurerie ne prouve pas qu'un personnage appartient au joueur qui le déclare : en cas de litige, un
   administrateur transfère le personnage.

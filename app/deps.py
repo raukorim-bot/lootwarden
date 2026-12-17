@@ -32,10 +32,13 @@ templates.env.filters["dt"] = _dt
 
 def _item_link(item) -> Markup:
     icon = ""
+    # Fiche au survol, sauf si le script de foreverdb.net s'en charge déjà.
+    tip = "" if get_settings().foreverdb_tooltips else Markup(' data-tip="{}"').format(item.id)
     if item.icon.startswith("https://"):
         icon = Markup('<img src="{}" alt="" loading="lazy">').format(item.icon)
-    return Markup('<a class="item q{}" href="https://foreverdb.net/item/{}" target="_blank" rel="noopener">{}{}</a>').format(
-        item.quality, item.id, icon, item.name)
+    return Markup(
+        '<a class="item q{}"{} href="https://foreverdb.net/item/{}" target="_blank" rel="noopener">{}{}</a>'
+    ).format(item.quality, tip, item.id, icon, item.name)
 
 
 def _char(c) -> Markup:

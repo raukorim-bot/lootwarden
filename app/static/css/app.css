@@ -495,3 +495,15 @@ button.cal-dow:hover { border-color: var(--gold); color: var(--gold2); }
 .cal-raid.s-done { background: var(--panel2); border-left-color: var(--muted); border-left-style: solid; color: var(--muted); }
 .cal-raid .me-mark { font-weight: 800; }
 .cal-raid.me-in .me-mark { color: var(--ok); } .cal-raid.me-maybe .me-mark { color: var(--warn); } .cal-raid.me-out .me-mark { color: var(--err); }
+/* Fiche d'un objet au survol */
+.item-tip { position: fixed; z-index: 60; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 12px 14px; font-size: .88rem;
+  line-height: 1.45; background: #0a0d16; border: 1px solid #55617f; border-radius: 10px; box-shadow: 0 14px 40px #000c; pointer-events: none; }
+.item-tip[hidden] { display: none; }
+.tip-head { display: flex; align-items: center; gap: 10px; font-size: 1rem; margin-bottom: 4px; }
+.tip-head img { width: 34px; height: 34px; border-radius: 5px; border: 1px solid #000; }
+.tip-level { color: var(--gold2); } .tip-two { display: flex; justify-content: space-between; gap: 24px; }
+.tip-effect { color: #4be36a; margin-top: 4px; }
+.tip-guild { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.tip-foot { margin-top: 8px; color: var(--muted); font-size: .72rem; }
+/* Import Gargul : une ligne à compléter se voit */
+.import .tofix td { background: #3a2a1055; } .import select { max-width: 210px; padding: 5px 8px; }

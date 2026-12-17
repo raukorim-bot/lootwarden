@@ -7,7 +7,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import external
+from . import external, items
 from .config import get_settings
 from .db import session_factory
 from .i18n import t
@@ -164,6 +164,7 @@ def start_background_sync(stop: threading.Event) -> threading.Thread | None:
         while not stop.wait(5):
             try:
                 sync_all()
+                items.fill_sheets(stop)
             except Exception:
                 log.exception("synchronisation du butin")
             if stop.wait(settings.loot_sync_hours * 3600):
