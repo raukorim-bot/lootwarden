@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     reminder_hours: float = 24
     # Heures avant le début du raid où les « Peut-être » sont relancés pour dire s'ils viennent (0 = pas de relance).
     maybe_reminder_hours: float = 48
+    # Heures après le début d'un raid où le bot retire son annonce du salon (0 = elle reste).
+    announcement_keep_hours: float = 24
     # Bot Discord : jeton du bot, clé publique de l'application (signature des interactions), salon des annonces.
     discord_bot_token: str = ""
     discord_public_key: str = ""

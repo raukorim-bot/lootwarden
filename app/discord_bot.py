@@ -8,10 +8,12 @@ Sans DISCORD_BOT_TOKEN et DISCORD_PUBLIC_KEY, rien de tout cela n'est actif.
 import logging
 import threading
 import time
+from datetime import timedelta
 
 import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from sqlalchemy import select
 
 from .config import get_settings
 from .i18n import language, t
@@ -430,8 +432,8 @@ def publish(raid_id: int) -> None:
         _queued.discard(raid_id)
         pid = db.get(Raid, raid_id)
         raid = services.load_raid(db, pid.public_id) if pid else None
-        if not raid:
-            return
+        if not raid or expired(raid):
+            return  # raid passé : son annonce est retirée (ou va l'être), on ne la remet pas dans le salon
         message = announcement(raid)
         if raid.discord_message_id:
             r = api_retry("PATCH", f"/channels/{raid.discord_channel_id}/messages/{raid.discord_message_id}", message)
@@ -488,8 +490,57 @@ def _publish_queued(raid_id: int) -> None:
         _queued.discard(raid_id)  # même si tout a échoué : la prochaine demande doit pouvoir repartir
 
 
-def unpublish(channel_id: str, message_id: str) -> None:
-    api("DELETE", f"/channels/{channel_id}/messages/{message_id}")
+def unpublish(channel_id: str, message_id: str | None, notes: str | None = None) -> None:
+    for one in [message_id, *(notes or "").split(",")]:
+        if one:
+            api("DELETE", f"/channels/{channel_id}/messages/{one}")
+
+
+def expired(raid: Raid) -> bool:
+    """Vrai quand le raid est assez loin derrière nous pour que son annonce quitte le salon."""
+    from .deps import now_local
+    hours = get_settings().announcement_keep_hours
+    return hours > 0 and raid.starts_at + timedelta(hours=hours) <= now_local()
+
+
+def post_note(raid_id: int, payload: dict) -> None:
+    """Poste dans le salon un message lié au raid et le retient, pour le retirer avec l'annonce."""
+    from .db import session_factory
+    r = api("POST", f"/channels/{get_settings().discord_channel_id}/messages", payload)
+    if r is None or r.status_code >= 300:
+        return
+    with session_factory()() as db:
+        raid = db.get(Raid, raid_id)
+        if raid:
+            raid.discord_channel_id = raid.discord_channel_id or get_settings().discord_channel_id
+            raid.discord_notes = ",".join([*filter(None, (raid.discord_notes or "").split(",")), str(r.json()["id"])])[-400:]
+            db.commit()
+
+
+def tidy() -> int:
+    """Retire du salon les annonces des raids passés, et leurs messages de roster. Rend le nombre de raids rangés.
+
+    Un message déjà supprimé à la main (404) est oublié ; tout autre échec sera retenté au passage suivant."""
+    from .db import session_factory
+    if not ready() or get_settings().announcement_keep_hours <= 0:
+        return 0
+    done = 0
+    with session_factory()() as db:
+        posted = db.scalars(select(Raid).where(Raid.discord_message_id.isnot(None) | Raid.discord_notes.isnot(None))).all()
+        for raid in posted:
+            if not expired(raid) or not raid.discord_channel_id:
+                continue
+            left = []
+            for one in filter(None, [raid.discord_message_id, *(raid.discord_notes or "").split(",")]):
+                r = api_retry("DELETE", f"/channels/{raid.discord_channel_id}/messages/{one}")
+                if r is None or (r.status_code >= 300 and r.status_code != 404):
+                    left.append(one)
+            if raid.discord_message_id not in left:
+                raid.discord_message_id = None
+            raid.discord_notes = ",".join(i for i in left if i != raid.discord_message_id) or None
+            db.commit()
+            done += not left
+    return done
 
 
 def remind_maybe(raid_id: int) -> None:

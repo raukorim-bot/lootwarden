@@ -48,6 +48,7 @@ Created at <https://discord.com/developers/applications>. Step-by-step instructi
 | `REMINDER_HOURS` | hours before reserves close when the reminder goes out, once per raid (`0`: none) |
 | `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | the bot: buttons under the announcement and slash commands |
 | `DISCORD_CHANNEL_ID` | channel where the bot posts raid announcements |
+| `ANNOUNCEMENT_KEEP_HOURS` | hours after a raid starts when the bot removes its announcement and its roster message from the channel (`24`; `0`: keep them). The loot summary stays. |
 
 ## Battle.net (character lookup)
 

@@ -58,6 +58,15 @@ def dispatch(message: dict) -> None:
         threading.Thread(target=_post, args=(message,), daemon=True).start()
 
 
+def dispatch_for(raid: Raid, message: dict) -> None:
+    """Comme `dispatch`, pour un message qui ne vaut que jusqu'au raid : posté par le bot, il partira avec l'annonce."""
+    from . import discord_bot
+    if not webhook_enabled() and discord_bot.can_announce():
+        discord_bot.later(discord_bot.post_note, raid.id, message)
+    else:
+        dispatch(message)
+
+
 def raid_announced(raid: Raid) -> None:
     """Raid créé : annonce à boutons si le bot est là, simple message par webhook sinon."""
     from . import discord_bot
@@ -265,8 +274,7 @@ def close_due_signups(db: Session, now) -> int:
 
 def start_reminder_loop(stop: threading.Event) -> threading.Thread | None:
     from . import discord_bot
-    settings = get_settings()
-    if not (enabled() or discord_bot.ready()) or (settings.reminder_hours <= 0 and settings.maybe_reminder_hours <= 0):
+    if not (enabled() or discord_bot.ready()):
         return None
     from .db import session_factory
     from .deps import now_local
@@ -277,6 +285,7 @@ def start_reminder_loop(stop: threading.Event) -> threading.Thread | None:
                 with session_factory()() as db:
                     close_due_signups(db, now_local())
                     send_due_reminders(db, now_local())
+                discord_bot.tidy()
             except Exception:
                 log.exception("rappels Discord")
 

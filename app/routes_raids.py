@@ -266,7 +266,7 @@ def roster_lock(request: Request, pid: str, rest: str = Form("confirmed"), user:
     count = services.lock_roster(db, raid, rest)
     audit(db, user, "raid.roster", t("{raid} : roster bouclé", raid=raid.title))
     db.commit()
-    notify.dispatch(notify.roster_locked(raid))
+    notify.dispatch_for(raid, notify.roster_locked(raid))
     notify.raid_touched(raid)
     discord_bot.later(discord_bot.tell_decisions, raid.id)
     flash(request, t("Roster bouclé : {confirmed} pris, {bench} remplaçant(s), {out} non pris.",
@@ -335,10 +335,10 @@ def raid_delete(request: Request, pid: str, user: User = Depends(officer), db: S
         flash(request, t("Ce raid a des attributions : retirez-les avant de le supprimer."), "err")
         return back(f"/raids/{pid}")
     audit(db, user, "raid.suppression", raid.title)
-    posted = (raid.discord_channel_id, raid.discord_message_id)
+    posted = (raid.discord_channel_id, raid.discord_message_id, raid.discord_notes)
     db.delete(raid)
     db.commit()
-    if all(posted) and discord_bot.ready():
+    if posted[0] and any(posted[1:]) and discord_bot.ready():
         discord_bot.later(discord_bot.unpublish, *posted)
     flash(request, t("Raid supprimé."))
     return back("/raids")

@@ -231,3 +231,60 @@ def test_a_refused_update_is_retried_and_a_burst_of_changes_makes_one_update(wor
     assert calls == ["PATCH"] * 4  # freiné, réseau coupé, panne : le quatrième essai passe
     discord_bot.publish_soon(raid.id)  # la suivante repart
     assert len(waiting) == 1
+
+
+# ---------- Le salon se range tout seul ----------
+
+def test_past_announcements_leave_the_channel_the_next_day(world, monkeypatch):
+    from datetime import timedelta
+
+    from app.config import get_settings
+    from app.deps import now_local
+    settings = get_settings()
+    monkeypatch.setattr(settings, "discord_bot_token", "x")
+    monkeypatch.setattr(settings, "discord_public_key", "00" * 32)
+    monkeypatch.setattr(settings, "discord_channel_id", "55")
+    monkeypatch.setattr(settings, "discord_client_id", "1")
+    monkeypatch.setattr(discord_bot, "later", lambda function, *args: function(*args))
+    calls, answers = [], {}
+
+    def api(method, path, payload=None):
+        calls.append((method, path))
+        return _Answer(answers.get(method, 200), {"id": str(700 + len(calls))})
+
+    monkeypatch.setattr(discord_bot, "api", api)
+    monkeypatch.setattr(discord_bot, "api_retry", api)
+    assert discord_bot.can_announce()
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Alice", [1])
+    world.admin.post(f"/raids/{pid}/roster/boucler", {"rest": "confirmed"})
+    raid = world.raid(pid)
+    announce, note = raid.discord_message_id, raid.discord_notes
+    assert announce and note and "," not in note
+
+    assert discord_bot.tidy() == 0  # raid à venir : rien ne bouge
+    raid.starts_at = now_local() - timedelta(hours=23)
+    world.session.commit()
+    assert discord_bot.tidy() == 0  # pas encore le lendemain
+    raid.starts_at = now_local() - timedelta(hours=25)
+    world.session.commit()
+    calls.clear()
+    answers["DELETE"] = 403  # Discord refuse : on garde la trace pour réessayer
+    assert discord_bot.tidy() == 0 and world.raid(pid).discord_message_id == announce
+    answers["DELETE"] = 404  # déjà retiré à la main : c'est réglé
+    calls.clear()
+    assert discord_bot.tidy() == 1
+    assert sorted(calls) == sorted([("DELETE", f"/channels/55/messages/{announce}"), ("DELETE", f"/channels/55/messages/{note}")])
+    raid = world.raid(pid)
+    assert raid.discord_message_id is None and raid.discord_notes is None
+
+    calls.clear()
+    world.players["Bob"].post(f"/raids/{pid}/inscription", {"character_id": world.char("Bob").id, "status": "declined"})
+    world.admin.post(f"/raids/{pid}/statut", {"status": "done"})
+    assert calls == [("POST", "/channels/55/messages")]  # le bilan du raid, qui reste dans le salon
+    calls.clear()
+    discord_bot.publish(raid.id)
+    assert discord_bot.tidy() == 0 and calls == []  # une annonce retirée ne revient pas
+    monkeypatch.setattr(settings, "announcement_keep_hours", 0)
+    discord_bot.publish(raid.id)
+    assert [m for m, _ in calls] == ["POST"]  # réglage à 0 : les annonces restent

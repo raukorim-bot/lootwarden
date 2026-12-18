@@ -168,6 +168,8 @@ class Raid(Base):
     # Annonce du raid publiée par le bot Discord (mise à jour à chaque inscription).
     discord_channel_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     discord_message_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Messages du bot liés à ce raid (roster bouclé), séparés par des virgules : retirés avec l'annonce.
+    discord_notes: Mapped[str | None] = mapped_column(String(400), nullable=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     instance: Mapped[Instance] = relationship()
