@@ -32,7 +32,9 @@ Discord. There is nothing more to run: Discord sends each click to your website,
 
 1. Tab **Bot** → *Reset Token* → `DISCORD_BOT_TOKEN`.
 2. Tab **General Information** → *Public Key* → `DISCORD_PUBLIC_KEY`.
-3. `DISCORD_CHANNEL_ID`: the announcements channel (right-click the channel → *Copy Channel ID*).
+3. Optional — `DISCORD_CHANNEL_ID`: the announcements channel (right-click the channel → *Copy Channel ID*).
+   You can leave it empty and tick the channels on the website instead: see
+   [Announcement channels](#announcement-channels).
 4. Restart the app (`docker compose up -d`).
 5. Tab **General Information** → *Interactions Endpoint URL*: `PUBLIC_URL/discord/interactions` → *Save*.
    Discord tests the address when you save: the site must already be running with the public key.
@@ -43,6 +45,31 @@ Discord. There is nothing more to run: Discord sends each click to your website,
 
 The Admin page turns green for *Discord bot (commands and buttons)* when everything is in place. At start-up the bot also uploads the
 class and specialization icons as application emojis (fetched from Blizzard's image server).
+
+### Announcement channels
+
+You do not have to list the channels by hand: the bot reads the channels of your server (`DISCORD_GUILD_ID`) and
+works out where it may post (*View Channel*, *Send Messages*, *Embed Links*).
+
+- On the website, **Admin** → *Rules* → *Discord announcement channels*: tick the channels that receive raid
+  announcements (one per roster, for example) and mark one as **default**. Any officer can do it; nothing to
+  restart.
+- A channel is missing from the list? Give the bot access to it in Discord, then click *Read the channels from
+  Discord again* (the list is otherwise kept for ten minutes).
+- With two channels or more, the raid form (single raid, raids created from the calendar, *Edit the raid*) shows a
+  **Discord channel for the announcement** list. The default channel is selected first, and used when nothing is
+  chosen.
+- The announcement, the reminder, the lock, the finalized roster and the summary of a raid all go to its channel.
+  A duplicated raid keeps the channel of the original.
+- Changing the channel of a raid removes its announcement from the old channel and posts it in the new one.
+- **Admin** → *Send a test message on Discord* posts in every ticked channel and names the ones the bot cannot
+  write in.
+
+`DISCORD_CHANNEL_ID` (one ID, or several separated by commas) still works: it is used as long as no channel is
+ticked on the website, and it is what the list offers when the bot cannot read the server's channels.
+
+With a webhook configured, plain messages still go through the webhook, so to its single channel: leave
+`DISCORD_WEBHOOK_URL` empty if every message of a raid must follow its channel.
 
 Keep the webhook configured as well if you like: the announcement goes through the bot, plain messages
 (lock, roster, summary) through the webhook — nothing is posted twice.
@@ -85,5 +112,5 @@ back to the site and to the announcement (commands and buttons only work on the 
 | *Discord refuses* when registering commands | the bot is not on the server, or was invited without `applications.commands` |
 | Discord rejects the Interactions Endpoint URL | wrong `DISCORD_PUBLIC_KEY`, or the app was not restarted |
 | Commands show but never answer | the Interactions Endpoint URL is not set |
-| No announcement when a raid is created | the bot cannot see or write in `DISCORD_CHANNEL_ID` (*Missing Access*) |
+| No announcement when a raid is created | no channel is ticked in *Rules* (and `DISCORD_CHANNEL_ID` is empty), or the bot cannot see or write in the raid's channel (*Missing Access*) |
 | Commands still in the old language | click *Register the bot commands* again after changing `LANGUAGE` |

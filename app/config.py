@@ -44,9 +44,10 @@ class Settings(BaseSettings):
     maybe_reminder_hours: float = 48
     # Heures après le début d'un raid où le bot retire son annonce du salon (0 = elle reste).
     announcement_keep_hours: float = 24
-    # Bot Discord : jeton du bot, clé publique de l'application (signature des interactions), salon des annonces.
+    # Bot Discord : jeton du bot, clé publique de l'application (signature des interactions), salons des annonces.
     discord_bot_token: str = ""
     discord_public_key: str = ""
+    # Un ou plusieurs salons, séparés par des virgules : chaque raid choisit le sien, le premier sert par défaut.
     discord_channel_id: str = ""
 
     blizzard_client_id: str = ""
@@ -85,6 +86,15 @@ class Settings(BaseSettings):
     @property
     def admin_ids(self) -> set[str]:
         return self._ids(self.admin_discord_ids)
+
+    @property
+    def channel_ids(self) -> list[str]:
+        """Salons d'annonce du bot, dans l'ordre du réglage et sans doublon : le premier sert par défaut."""
+        found = []
+        for part in self.discord_channel_id.replace(";", ",").split(","):
+            if part.strip().isdigit() and part.strip() not in found:
+                found.append(part.strip())
+        return found
 
     @property
     def is_local(self) -> bool:

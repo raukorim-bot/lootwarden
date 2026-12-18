@@ -165,7 +165,8 @@ class Raid(Base):
     maybe_reminded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Roster bouclé par un officier : pris, remplaçants et non pris sont arrêtés, plus d'inscription libre.
     roster_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # Annonce du raid publiée par le bot Discord (mise à jour à chaque inscription).
+    # Annonce du raid publiée par le bot Discord (mise à jour à chaque inscription). Le salon est celui choisi
+    # pour ce raid ; vide tant que rien n'est publié = le premier salon de DISCORD_CHANNEL_ID.
     discord_channel_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     discord_message_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # Messages du bot liés à ce raid (roster bouclé), séparés par des virgules : retirés avec l'annonce.

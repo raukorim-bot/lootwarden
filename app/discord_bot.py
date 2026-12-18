@@ -43,8 +43,163 @@ def ready() -> bool:
 
 
 def can_announce() -> bool:
-    """Le bot peut publier l'annonce d'un raid dans le salon."""
-    return ready() and get_settings().discord_channel_id.isdigit()
+    """Le bot peut publier l'annonce d'un raid dans un salon."""
+    return ready() and bool(channels())
+
+
+# ---------- Salons d'annonce ----------
+
+CHANNELS_KEY = "discord_channels"  # réglage du site (table `settings`) : {"ids": [salons cochés], "default": salon}
+VIEW_CHANNEL, SEND_MESSAGES, EMBED_LINKS, ADMINISTRATOR = 0x400, 0x800, 0x4000, 0x8
+_channel_cache: dict = {}  # {"at", "directory", "labels"} : ce que Discord dit des salons, gardé dix minutes
+
+
+def _stored() -> dict:
+    from .db import session_factory
+    from .models import Setting
+    with session_factory()() as db:
+        row = db.get(Setting, CHANNELS_KEY)
+        return dict(row.value) if row and isinstance(row.value, dict) else {}
+
+
+def channels() -> list[str]:
+    """Les salons d'annonce : ceux cochés par un officier dans les réglages du site ; tant que rien n'y est coché,
+    ceux de DISCORD_CHANNEL_ID."""
+    picked = [str(i) for i in _stored().get("ids") or [] if str(i).isdigit()]
+    return picked or get_settings().channel_ids
+
+
+def default_channel() -> str:
+    """Le salon par défaut : celui choisi dans les réglages s'il est toujours un salon d'annonce, sinon le premier.
+    Vide si le bot n'a aucun salon."""
+    stored = _stored()
+    known = [str(i) for i in stored.get("ids") or [] if str(i).isdigit()] or get_settings().channel_ids
+    chosen = stored.get("default")
+    return chosen if chosen in known else known[0] if known else ""
+
+
+def channel_of(raid: Raid | None) -> str:
+    """Le salon d'un raid : celui choisi pour lui (ou celui où son annonce vit déjà), sinon le salon par défaut."""
+    own = raid.discord_channel_id if raid is not None else None
+    if own and (raid.discord_message_id or raid.discord_notes or own in channels()):
+        return own
+    return default_channel()
+
+
+def discover() -> dict[str, dict] | None:
+    """Les salons textuels du serveur de la guilde, lus chez Discord dans l'ordre où il les affiche :
+    identifiant -> {"id", "name", "category", "ok"}. `ok` : le bot peut y voir le salon, écrire et intégrer des liens
+    (vrai aussi quand ses rôles n'ont pas pu être lus : le message de test tranchera). None si la liste est illisible
+    (pas de DISCORD_GUILD_ID, bot absent du serveur, Discord muet)."""
+    s = get_settings()
+    guild, me = s.discord_guild_id, s.discord_client_id  # (l'identifiant du bot est celui de l'application)
+    if not ready() or not guild:
+        return None
+
+    def read(path: str):
+        r = api("GET", path)
+        return r.json() if r is not None and r.status_code < 300 else None
+
+    listed = read(f"/guilds/{guild}/channels")
+    if not isinstance(listed, list):
+        return None
+    roles, member = read(f"/guilds/{guild}/roles"), read(f"/guilds/{guild}/members/{me}")
+    known = isinstance(roles, list) and isinstance(member, dict)
+    mine, base = set(), 0
+    if known:
+        mine = {str(r) for r in member.get("roles") or []}
+        rights = {str(r.get("id")): int(r.get("permissions") or 0) for r in roles}
+        base = rights.get(guild, 0)  # le rôle @everyone porte l'identifiant du serveur
+        for role in mine:
+            base |= rights.get(role, 0)
+    needed = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS
+    categories = {str(c.get("id")): c for c in listed if c.get("type") == 4}
+    found = []
+    for c in listed:
+        if c.get("type") not in (0, 5):  # salons textuels et salons d'annonces
+            continue
+        ok = True
+        if known and not base & ADMINISTRATOR:
+            # Exceptions du salon, dans l'ordre de Discord : @everyone, puis les rôles du bot, puis le bot lui-même.
+            rules = {str(o.get("id")): (int(o.get("allow") or 0), int(o.get("deny") or 0))
+                     for o in c.get("permission_overwrites") or []}
+            allow, deny = rules.get(guild, (0, 0))
+            rights_here = base & ~deny | allow
+            allow = deny = 0
+            for role in mine:
+                allow |= rules.get(role, (0, 0))[0]
+                deny |= rules.get(role, (0, 0))[1]
+            rights_here = rights_here & ~deny | allow
+            allow, deny = rules.get(me, (0, 0))
+            rights_here = rights_here & ~deny | allow
+            ok = rights_here & needed == needed
+        category = categories.get(str(c.get("parent_id")), {})
+        found.append(((category.get("position", -1), c.get("position", 0)),
+                      {"id": str(c.get("id")), "name": str(c.get("name") or ""), "category": str(category.get("name") or ""),
+                       "ok": ok}))
+    return {one["id"]: one for _, one in sorted(found, key=lambda pair: pair[0])}
+
+
+def directory(refresh: bool = False) -> dict[str, dict]:
+    """`discover()`, gardé dix minutes. Vide quand la liste des salons n'a pas pu être lue."""
+    if refresh or "directory" not in _channel_cache or time.time() - _channel_cache.get("at", 0) > 600:
+        _channel_cache.clear()
+        _channel_cache.update(at=time.time(), directory=discover() or {}, labels={})
+    return _channel_cache["directory"]
+
+
+def _lookup(channel_id: str) -> tuple[str, bool]:
+    """Le nom d'un salon (« #raids ») et s'il est visible du bot. Un salon invisible garde son numéro."""
+    listed = directory().get(channel_id)
+    if listed:
+        return f"#{listed['name']}", listed["ok"]
+    labels = _channel_cache["labels"]
+    if channel_id not in labels:  # hors de la liste du serveur (ou liste illisible) : on demande ce salon-là
+        r = api("GET", f"/channels/{channel_id}")
+        data = r.json() if r is not None and r.status_code < 300 else {}
+        name = data.get("name") if isinstance(data, dict) else None
+        labels[channel_id] = (f"#{name}", True) if name else (t("Salon {id} (invisible pour le bot)", id=channel_id), False)
+    return labels[channel_id]
+
+
+def channel_label(channel_id: str) -> str:
+    return _lookup(channel_id)[0]
+
+
+def channel_choices() -> dict[str, str]:
+    """Les salons proposés à la création d'un raid : identifiant -> « #nom ». Vide s'il n'y a pas de choix à faire
+    (un seul salon d'annonce, ou bot absent)."""
+    ids = channels() if ready() else []
+    return {one: channel_label(one) for one in ids} if len(ids) > 1 else {}
+
+
+def channel_rows(refresh: bool = False) -> list[dict]:
+    """Ce que la page des réglages propose de cocher : les salons du serveur où le bot peut écrire, et ceux déjà
+    retenus (même devenus inaccessibles). Chaque ligne : {"id", "label", "category", "ok", "picked"}."""
+    listed, picked = directory(refresh), channels()
+    rows = [{"id": c["id"], "label": f"#{c['name']}", "category": c["category"], "ok": c["ok"], "picked": c["id"] in picked}
+            for c in listed.values() if c["ok"] or c["id"] in picked]
+    for one in picked:
+        if one not in listed:
+            label, ok = _lookup(one)
+            rows.append({"id": one, "label": label, "category": "", "ok": ok, "picked": True})
+    return rows
+
+
+def save_channels(db, ids: list[str], default: str) -> list[str]:
+    """Retient les salons d'annonce cochés et celui par défaut (sans valider la transaction). Seuls passent les
+    salons du serveur où le bot peut écrire, et ceux déjà retenus ou déclarés dans DISCORD_CHANNEL_ID. Rend les salons retenus ;
+    aucun = retour à DISCORD_CHANNEL_ID."""
+    from .models import Setting
+    allowed = [*(one for one, c in directory().items() if c["ok"]), *channels(), *get_settings().channel_ids]
+    kept = [one for one in dict.fromkeys(allowed) if one in ids]
+    value = {"ids": kept, "default": default if default in kept else ""}
+    row = db.get(Setting, CHANNELS_KEY)
+    if row:
+        row.value = value
+    else:
+        db.add(Setting(key=CHANNELS_KEY, value=value))
+    return kept
 
 
 def verify(signature: str, timestamp: str, body: bytes) -> bool:
@@ -123,8 +278,9 @@ def dm(discord_id: str, content: str, components: list | None = None) -> bool:
     return sent is not None and sent.status_code < 300
 
 
-def post_channel(payload: dict) -> bool:
-    r = api("POST", f"/channels/{get_settings().discord_channel_id}/messages", payload)
+def post_channel(payload: dict, channel_id: str = "") -> bool:
+    """Poste dans un salon d'annonce ; sans précision, dans le salon par défaut."""
+    r = api("POST", f"/channels/{channel_id or channel_of(None)}/messages", payload)
     return r is not None and r.status_code < 300
 
 
@@ -443,10 +599,12 @@ def publish(raid_id: int) -> None:
                     log.error("Annonce du raid %s non mise à jour (%s)", raid.public_id,
                               r.status_code if r is not None else "réseau")
                 return
-        r = api_retry("POST", f"/channels/{get_settings().discord_channel_id}/messages", message)
+            raid.discord_message_id = None  # annonce supprimée à la main : on la repose dans le salon du raid
+        channel = channel_of(raid)
+        r = api_retry("POST", f"/channels/{channel}/messages", message)
         _note_trouble(r)
         if r is not None and r.status_code < 300:
-            raid.discord_channel_id = get_settings().discord_channel_id
+            raid.discord_channel_id = channel
             raid.discord_message_id = str(r.json()["id"])
             db.commit()
 
@@ -504,15 +662,16 @@ def expired(raid: Raid) -> bool:
 
 
 def post_note(raid_id: int, payload: dict) -> None:
-    """Poste dans le salon un message lié au raid et le retient, pour le retirer avec l'annonce."""
+    """Poste dans le salon du raid un message lié à lui et le retient, pour le retirer avec l'annonce."""
     from .db import session_factory
-    r = api("POST", f"/channels/{get_settings().discord_channel_id}/messages", payload)
-    if r is None or r.status_code >= 300:
-        return
     with session_factory()() as db:
         raid = db.get(Raid, raid_id)
-        if raid:
-            raid.discord_channel_id = raid.discord_channel_id or get_settings().discord_channel_id
+        if not raid:
+            return
+        channel = channel_of(raid)
+        r = api("POST", f"/channels/{channel}/messages", payload)
+        if r is not None and r.status_code < 300:
+            raid.discord_channel_id = channel
             raid.discord_notes = ",".join([*filter(None, (raid.discord_notes or "").split(",")), str(r.json()["id"])])[-400:]
             db.commit()
 
@@ -575,7 +734,7 @@ def remind_maybe(raid_id: int) -> None:
             notify._post(notify.payload(t("❔ **{raid}** ({when}) : {names}, vous êtes en « Peut-être ». Dites si vous "
                                           "venez ou non, sinon vous passez après les inscrits fermes.\n{url}",
                                           raid=notify._clean(raid.title), when=notify._when(raid.starts_at), names=names,
-                                          url=notify.raid_url(raid)), ids))
+                                          url=notify.raid_url(raid)), ids), channel_of(raid))
 
 
 DECISIONS = ("confirmed", "bench", "out")
@@ -664,4 +823,4 @@ def remind(raid_id: int) -> None:
         if names:
             lines.append(t("Il manque aussi celles de : {names}", names=names))
         lines.append(notify.raid_url(raid))
-        notify._post(notify.payload("\n".join(lines), ids))
+        notify._post(notify.payload("\n".join(lines), ids), channel_of(raid))

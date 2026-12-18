@@ -19,14 +19,14 @@ def sent(monkeypatch):
     """Active le webhook et capture ce qui partirait vers Discord."""
     monkeypatch.setattr(get_settings(), "discord_webhook_url", HOOK)
     messages = []
-    monkeypatch.setattr(notify, "dispatch", lambda message: messages.append(message) if notify.enabled() else None)
-    monkeypatch.setattr(notify, "_post", lambda message: messages.append(message) or True)
+    monkeypatch.setattr(notify, "dispatch", lambda message, raid=None: messages.append(message) if notify.enabled() else None)
+    monkeypatch.setattr(notify, "_post", lambda message, channel="": messages.append(message) or True)
     return messages
 
 
 def test_nothing_is_sent_without_a_webhook(world, monkeypatch):
     posted = []
-    monkeypatch.setattr(notify, "_post", lambda message: posted.append(message))
+    monkeypatch.setattr(notify, "_post", lambda message, channel="": posted.append(message))
     pid = world.new_raid(W1)
     world.finish(pid)
     assert posted == [] and not notify.enabled()

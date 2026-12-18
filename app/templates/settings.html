@@ -19,4 +19,27 @@
     </div>
   </div>
 </form>
+{% if channel_rows is not none %}
+<div class="panel" id="salon" style="max-width:640px;margin-top:20px">
+  <h2>{{ _("Salons Discord des annonces") }}</h2>
+  <p class="muted small">{{ _("Le bot liste ici les salons du serveur où il peut écrire. Cochez ceux qui reçoivent les annonces de raid : chaque raid choisit ensuite le sien, et le salon par défaut est proposé d'office.") }}</p>
+  {% if channel_rows %}
+  <form method="post" action="/reglages/salons">{{ csrf_field() }}
+    <table>
+      {% for c in channel_rows %}
+      <tr><td><label class="check" style="margin:0"><input type="checkbox" name="channels" value="{{ c.id }}" {{ 'checked' if c.picked }}> {{ c.label }}</label>
+          {% if c.category %}<span class="muted small">{{ c.category }}</span>{% endif %}
+          {% if not c.ok %}<span class="tag locked">{{ _("le bot ne peut pas y écrire") }}</span>{% endif %}</td>
+        <td class="right nowrap"><label class="check" style="margin:0"><input type="radio" name="default" value="{{ c.id }}" {{ 'checked' if c.id == default_channel }}> {{ _("par défaut") }}</label></td></tr>
+      {% endfor %}
+    </table>
+    <div class="actions" style="margin-top:12px"><button class="btn">{{ _("Enregistrer les salons") }}</button>
+      <a class="btn ghost" href="/reglages?relire=1#salon">{{ _("Relire les salons sur Discord") }}</a></div>
+  </form>
+  {% else %}<p class="muted">{{ _("Aucun salon où le bot peut écrire. Donnez-lui, dans un salon : voir le salon, envoyer des messages, intégrer des liens.") }}</p>
+  <a class="btn ghost" href="/reglages?relire=1#salon">{{ _("Relire les salons sur Discord") }}</a>{% endif %}
+  {% if not discovered %}<p class="muted small" style="margin-top:10px">{{ _("Le bot n'a pas pu lire la liste des salons du serveur (DISCORD_GUILD_ID absent, ou bot pas invité sur le serveur) : seuls les salons de DISCORD_CHANNEL_ID sont proposés.") }}</p>{% endif %}
+  <p class="muted small" style="margin-top:10px">{{ _("Les raids déjà annoncés restent dans leur salon. Un salon manque ? Donnez-y accès au bot dans Discord, puis relisez la liste.") }}</p>
+</div>
+{% endif %}
 {% endblock %}

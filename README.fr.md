@@ -212,7 +212,11 @@ Mise en place, dans l'application Discord déjà créée pour la connexion :
 
 1. Onglet **Bot** : « Reset Token », à mettre dans `DISCORD_BOT_TOKEN`.
 2. Onglet **General Information** : « Public Key », à mettre dans `DISCORD_PUBLIC_KEY`.
-3. `DISCORD_CHANNEL_ID` : l'identifiant du salon des annonces. Relancer le conteneur.
+3. Relancer le conteneur. Les salons d'annonce se cochent ensuite sur le site (page Règles, « Salons Discord des
+   annonces ») : le bot y liste les salons du serveur où il peut écrire, un officier coche ceux qui servent et
+   choisit celui par défaut ; chaque raid choisit le sien à sa création, et son annonce, ses rappels et son bilan
+   y sont publiés. `DISCORD_CHANNEL_ID` (un identifiant, ou plusieurs séparés par des virgules) reste lu tant que
+   rien n'est coché sur le site.
 4. **Interactions Endpoint URL** (même onglet) : `PUBLIC_URL/discord/interactions`. Discord vérifie l'adresse
    au moment d'enregistrer : le site doit déjà tourner avec la clé publique.
 5. Inviter le bot sur le serveur (onglet **OAuth2**, « URL Generator » : cocher `bot` et

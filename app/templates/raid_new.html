@@ -25,6 +25,9 @@
       {% if start %}<div class="help">{{ _("Proposé une semaine après le dernier raid, modifiable.") }}</div>{% endif %}</div>
     <div class="field"><label for="lock_at">{{ _("Fermeture des inscriptions") if ms else _("Verrouillage des réserves") }}</label><input id="lock_at" type="datetime-local" name="lock_at" data-suggest value="{{ lock.strftime('%Y-%m-%dT%H:%M') if lock }}">
       <div class="help">{% if ms %}{{ _("Passé cette heure, les joueurs ne peuvent plus s'inscrire eux-mêmes ; vous pouvez toujours en ajouter.") }}{% else %}{{ _("Proposé trois heures avant le début, modifiable. Passé cette heure, les joueurs ne peuvent plus changer leurs réserves ; un rappel part la veille sur Discord.") }}{% endif %}</div></div>
+    {% if channels %}<div class="field"><label for="channel">{{ _("Salon Discord de l'annonce") }}</label>
+      <select id="channel" name="channel">{% for id, name in channels.items() %}<option value="{{ id }}" {{ 'selected' if id == default_channel }}>{{ name }}</option>{% endfor %}</select>
+      <div class="help">{{ _("L'annonce du raid, ses rappels et son bilan sont publiés dans ce salon.") }} {{ _("Le salon proposé se choisit dans les <a href=\"/reglages#salon\">réglages</a>.") }}</div></div>{% endif %}
     <div class="field"><label for="note">{{ _("Consignes") }}</label><textarea id="note" name="note" maxlength="2000" style="font-family:inherit"></textarea></div>
     <button class="btn gold">{{ _("Créer le raid") }}</button>
     <p class="help muted small" style="margin-top:12px">{{ _("Le raid suit les règles de la guilde ; vous pourrez lui donner des règles propres ensuite.") }}</p>

@@ -596,8 +596,32 @@ def rules_form_context(rules: Rules) -> dict:
 
 
 @router.get("/reglages")
-def settings_page(request: Request, user: User = Depends(officer), db: Session = Depends(get_db)):
-    return render(request, "settings.html", user, **rules_form_context(guild_rules(db)))
+def settings_page(request: Request, relire: str = "", user: User = Depends(officer), db: Session = Depends(get_db)):
+    # Salons Discord : ceux que le bot découvre sur le serveur ; `relire` redemande la liste à Discord sans attendre.
+    rows = discord_bot.channel_rows(refresh=bool(relire)) if discord_bot.ready() else None
+    return render(request, "settings.html", user, channel_rows=rows, default_channel=discord_bot.default_channel(),
+                  discovered=bool(rows is not None and discord_bot.directory()), **rules_form_context(guild_rules(db)))
+
+
+@router.post("/reglages/salons")
+def save_channels(request: Request, channels: list[str] = Form(default=[]), default: str = Form(""),
+                  user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Les salons Discord où le bot annonce les raids, et celui proposé quand on n'en choisit pas d'autre."""
+    if not discord_bot.ready():
+        flash(request, t("Le bot n'est pas configuré (DISCORD_BOT_TOKEN, DISCORD_PUBLIC_KEY)."), "err")
+        return back("/reglages#salon")
+    kept = discord_bot.save_channels(db, channels, default)
+    db.commit()
+    names = ", ".join(discord_bot.channel_label(one) for one in kept)
+    if kept:
+        audit(db, user, "discord.salons", f"{names} ; défaut : {discord_bot.channel_label(discord_bot.default_channel())}")
+        flash(request, t("Salons d'annonce enregistrés : {names}. Par défaut : {default}.", names=names,
+                         default=discord_bot.channel_label(discord_bot.default_channel())))
+    else:
+        audit(db, user, "discord.salons", "aucun")
+        flash(request, t("Aucun salon coché : le bot revient à ceux de DISCORD_CHANNEL_ID, s'il y en a."), "warn")
+    db.commit()
+    return back("/reglages#salon")
 
 
 @router.post("/reglages")

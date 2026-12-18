@@ -207,14 +207,16 @@ def bulk_defaults(db: Session) -> dict:
     if last and last.lock_at:
         hours = round(max(0.0, (last.starts_at - last.lock_at).total_seconds() / 3600), 2)
     hours = int(hours) if hours == int(hours) else hours  # « 3 » plutôt que « 3.0 »
+    from . import discord_bot
     return {"instances": instances, "instance_id": last.instance_id if last else None,
-            "hour": last.starts_at.strftime("%H:%M") if last else "21:00", "lock_hours": hours}
+            "hour": last.starts_at.strftime("%H:%M") if last else "21:00", "lock_hours": hours,
+            "channels": discord_bot.channel_choices(), "default_channel": discord_bot.default_channel()}
 
 
 def create_raids(db: Session, user: User, days: list[date], instance: Instance, hour: time, lock_hours: float | None,
-                 title: str = "", note: str = "") -> tuple[list[Raid], list[date]]:
+                 title: str = "", note: str = "", channel: str | None = None) -> tuple[list[Raid], list[date]]:
     """Crée un raid par jour choisi, à la même heure. Un jour passé, ou qui a déjà un raid sur cette instance, est
-    sauté. Rend (raids créés, jours sautés). Rien n'est annoncé ici."""
+    sauté. Rend (raids créés, jours sautés). Rien n'est annoncé ici. `channel` : le salon Discord de leur annonce."""
     now = now_local()
     created, skipped = [], []
     for day in sorted(set(days))[:BULK_MAX]:
@@ -227,7 +229,8 @@ def create_raids(db: Session, user: User, days: list[date], instance: Instance, 
             continue
         lock = start - timedelta(hours=lock_hours) if lock_hours is not None else None
         raid = Raid(public_id=secrets.token_urlsafe(6), instance_id=instance.id, title=title.strip()[:120] or instance.name,
-                    starts_at=start, lock_at=lock, note=note.strip()[:2000], created_by=user.id)
+                    starts_at=start, lock_at=lock, note=note.strip()[:2000], created_by=user.id,
+                    discord_channel_id=channel)
         db.add(raid)
         created.append(raid)
     db.flush()
@@ -355,7 +358,7 @@ def status_changed(raid: Raid) -> None:
     """Annonce un changement de statut, une fois celui-ci enregistré (l'annonce relit la base)."""
     if raid.status == "locked":
         if not is_ms_os(raid):  # sans réserve, rien à annoncer : l'annonce du raid dit déjà « Raid verrouillé »
-            notify.dispatch(notify.raid_locked(raid))
+            notify.dispatch(notify.raid_locked(raid), raid)
     elif raid.status == "done":
         from sqlalchemy.orm import object_session
 
@@ -365,7 +368,7 @@ def status_changed(raid: Raid) -> None:
         report = insights.raid_report(db, raid, rules) if db else None
         if report and rules.visibility == "officers":
             report["changes"] = []  # bonus réservés aux officiers : rien dans un salon public
-        notify.dispatch(notify.raid_done(raid, report))
+        notify.dispatch(notify.raid_done(raid, report), raid)
     notify.raid_touched(raid)
 
 

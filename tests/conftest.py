@@ -62,6 +62,7 @@ def frozen_clock(monkeypatch):
             monkeypatch.setattr(module, "now_local", fixed)
     from app import discord_bot
     discord_bot._queued.clear()  # aucune mise à jour d'annonce en attente héritée du test précédent
+    discord_bot._channel_cache.clear()  # ni nom de salon lu par un autre faux Discord
 
 
 @pytest.fixture

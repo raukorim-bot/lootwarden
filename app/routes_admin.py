@@ -53,7 +53,8 @@ def admin_home(request: Request, user: User = Depends(officer), db: Session = De
         ("Armurerie Battle.net", settings.blizzard_ready, "BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET"),
         (t("Tables de butin ForeverDB"), bool(settings.foreverdb_api_key), "FOREVERDB_API_KEY"),
         ("Annonces Discord", notify.enabled(),
-         t("DISCORD_WEBHOOK_URL (simple message), ou le bot avec DISCORD_CHANNEL_ID (annonce à boutons)")),
+         t("DISCORD_WEBHOOK_URL (simple message), ou le bot avec un salon d'annonce coché dans Règles, ou donné par "
+           "DISCORD_CHANNEL_ID (annonce à boutons)")),
         ("Bot Discord (commandes et boutons)", discord_bot.ready(),
          t("DISCORD_BOT_TOKEN et DISCORD_PUBLIC_KEY, puis l'adresse des interactions à déclarer chez Discord")),
         (t("Cookies réservés au HTTPS"), settings.cookie_secure, t("COOKIE_SECURE=true en production")),
@@ -91,6 +92,17 @@ def test_armory(request: Request, name: str = Form(...), user: User = Depends(ad
 def test_webhook(request: Request, user: User = Depends(admin)):
     if not notify.enabled():
         flash(request, t("Discord : DISCORD_WEBHOOK_URL est vide ou n'est pas une adresse de webhook Discord."), "err")
+    elif not notify.webhook_enabled() and len(discord_bot.channels()) > 1:
+        # Plusieurs salons : un message de test dans chacun, et le nom de ceux où le bot n'a pas pu écrire.
+        message = notify.payload(t("✅ Les annonces de {site_name} arrivent bien dans ce salon.",
+                                   site_name=get_settings().site_name))
+        names = discord_bot.channel_choices()
+        refused = [names.get(one, one) for one in discord_bot.channels() if not discord_bot.post_channel(message, one)]
+        if refused:
+            flash(request, t("Discord : le bot n'a pas pu écrire dans : {channels}. Donnez-lui accès à ces salons.",
+                             channels=", ".join(refused)), "err")
+        else:
+            flash(request, t("Discord : message de test envoyé dans les {n} salons.", n=len(names)))
     elif notify._post(notify.payload(t("✅ Les annonces de {site_name} arrivent bien dans ce salon.",
                                        site_name=get_settings().site_name))):
         flash(request, t("Discord : message de test envoyé."))
@@ -102,6 +114,7 @@ def test_webhook(request: Request, user: User = Depends(admin)):
 @router.post("/admin/discord/commandes")
 def register_bot_commands(request: Request, user: User = Depends(admin), db: Session = Depends(get_db)):
     ok, message = discord_bot.register_commands()
+    discord_bot._channel_cache.clear()  # (un salon renommé ou rendu au bot : son nom est relu tout de suite)
     if ok:
         audit(db, user, "discord.commandes", message)
         db.commit()

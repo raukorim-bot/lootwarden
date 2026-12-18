@@ -31,10 +31,11 @@ def enabled() -> bool:
     return webhook_enabled() or discord_bot.can_announce()
 
 
-def _post(payload: dict) -> bool:
+def _post(payload: dict, channel: str = "") -> bool:
+    """Envoie par le webhook s'il y en a un ; sinon par le bot, dans `channel` (vide = le salon par défaut)."""
     if not webhook_enabled():
         from . import discord_bot
-        return discord_bot.can_announce() and discord_bot.post_channel(payload)
+        return discord_bot.can_announce() and discord_bot.post_channel(payload, channel)
     try:
         r = httpx.post(get_settings().discord_webhook_url, json=payload, timeout=10)
         if r.status_code >= 300:
@@ -52,10 +53,13 @@ def payload(content: str, mention_ids: list[str] | None = None) -> dict:
     return {"content": content, "allowed_mentions": {"parse": [], "users": (mention_ids or [])[:100]}}
 
 
-def dispatch(message: dict) -> None:
-    """Envoie sans bloquer la requête en cours. Ne fait rien si le webhook n'est pas configuré."""
+def dispatch(message: dict, raid: Raid | None = None) -> None:
+    """Envoie sans bloquer la requête en cours, dans le salon du raid s'il est donné. Ne fait rien si aucun salon
+    ne reçoit les annonces."""
     if enabled():
-        threading.Thread(target=_post, args=(message,), daemon=True).start()
+        from . import discord_bot
+        channel = discord_bot.channel_of(raid) if raid is not None else ""
+        threading.Thread(target=_post, args=(message, channel), daemon=True).start()
 
 
 def dispatch_for(raid: Raid, message: dict) -> None:

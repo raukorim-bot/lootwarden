@@ -170,6 +170,9 @@
       <div class="field"><label for="raid_detail_title">{{ _("Titre") }}</label><input id="raid_detail_title" name="title" value="{{ raid.title }}" maxlength="120"></div>
       <div class="field"><label>{{ _("Début") }}</label><input type="datetime-local" name="starts_at" value="{{ raid.starts_at.strftime('%Y-%m-%dT%H:%M') }}"></div>
       <div class="field"><label>{{ _("Fermeture des inscriptions") if ms else _("Verrouillage des réserves") }}</label><input type="datetime-local" name="lock_at" value="{{ raid.lock_at.strftime('%Y-%m-%dT%H:%M') if raid.lock_at }}"></div>
+      {% if channels %}<div class="field"><label for="raid_detail_channel">{{ _("Salon Discord de l'annonce") }}</label>
+        <select id="raid_detail_channel" name="channel">{% for id, name in channels.items() %}<option value="{{ id }}" {{ 'selected' if id == raid_channel }}>{{ name }}</option>{% endfor %}</select>
+        <div class="help">{{ _("Changer de salon retire l'annonce de l'ancien et la publie dans le nouveau.") }}</div></div>{% endif %}
       <div class="field"><label for="raid_detail_note">{{ _("Consignes") }}</label><textarea id="raid_detail_note" name="note" maxlength="2000" style="font-family:inherit">{{ raid.note }}</textarea></div>
       <button class="btn">{{ _("Enregistrer") }}</button>
     </form>

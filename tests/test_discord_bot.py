@@ -271,6 +271,225 @@ def test_raid_announcement_is_posted_then_kept_up_to_date(world, discord):
     assert discord.calls[-1][:2] == ("DELETE", f"/channels/{CHANNEL}/messages/900")
 
 
+# ---------- Plusieurs salons ----------
+
+OTHER = "9001"
+
+
+@pytest.fixture
+def two_channels(discord, monkeypatch):
+    """Le bot est inscrit sur deux salons ; Discord donne le nom du premier, le second lui est invisible."""
+    monkeypatch.setattr(get_settings(), "discord_channel_id", f"{CHANNEL}, {OTHER},{CHANNEL},pas-un-salon")
+    plain = discord.api
+
+    def api(method, path, payload=None):
+        if method == "GET" and path == f"/channels/{CHANNEL}":
+            discord.calls.append((method, path, payload))
+            return Answer(200, {"id": CHANNEL, "name": "raids-40"})
+        if method == "GET" and path == f"/channels/{OTHER}":
+            discord.calls.append((method, path, payload))
+            return Answer(403)
+        return plain(method, path, payload)
+
+    monkeypatch.setattr(bot, "api", api)
+    return discord
+
+
+def posts(discord, channel):
+    return [d for m, p, d in discord.calls if (m, p) == ("POST", f"/channels/{channel}/messages")]
+
+
+def test_the_channel_setting_lists_several_channels_and_the_first_is_the_default(world, two_channels):
+    assert get_settings().channel_ids == [CHANNEL, OTHER] and bot.can_announce()
+    assert bot.channel_choices() == {CHANNEL: "#raids-40", OTHER: f"Salon {OTHER} (invisible pour le bot)"}
+    bot.channel_choices()  # (les noms sont gardés : Discord n'est pas réinterrogé à chaque page)
+    assert sum(1 for m, _, _ in two_channels.calls if m == "GET") == 3  # la liste du serveur (illisible ici), puis chaque salon
+    # Sans choix, ou avec un salon qui n'est pas au bot : le premier de la liste.
+    for extra in ({}, {"channel": "123456"}):
+        pid = world.new_raid(W1, **extra)
+        assert world.raid(pid).discord_channel_id == CHANNEL
+    assert len(posts(two_channels, CHANNEL)) == 2 and not posts(two_channels, OTHER)
+
+
+def test_a_single_channel_offers_no_choice(world, discord):
+    assert bot.channel_choices() == {}
+    assert 'name="channel"' not in world.admin.get("/raids/nouveau").text
+    assert not [c for c in discord.calls if c[0] == "GET"]
+
+
+def test_a_raid_is_announced_in_its_own_channel_with_all_its_messages(world, two_channels):
+    form = world.admin.get("/raids/nouveau").text
+    assert f'<option value="{CHANNEL}" selected>#raids-40</option>' in form and f'<option value="{OTHER}" >' in form
+    pid = world.new_raid(W1, channel=OTHER)
+    raid = world.raid(pid)
+    assert (raid.discord_channel_id, raid.discord_message_id) == (OTHER, "501")
+    assert len(posts(two_channels, OTHER)) == 1 and not posts(two_channels, CHANNEL)
+    # Mise à jour de l'annonce, rappel, verrouillage, roster et bilan : tout reste dans le salon du raid.
+    world.reserve(pid, "Alice", [1])
+    assert two_channels.announces()[-1][:2] == ("PATCH", f"/channels/{OTHER}/messages/501")
+    two_channels.closed_dms.add(ALICE)
+    world.players["Bob"].post(f"/raids/{pid}/inscription", {"character_id": world.char("Bob").id, "status": "signed"})
+    world.admin.post(f"/raids/{pid}/rappel", {})
+    world.finish(pid, winners={"Alice": 1})
+    texts = [d["content"] for d in posts(two_channels, OTHER) if "content" in d]
+    assert any("les réserves ferment" in text for text in texts) and any("réserves verrouillées" in text for text in texts)
+    assert any("terminé" in text for text in texts)
+    assert not posts(two_channels, CHANNEL)
+    # Le formulaire de modification propose les salons, celui du raid choisi ; un duplicata garde ce salon.
+    assert f'<option value="{OTHER}" selected>' in world.admin.get(f"/raids/{pid}").text
+    world.admin.post(f"/raids/{pid}/dupliquer", {"days": 7})
+    copy = world.session.scalars(select(Raid).order_by(Raid.id.desc())).first()
+    assert copy.public_id != pid and copy.discord_channel_id == OTHER and copy.discord_message_id
+
+
+def test_moving_a_raid_to_another_channel_moves_its_announcement(world, two_channels, monkeypatch):
+    pid = world.new_raid(W1)
+    world.reserve(pid, "Alice", [1])
+    raid = world.raid(pid)
+    raid.discord_notes = "777"  # un message de roster posé dans l'ancien salon
+    world.session.commit()
+    edit = {"title": raid.title, "starts_at": W1, "lock_at": "", "note": ""}
+    world.admin.post(f"/raids/{pid}/modifier", {**edit, "channel": CHANNEL})  # même salon : rien ne bouge
+    assert world.raid(pid).discord_message_id == "501" and not [c for c in two_channels.calls if c[0] == "DELETE"]
+    world.admin.post(f"/raids/{pid}/modifier", {**edit, "channel": OTHER})
+    deleted = sorted(p for m, p, _ in two_channels.calls if m == "DELETE")
+    assert deleted == [f"/channels/{CHANNEL}/messages/501", f"/channels/{CHANNEL}/messages/777"]
+    raid = world.raid(pid)
+    assert raid.discord_channel_id == OTHER and raid.discord_message_id not in (None, "501") and raid.discord_notes is None
+    assert "1 inscrit(s)" in posts(two_channels, OTHER)[-1]["embeds"][0]["footer"]["text"]
+    # Un salon retiré du réglage : le raid déjà annoncé y reste, un nouveau raid va au salon par défaut.
+    world.session.add(Raid(public_id="orphelin", instance_id=1, title="Orphelin", starts_at=raid.starts_at,
+                           discord_channel_id=OTHER))
+    world.session.commit()
+    monkeypatch.setattr(get_settings(), "discord_channel_id", CHANNEL)
+    assert bot.channel_of(world.raid(pid)) == OTHER and bot.channel_of(world.raid("orphelin")) == CHANNEL
+
+
+def test_bulk_creation_and_the_test_message_follow_the_channels(world, two_channels):
+    assert 'name="channel"' in world.admin.get("/calendrier?mois=2026-12&choisir=1").text
+    world.admin.post("/raids/en-masse", {"days": ["2026-12-10", "2026-12-17"], "instance_id": 1, "hour": "21:00",
+                                         "channel": OTHER})
+    made = world.session.scalars(select(Raid)).all()
+    assert len(made) == 2 and {r.discord_channel_id for r in made} == {OTHER}
+    page = world.admin.post("/admin/test/discord", {}).text
+    assert "message de test envoyé dans les 2 salons" in page
+    assert len([d for d in posts(two_channels, CHANNEL) if "content" in d]) == 1
+
+
+def test_the_default_channel_is_chosen_in_the_settings(world, two_channels):
+    page = block(world.admin.get("/reglages").text)
+    assert 'action="/reglages/salons"' in page and "#raids-40" in page and "n'a pas pu lire la liste des salons" in page
+    assert page.count('name="channels"') == 2 and page.count(" checked>") == 3  # deux salons cochés, un par défaut
+    assert bot.default_channel() == CHANNEL
+    # Un salon qui n'est pas au bot ne passe pas ; un joueur ne règle rien.
+    world.players["Alice"].post("/reglages/salons", {"channels": [OTHER], "default": OTHER})
+    assert bot.channels() == [CHANNEL, OTHER] and bot.default_channel() == CHANNEL
+    reply = world.admin.post("/reglages/salons", {"channels": [CHANNEL, OTHER, "123456"], "default": OTHER}).text
+    assert "Salons d&#39;annonce enregistrés : #raids-40" in reply and "Par défaut : Salon 9001" in reply
+    assert bot.channels() == [CHANNEL, OTHER] and bot.default_channel() == OTHER
+    # Il est proposé à la création (seul ou en masse), et sert quand le formulaire n'en dit rien.
+    assert f'<option value="{OTHER}" selected>' in world.admin.get("/raids/nouveau").text
+    assert f'<option value="{OTHER}" selected>' in world.admin.get("/calendrier?mois=2026-12&choisir=1").text
+    pid = world.new_raid(W1)
+    assert world.raid(pid).discord_channel_id == OTHER and len(posts(two_channels, OTHER)) == 1
+    explicit = world.new_raid(W2, channel=CHANNEL)
+    assert world.raid(explicit).discord_channel_id == CHANNEL
+    # Un message qui n'est lié à aucun raid part dans le salon par défaut.
+    assert bot.post_channel({"content": "test"}) and posts(two_channels, OTHER)[-1] == {"content": "test"}
+    # Salon par défaut décoché : on retombe sur le premier qui reste ; le raid annoncé reste où il est.
+    world.admin.post("/reglages/salons", {"channels": [CHANNEL], "default": OTHER})
+    assert bot.channels() == [CHANNEL] and bot.default_channel() == CHANNEL and bot.channel_of(world.raid(pid)) == OTHER
+
+
+VIEW, SEND, EMBED = 0x400, 0x800, 0x4000
+
+
+def block(page):
+    """Le bloc « Salons Discord » de la page des réglages."""
+    return page[page.index('id="salon"'):]
+
+
+@pytest.fixture
+def guild(discord, monkeypatch):
+    """Un serveur que le bot sait lire : deux catégories, des salons où il peut écrire et d'autres non. Aucun salon
+    dans DISCORD_CHANNEL_ID : tout se règle sur le site."""
+    monkeypatch.setattr(get_settings(), "discord_channel_id", "")
+    deny = lambda who, bits: {"id": who, "type": 0, "allow": "0", "deny": str(bits)}  # noqa: E731
+    allow = lambda who, bits: {"id": who, "type": 0, "allow": str(bits), "deny": "0"}  # noqa: E731
+    server = {
+        "channels": [
+            {"id": "10", "type": 4, "name": "Raids", "position": 1},
+            {"id": "11", "type": 4, "name": "Officiers", "position": 0},
+            {"id": OTHER, "type": 0, "name": "raids-20", "parent_id": "10", "position": 1},
+            {"id": CHANNEL, "type": 0, "name": "raids-40", "parent_id": "10", "position": 0},
+            {"id": "9002", "type": 0, "name": "officiers", "parent_id": "11", "position": 0,
+             "permission_overwrites": [deny(GUILD, VIEW)]},
+            # Fermé à tous en écriture, rouvert au rôle du bot.
+            {"id": "9003", "type": 5, "name": "annonces", "position": 0,
+             "permission_overwrites": [deny(GUILD, SEND), allow("r1", SEND)]},
+            {"id": "9004", "type": 2, "name": "Vocal", "parent_id": "10", "position": 0},
+            {"id": "9005", "type": 0, "name": "muet", "parent_id": "10", "position": 2,
+             "permission_overwrites": [deny("77", SEND)]},  # (77 : le bot lui-même)
+        ],
+        "roles": [{"id": GUILD, "permissions": str(VIEW | SEND | EMBED)}, {"id": "r1", "permissions": "0"}],
+        "member": {"roles": ["r1"]},
+    }
+    plain = discord.api
+
+    def api(method, path, payload=None):
+        answers = {f"/guilds/{GUILD}/channels": server["channels"], f"/guilds/{GUILD}/roles": server["roles"],
+                   f"/guilds/{GUILD}/members/77": server["member"]}
+        if method == "GET" and path in answers:
+            discord.calls.append((method, path, payload))
+            return Answer(200, answers[path]) if answers[path] is not None else Answer(404)
+        return plain(method, path, payload)
+
+    monkeypatch.setattr(bot, "api", api)
+    discord.server = server
+    return discord
+
+
+def test_the_bot_discovers_the_channels_it_can_write_in(world, guild):
+    found = bot.discover()
+    assert list(found) == ["9003", "9002", CHANNEL, OTHER, "9005"]  # ordre de Discord ; pas de vocal ni de catégorie
+    assert {one: c["ok"] for one, c in found.items()} == {"9003": True, "9002": False, CHANNEL: True, OTHER: True, "9005": False}
+    assert found[CHANNEL] == {"id": CHANNEL, "name": "raids-40", "category": "Raids", "ok": True}
+    # Rien de coché, rien dans DISCORD_CHANNEL_ID : pas d'annonce, et la page propose les salons où le bot peut écrire.
+    assert not bot.can_announce() and bot.default_channel() == ""
+    page = block(world.admin.get("/reglages").text)
+    assert all(name in page for name in ("#annonces", "#raids-40", "#raids-20")) and "#officiers" not in page
+    assert "#muet" not in page and "Vocal" not in page and "n'a pas pu lire" not in page and " checked>" not in page
+    # Un officier coche deux salons : le bot annonce, sans que DISCORD_CHANNEL_ID existe. Les salons où il ne peut
+    # pas écrire, les vocaux et les inconnus ne passent pas.
+    reply = world.admin.post("/reglages/salons", {"channels": [OTHER, CHANNEL, "9002", "9004", "424242"], "default": OTHER})
+    assert "Salons d&#39;annonce enregistrés : #raids-40, #raids-20. Par défaut : #raids-20." in reply.text
+    assert bot.channels() == [CHANNEL, OTHER] and bot.can_announce() and bot.default_channel() == OTHER
+    assert bot.channel_choices() == {CHANNEL: "#raids-40", OTHER: "#raids-20"}
+    assert not [p for m, p, _ in guild.calls if m == "GET" and p.startswith("/channels/")]  # les noms viennent de la liste
+    pid = world.new_raid(W1)
+    assert world.raid(pid).discord_channel_id == OTHER and len(posts(guild, OTHER)) == 1
+    # Le bot perd l'accès à un salon retenu : il reste coché, signalé, dès que la liste est relue.
+    guild.server["channels"][2]["permission_overwrites"] = [{"id": "r1", "type": 0, "allow": "0", "deny": str(VIEW)}]
+    assert "ne peut pas y écrire" not in world.admin.get("/reglages").text  # (liste gardée dix minutes)
+    page = world.admin.get("/reglages?relire=1").text
+    assert "ne peut pas y écrire" in page and "#raids-20" in page and bot.channels() == [CHANNEL, OTHER]
+    # Tout décocher : retour à DISCORD_CHANNEL_ID, ici vide, donc plus d'annonce.
+    assert "Aucun salon coché" in world.admin.post("/reglages/salons", {}).text
+    assert bot.channels() == [] and not bot.can_announce()
+
+
+def test_an_administrator_bot_can_write_everywhere_and_unknown_roles_hide_nothing(world, guild):
+    guild.server["roles"][1]["permissions"] = "8"
+    assert all(c["ok"] for c in bot.discover().values())
+    guild.server["roles"][1]["permissions"] = "0"
+    guild.server["member"] = None  # (rôles du bot illisibles : on propose tout, le message de test tranchera)
+    assert all(c["ok"] for c in bot.discover().values())
+
+
+def test_without_the_bot_the_settings_page_shows_no_channel(world):
+    assert 'action="/reglages/salons"' not in world.admin.get("/reglages").text
+
+
 # ---------- Inscription ----------
 
 def test_spec_menu_after_signup_sets_the_spec_and_the_role(world, discord):

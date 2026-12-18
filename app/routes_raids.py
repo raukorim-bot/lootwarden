@@ -54,6 +54,11 @@ def _parse_dt(value: str) -> datetime | None:
         return None
 
 
+def _channel(value: str) -> str | None:
+    """Le salon Discord demandé pour un raid, s'il fait partie de ceux du bot ; sinon rien (salon par défaut)."""
+    return value if value in discord_bot.channels() else None
+
+
 @router.get("")
 def raid_list(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     raids = db.scalars(
@@ -79,12 +84,13 @@ def raid_new(request: Request, user: User = Depends(officer), db: Session = Depe
         lock = start - (last.starts_at - last.lock_at) if last.lock_at else None
     days = (start.date() - last.starts_at.date()).days if last else 0
     return render(request, "raid_new.html", user, instances=instances, last=last, start=start, lock=lock, days=days,
-                  ms=guild_rules(db).loot_mode == "ms_os")
+                  ms=guild_rules(db).loot_mode == "ms_os", channels=discord_bot.channel_choices(),
+                  default_channel=discord_bot.default_channel())
 
 
 @router.post("/nouveau")
 def raid_create(request: Request, instance_id: int = Form(...), title: str = Form(""), starts_at: str = Form(...),
-                lock_at: str = Form(""), note: str = Form(""), user: User = Depends(officer),
+                lock_at: str = Form(""), note: str = Form(""), channel: str = Form(""), user: User = Depends(officer),
                 db: Session = Depends(get_db)):
     instance = db.get(Instance, instance_id)
     start = _parse_dt(starts_at)
@@ -92,7 +98,8 @@ def raid_create(request: Request, instance_id: int = Form(...), title: str = For
         flash(request, t("Instance ou date invalide."), "err")
         return back("/raids/nouveau")
     raid = Raid(public_id=secrets.token_urlsafe(6), instance_id=instance.id, title=title.strip()[:120] or instance.name,
-                starts_at=start, lock_at=_parse_dt(lock_at), note=note.strip()[:2000], created_by=user.id)
+                starts_at=start, lock_at=_parse_dt(lock_at), note=note.strip()[:2000], created_by=user.id,
+                discord_channel_id=_channel(channel))
     db.add(raid)
     db.commit()
     notify.raid_announced(raid)
@@ -182,6 +189,7 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
                       for _, rows in groups for li in rows for i, it in [(li.item_id, li.item)]},
         present_count=sum(1 for s in raid.signups if s.status in ("signed", "confirmed")),
         bot_trouble=discord_bot.trouble_text() if user.is_officer else "",
+        channels=discord_bot.channel_choices() if user.is_officer else {}, raid_channel=discord_bot.channel_of(raid),
         untold=sorted((s for s in raid.signups if raid.roster_at and s.status in discord_bot.DECISIONS and s.told != s.status),
                       key=lambda s: s.character.name),
         state=services.player_state(db, raid, user), main_char=usual, usual_role=usual_role,
@@ -316,13 +324,23 @@ def set_status(request: Request, pid: str, status: str = Form(...), then: str = 
 
 @router.post("/{pid}/modifier")
 def raid_edit(request: Request, pid: str, title: str = Form(""), starts_at: str = Form(""), lock_at: str = Form(""),
-              note: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
+              note: str = Form(""), channel: str = Form(""), user: User = Depends(officer),
+              db: Session = Depends(get_db)):
     raid = _raid(db, pid)
     raid.title = title.strip()[:120] or raid.title
     raid.starts_at = _parse_dt(starts_at) or raid.starts_at
     raid.lock_at = _parse_dt(lock_at)
     raid.note = note.strip()[:2000]
+    left = None
+    target = _channel(channel)
+    if target and target != discord_bot.channel_of(raid):
+        # Changement de salon : l'annonce et ses messages quittent l'ancien, l'annonce est reposée dans le nouveau.
+        left = (raid.discord_channel_id, raid.discord_message_id, raid.discord_notes)
+        raid.discord_channel_id, raid.discord_message_id, raid.discord_notes = target, None, None
+        audit(db, user, "raid.salon", f"{raid.title} : {discord_bot.channel_choices().get(target, target)}")
     db.commit()
+    if left and left[0] and any(left[1:]) and discord_bot.ready():
+        discord_bot.later(discord_bot.unpublish, *left)
     notify.raid_touched(raid)
     flash(request, t("Raid mis à jour."))
     return back(f"/raids/{pid}")
@@ -366,7 +384,7 @@ def raid_remind(request: Request, pid: str, user: User = Depends(officer), db: S
 @router.post("/en-masse")
 def raid_bulk_create(request: Request, days: list[str] = Form(default=[]), instance_id: int = Form(...),
                      hour: str = Form("21:00"), lock_hours: str = Form(""), title: str = Form(""), note: str = Form(""),
-                     user: User = Depends(officer), db: Session = Depends(get_db)):
+                     channel: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
     """Un raid par jour coché sur le calendrier, tous à la même heure et avec le même verrouillage."""
     picked = []
     for value in days:
@@ -390,7 +408,8 @@ def raid_bulk_create(request: Request, days: list[str] = Form(default=[]), insta
     if len(set(picked)) > services.BULK_MAX:
         flash(request, t("{n} jours au plus à la fois.", n=services.BULK_MAX), "err")
         return back(f"/calendrier?mois={month}&choisir=1")
-    created, skipped = services.create_raids(db, user, picked, instance, start_hour, lock, title, note)
+    created, skipped = services.create_raids(db, user, picked, instance, start_hour, lock, title, note,
+                                             _channel(channel))
     if created:
         audit(db, user, "raid.bulk", f"{len(created)} raid(s) : {', '.join(f'{r.starts_at:%d/%m}' for r in created)}")
     db.commit()
@@ -412,7 +431,8 @@ def raid_duplicate(request: Request, pid: str, days: int = Form(7), copy_roster:
     delta = timedelta(days=max(1, min(days, 365)))
     copy = Raid(public_id=secrets.token_urlsafe(6), instance_id=raid.instance_id, title=raid.title, note=raid.note,
                 starts_at=raid.starts_at + delta, lock_at=raid.lock_at + delta if raid.lock_at else None,
-                rules=raid.rules if raid.custom_rules else None, custom_rules=raid.custom_rules, created_by=user.id)
+                rules=raid.rules if raid.custom_rules else None, custom_rules=raid.custom_rules, created_by=user.id,
+                discord_channel_id=_channel(raid.discord_channel_id or ""))  # même salon que l'original
     db.add(copy)
     db.flush()
     kept = set()

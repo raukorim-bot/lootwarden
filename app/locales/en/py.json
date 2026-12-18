@@ -455,5 +455,11 @@
  "Chances quand vous touchez :": "Chance on hit:",
  "Lié quand ramassé": "Binds when picked up",
  "Lié quand équipé": "Binds when equipped",
- "Lié quand utilisé": "Binds when used"
+ "Lié quand utilisé": "Binds when used",
+ "Salon {id} (invisible pour le bot)": "Channel {id} (not visible to the bot)",
+ "Discord : le bot n'a pas pu écrire dans : {channels}. Donnez-lui accès à ces salons.": "Discord: the bot could not write in: {channels}. Give it access to these channels.",
+ "Discord : message de test envoyé dans les {n} salons.": "Discord: test message sent to the {n} channels.",
+ "Salons d'annonce enregistrés : {names}. Par défaut : {default}.": "Announcement channels saved: {names}. Default: {default}.",
+ "Aucun salon coché : le bot revient à ceux de DISCORD_CHANNEL_ID, s'il y en a.": "No channel ticked: the bot goes back to those of DISCORD_CHANNEL_ID, if any.",
+ "DISCORD_WEBHOOK_URL (simple message), ou le bot avec un salon d'annonce coché dans Règles, ou donné par DISCORD_CHANNEL_ID (annonce à boutons)": "DISCORD_WEBHOOK_URL (simple message), or the bot with an announcement channel ticked in Rules, or given by DISCORD_CHANNEL_ID (announcement with buttons)"
 }
