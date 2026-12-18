@@ -570,8 +570,11 @@ def live(request: Request, pid: str, objet: int = 0, user: User = Depends(office
     awarded: dict[int, list[str]] = defaultdict(list)
     for a in reversed(awards):
         awarded[a.item_id].append(a.character.name)
-    return render(request, "raid_live.html", user, raid=raid, rules=rules, groups=groups, item=table.get(objet),
-                  awarded=awarded,
+    chosen = table.get(objet)
+    if chosen:
+        items.refresh(db, chosen)  # sa fiche s'affiche en grand à côté des jets
+    return render(request, "raid_live.html", user, raid=raid, rules=rules, groups=groups, item=chosen,
+                  tip=items.describe(chosen) if chosen else None, awarded=awarded,
                   rows=rows, roster=roster, people=_people(db, raid), awards=awards, reserved_counts=reserved_counts,
                   ms=rules.loot_mode == "ms_os", plus=plus,
                   hard={h.item_id: h for h in raid.hard_reserves})

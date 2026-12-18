@@ -302,3 +302,31 @@ def test_delete_button_sits_in_the_pilot_bar_with_a_clear_confirmation(world):
     world.finish(pid, winners={"Alice": 1})
     page = world.admin.get(f"/raids/{pid}").text
     assert f'action="/raids/{pid}/supprimer"' not in page and "retirez-les avant de le supprimer" in page
+
+
+def test_the_live_page_shows_the_sheet_of_the_dropped_item_next_to_the_rolls(world):
+    """En direct : la fiche de l'objet choisi est à l'écran sans survol, et chaque objet de la table se survole."""
+    import json
+
+    from app.models import Item
+    pid = world.new_raid("2026-12-09T21:00")
+    world.reserve(pid, "Alice", [1])
+    world.reserve(pid, "Bob", [1])
+    item = world.session.get(Item, 1)
+    item.sheet = json.dumps({"itemLevel": 71, "bonding": "Binds when picked up", "stats": [{"statId": 7, "value": 14}],
+                             "effects": [{"trigger": "equip", "text": "Augmente vos chances de toucher de 1 %."}]})
+    world.session.commit()
+    world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
+    page = world.admin.get(f"/raids/{pid}/direct?objet=1").text
+    sheet = page.split('class="item-sheet"')[1].split("</aside>")[0]
+    assert "Niveau d'objet 71" in sheet and "+14 Endurance" in sheet and "Lié quand ramassé" in sheet
+    assert "Équipé : Augmente vos chances de toucher de 1 %." in sheet and "Déjà reçu par" not in sheet
+    assert page.count('class="drop ') == 4 and 'class="drop current "' in page and page.count('data-tip="1"') >= 2
+    assert "data-tie hidden" in page and page.count('<tr data-bonus=') == 2
+    # Attribué : sa carte le dit, avec le nom du gagnant, et le compteur d'attributions suit.
+    world.admin.post(f"/raids/{pid}/attribuer", {"item_id": 1, "character_id": world.char("Alice").id, "kind": "sr",
+                                                 "roll": "88"})
+    page = world.admin.get(f"/raids/{pid}/direct").text
+    assert 'class="drop  got"' in page and "✓ Alice Test" in page and "1 objet(s) attribué(s)" in page
+    assert 'class="item-sheet"' not in page  # aucun objet choisi : pas de fiche
+

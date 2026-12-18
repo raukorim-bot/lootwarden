@@ -1,15 +1,19 @@
 {% extends "base.html" %}
 {% block title %}{{ _("En direct · {title}", title=raid.title) }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>{{ _("Raid en direct") }}</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}">{{ _("retour au raid") }}</a></div></div>
+<div class="head"><div><h1>{{ _("Raid en direct") }}</h1><div class="sub">{{ raid.title }} · <a href="/raids/{{ raid.public_id }}">{{ _("retour au raid") }}</a>
+    {% if awards %} · <a href="#attributions">{{ _("{n} objet(s) attribué(s)", n=awards|length) }}</a>{% endif %}</div></div>
   {% if raid.status == 'open' %}<form method="post" action="/raids/{{ raid.public_id }}/statut" class="inline">{{ csrf_field() }}<input type="hidden" name="then" value="direct">
     <span class="tag open">{{ _("Raid encore ouvert") if ms else _("Réserves encore ouvertes") }}</span> <button class="btn gold" name="status" value="locked">{{ _("Verrouiller maintenant") }}</button></form>
   {% elif raid.status == 'locked' %}<a class="btn" href="/raids/{{ raid.public_id }}/gargul">{{ _("Export Gargul") }}</a>{% endif %}</div>
-<div class="grid cols">
+<div class="grid cols live-grid">
   <div>
     {% if item and ms %}
-    <div class="panel">
+    <div class="panel live-item">
       <h2>{{ item_link(item) }}</h2>
+      <div class="live-split">
+        <aside class="item-sheet" aria-label="{{ _('Caractéristiques de l\'objet') }}">{% with sources=[], awards=[] %}{% include "item_tip.html" %}{% endwith %}</aside>
+        <div class="live-main">
       <p class="muted small">{{ _("MS &gt; OS +1 : d'abord la spé principale, parmi ceux qui ont le plus petit « +1 ». Notez le jet du gagnant si vous voulez le garder, puis attribuez.") }}</p>
       <div class="scroll"><table>
         <thead><tr><th>{{ _("Joueur") }}</th><th>{{ _("+1 ce soir") }}</th><th>{{ _("Jet") }}</th><th></th></tr></thead>
@@ -28,11 +32,16 @@
         </tbody>
       </table></div>
       <p class="muted small" style="margin:10px 0 0">{{ _("Les lignes surlignées sont prioritaires en spé principale.") }}{% if item.class_keys %} {{ _("Seules les classes qui peuvent porter l'objet sont listées.") }}{% endif %}</p>
+        </div>
+      </div>
     </div>
     {% elif item %}
-    <div class="panel" data-live data-mode="{{ rules.bonus_mode }}">
+    <div class="panel live-item" data-live data-mode="{{ rules.bonus_mode }}">
       <h2>{{ item_link(item) }}</h2>
       {% if item.id in hard %}<p><span class="tag hard">{% if hard[item.id].for_name %}{{ _("Réserve ferme : {name}", name=hard[item.id].for_name) }}{% else %}{{ _("Réserve ferme") }}{% endif %}</span></p>{% endif %}
+      <div class="live-split">
+        <aside class="item-sheet" aria-label="{{ _('Caractéristiques de l\'objet') }}">{% with sources=[], awards=[] %}{% include "item_tip.html" %}{% endwith %}</aside>
+        <div class="live-main">
       {% if rows %}
       <p class="muted small">{% if rules.bonus_mode == 'add' %}{{ _("Saisissez le /roll 1-100 de chacun (Entrée passe au suivant) : le bonus est ajouté, le meilleur total est surligné.") }}{% else %}{{ _("Chaque joueur lance dans sa plage (bonus +40 : /roll 41-140) ; saisissez le résultat tel quel.") }}{% endif %}
         {% if rules.duplicate_effect == 'two_rolls' %} {{ _("Deux jetons = deux jets, saisissez le meilleur.") }}{% endif %}</p>
@@ -40,7 +49,7 @@
         <thead><tr><th>{{ _("Joueur") }}</th><th>{{ _("Tentatives") }}</th><th>{{ _("Bonus") }}</th><th>{{ _("Jet") }}</th><th>{{ _("Total") }}</th><th></th></tr></thead>
         <tbody>
         {% for r in rows %}
-        <tr data-bonus="{{ r.bonus }}">
+        <tr data-bonus="{{ r.bonus }}"{% if not r.here %} class="away"{% endif %}>
           <td>{{ char(r.character) }}{% if r.tokens > 1 %} <span class="tag">×{{ r.tokens }}</span>{% endif %}{% if not r.here %} <span class="tag">{{ _("absent") }}</span>{% endif %}</td>
           <td>{{ r.attempts }}</td>
           <td>{% if r.bonus %}<span class="tag bonus">+{{ r.bonus }}</span>{% else %}—{% endif %}</td>
@@ -53,6 +62,7 @@
         {% endfor %}
         </tbody>
       </table></div>
+      <p class="live-tie" data-tie hidden>{{ _("Égalité au meilleur total : faites relancer les joueurs à égalité.") }}</p>
       {% else %}<p class="muted">{{ _("Personne n'a réservé cet objet : jet libre.") }}</p>{% endif %}
       <details style="margin-top:16px" {{ 'open' if not rows }}><summary>{{ _("Attribuer à un autre joueur") }}</summary>
         <form method="post" action="/raids/{{ raid.public_id }}/attribuer" class="inline">{{ csrf_field() }}
@@ -63,6 +73,8 @@
           <button class="btn small">{{ _("Attribuer") }}</button>
         </form>
       </details>
+        </div>
+      </div>
     </div>
     {% endif %}
     <div class="panel">
@@ -71,23 +83,27 @@
       <p class="muted" data-filter-empty hidden>{{ _("Aucun objet ne correspond.") }}</p>
       {% for boss, lrows in groups %}
       <div class="boss" data-boss><h3>{{ boss }}</h3>
+        <div class="drop-grid">
         {% for li in lrows %}
-        <div class="loot-row" data-search="{{ (li.item.name ~ ' ' ~ boss)|lower }}">
-          <a class="grow item q{{ li.item.quality }}" data-tip="{{ li.item_id }}" href="?objet={{ li.item_id }}">{% if li.item.icon.startswith("https://") %}<img src="{{ li.item.icon }}" alt="" loading="lazy">{% endif %}{{ li.item.name }}</a>
-          {% if li.item_id in hard %}<span class="tag hard">{{ _("Ferme") }}</span>{% endif %}
-          {% if awarded.get(li.item_id) %}<span class="tag locked" title="{{ _('Déjà attribué ce soir') }}">✓ {{ awarded[li.item_id]|join(", ") }}</span>{% endif %}
-          {% if reserved_counts[li.item_id] %}<span class="tag gold">{{ _("{n} réserve(s)", n=reserved_counts[li.item_id]) }}</span>{% endif %}
-        </div>
+        <a class="drop {{ 'current' if item and item.id == li.item_id }} {{ 'got' if awarded.get(li.item_id) }}" data-tip="{{ li.item_id }}" href="?objet={{ li.item_id }}" data-search="{{ (li.item.name ~ ' ' ~ boss)|lower }}">
+          {% if li.item.icon.startswith("https://") %}<img src="{{ li.item.icon }}" alt="" loading="lazy">{% else %}<span class="drop-noicon q{{ li.item.quality }}">◆</span>{% endif %}
+          <span class="drop-text"><span class="drop-name q{{ li.item.quality }}">{{ li.item.name }}</span>
+            <span class="drop-meta">{% if li.item.slot %}<span class="muted">{{ li.item.slot }}</span>{% endif %}
+              {% if li.item_id in hard %}<span class="tag hard">{{ _("Ferme") }}</span>{% endif %}
+              {% if reserved_counts[li.item_id] %}<span class="tag gold">{{ _("{n} réserve(s)", n=reserved_counts[li.item_id]) }}</span>{% endif %}
+              {% if awarded.get(li.item_id) %}<span class="tag locked" title="{{ _('Déjà attribué ce soir') }}">✓ {{ awarded[li.item_id]|join(", ") }}</span>{% endif %}</span></span>
+        </a>
         {% endfor %}
+        </div>
       </div>
       {% else %}<p class="muted">{{ _("Table de butin vide.") }}</p>{% endfor %}
     </div>
   </div>
-  <div class="panel" id="attributions">
-    <h2>{{ _("Attributions du raid") }}</h2>
+  <div class="panel live-awards" id="attributions">
+    <h2>{{ _("Attributions du raid") }}{% if awards %} <span class="count">{{ awards|length }}</span>{% endif %}</h2>
     {% for a in awards %}
-    <div class="loot-row">
-      <div class="grow">{{ item_link(a.item) }}<br>{{ char(a.character) }} <span class="muted small">{{ AWARD_KINDS[a.kind] }}{% if a.roll %} · {{ _("jet {roll}", roll=a.roll) }}{% endif %}</span>
+    <div class="loot-row award">
+      <div class="grow">{{ item_link(a.item) }}<br><span class="award-to">→</span> {{ char(a.character) }} <span class="muted small">{{ AWARD_KINDS[a.kind] }}{% if a.roll %} · {{ _("jet {roll}", roll=a.roll) }}{% endif %}</span>
         {% if a.bonus %}<span class="tag bonus">+{{ a.bonus }}</span>{% endif %}</div>
       <form method="post" action="/raids/{{ raid.public_id }}/attribution/{{ a.id }}/retirer" class="inline" data-confirm="{{ _('Retirer cette attribution ?') }}">{{ csrf_field() }}<button class="btn small ghost danger" title="{{ _('Retirer') }}">✕</button></form>
       <details class="mini"><summary class="btn small ghost">{{ _("Corriger") }}</summary>

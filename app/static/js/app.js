@@ -415,18 +415,22 @@
   if (live) {
     const add = live.dataset.mode === "add";
     const rolls = Array.from(live.querySelectorAll("input.roll"));
+    const tie = live.querySelector("[data-tie]");
     const update = () => {
-      let best = -1, bestRow = null;
+      // Le meilleur total est mis en avant ; à égalité, personne ne l'est et un mot demande de relancer.
+      let best = -1, bestRows = [];
       live.querySelectorAll("tr[data-bonus]").forEach((row) => {
         const roll = parseInt(row.querySelector("input.roll").value, 10);
         const cell = row.querySelector(".total");
-        row.classList.remove("winner");
+        row.classList.remove("winner", "tied");
         if (Number.isNaN(roll)) { cell.textContent = "—"; return; }
         const total = roll + (add ? +row.dataset.bonus : 0);
         cell.textContent = total;
-        if (total > best) { best = total; bestRow = row; }
+        if (total > best) { best = total; bestRows = [row]; } else if (total === best) bestRows.push(row);
       });
-      if (bestRow) bestRow.classList.add("winner");
+      live.classList.toggle("rolled", best >= 0);
+      bestRows.forEach((row) => row.classList.add(bestRows.length > 1 ? "tied" : "winner"));
+      if (tie) tie.hidden = bestRows.length < 2;
     };
     rolls.forEach((input, index) => {
       input.addEventListener("input", update);

@@ -507,3 +507,35 @@ button.cal-dow:hover { border-color: var(--gold); color: var(--gold2); }
 .tip-foot { margin-top: 8px; color: var(--muted); font-size: .72rem; }
 /* Import Gargul : une ligne à compléter se voit */
 .import .tofix td { background: #3a2a1055; } .import select { max-width: 210px; padding: 5px 8px; }
+
+/* Raid en direct : l'objet tombé, sa fiche à côté des jets, la table de butin en cartes */
+.live-item { border-color: #4a4266; background: linear-gradient(180deg, #1e2030, #171c27); }
+.live-item > h2 { font-size: 1.45rem; margin-bottom: 14px; } .live-item > h2 .item img { width: 40px; height: 40px; border-radius: 8px; vertical-align: -11px; margin-right: 10px; box-shadow: 0 0 0 1px #000, 0 0 18px #b05cff33; }
+@media (min-width: 900px) { .grid.cols.live-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
+.live-split { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+.live-main th, .live-main td { padding-left: 6px; padding-right: 6px; } .live-main input.roll, .live-main input[name=roll] { width: 72px !important; }
+.item-sheet { background: #0a0d16; border: 1px solid #3a4460; border-radius: 10px; padding: 12px 14px; font-size: .88rem; line-height: 1.5; }
+.item-sheet .tip-head { display: none; } .item-sheet .tip-foot { margin-top: 10px; }
+.live-main table td { vertical-align: middle; } .live-main input[type=number] { font-size: 1.05rem; font-weight: 700; text-align: center; }
+.live-main tr.away td:first-child { opacity: .65; }
+.live-main .total { font-size: 1.35rem; min-width: 56px; }
+.live-main tr.winner td { background: linear-gradient(90deg, #3a2f12, #2a2413); } .live-main tr.winner td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
+.live-main tr.winner .total::after { content: " 🏆"; font-size: 1rem; }
+.live-main tr.tied td { background: #33261a; } .live-main tr.tied .total { color: var(--warn); }
+.rolled tr[data-bonus]:not(.winner) .btn.gold { background: var(--panel2); color: var(--muted); box-shadow: none; border-color: var(--line); }
+.live-tie { margin: 10px 0 0; color: var(--warn); font-weight: 600; }
+.drop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.drop { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #161b26; color: var(--text);
+  transition: border-color .15s, background .15s, transform .15s; min-width: 0; }
+.drop:hover { text-decoration: none; border-color: #55617f; background: var(--panel2); transform: translateY(-1px); }
+.drop[hidden] { display: none; }
+.drop img, .drop-noicon { width: 36px; height: 36px; border-radius: 7px; border: 1px solid #000; flex: none; }
+.drop-noicon { display: grid; place-items: center; background: #0f131b; }
+.drop-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .drop-name { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.drop-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: .78rem; } .drop-meta .tag { font-size: .72rem; padding: 1px 7px; }
+.drop.current { border-color: var(--gold); background: #2a2413; box-shadow: 0 0 0 1px var(--gold) inset; }
+.drop.got { opacity: .55; } .drop.got:hover, .drop.got.current { opacity: 1; }
+.live-awards h2 .count { font-family: "Inter", system-ui, sans-serif; font-size: .8rem; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; color: var(--text); vertical-align: 2px; }
+.award { align-items: flex-start; } .award .item img { width: 28px; height: 28px; vertical-align: -8px; } .award-to { color: var(--muted); margin-left: 4px; }
+@media (min-width: 900px) { .live-awards { position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow: auto; } }
+@media (max-width: 720px) { .live-split { grid-template-columns: minmax(0, 1fr); } .drop-grid { grid-template-columns: 1fr; } }
