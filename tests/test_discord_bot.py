@@ -365,6 +365,46 @@ def test_moving_a_raid_to_another_channel_moves_its_announcement(world, two_chan
     assert bot.channel_of(world.raid(pid)) == OTHER and bot.channel_of(world.raid("orphelin")) == CHANNEL
 
 
+def test_every_message_of_a_raid_follows_it_to_its_new_channel(world, two_channels):
+    """Rappel, verrouillage, roster et bilan : en changeant de salon, le raid emporte tout ce que le bot a dit de lui."""
+    pid = world.new_raid(W1)
+    other_raid = world.new_raid(W2)
+    world.reserve(pid, "Alice", [1])
+    two_channels.closed_dms.add(BOB)  # (injoignable en privé : le rappel le mentionne dans le salon)
+    world.players["Bob"].post(f"/raids/{pid}/inscription", {"character_id": world.char("Bob").id, "status": "signed"})
+    world.admin.post(f"/raids/{pid}/rappel", {})
+    world.admin.post(f"/raids/{pid}/roster/boucler", {"rest": "confirmed"})
+    world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
+    said = [m.payload["content"] for m in world.raid(pid).messages]
+    assert len(said) == 3 and "les réserves ferment" in said[0] and "roster est bouclé" in said[1]
+    assert "réserves verrouillées" in said[2] and [m.tidy for m in world.raid(pid).messages] == [False, True, False]
+    assert f"<@{BOB}>" in said[0] and world.raid(pid).messages[0].payload["allowed_mentions"]["users"] == [BOB]
+    before = {m.message_id for m in world.raid(pid).messages} | {world.raid(pid).discord_message_id}
+    two_channels.calls.clear()
+    raid = world.raid(pid)
+    world.admin.post(f"/raids/{pid}/modifier", {"title": raid.title, "starts_at": W1, "lock_at": "", "note": "",
+                                                "channel": OTHER})
+    # Tout a quitté l'ancien salon, et rien d'autre : le second raid garde son annonce.
+    deleted = {p.rsplit("/", 1)[1] for m, p, _ in two_channels.calls if m == "DELETE"}
+    assert deleted == before and all(p.startswith(f"/channels/{CHANNEL}/") for m, p, _ in two_channels.calls if m == "DELETE")
+    assert world.raid(other_raid).discord_message_id not in deleted
+    # Dans le nouveau : l'annonce d'abord, puis les mêmes messages dans le même ordre, sans notifier personne.
+    moved = posts(two_channels, OTHER)
+    assert "embeds" in moved[0] and [d["content"] for d in moved[1:]] == said
+    assert all(d["allowed_mentions"] == {"parse": []} for d in moved[1:]) and not posts(two_channels, CHANNEL)
+    raid = world.raid(pid)
+    assert {m.channel_id for m in raid.messages} == {OTHER} and not before & {m.message_id for m in raid.messages}
+    assert raid.discord_channel_id == OTHER and raid.discord_message_id not in before
+    # La suite se passe dans le nouveau salon ; un raid supprimé emporte tous ses messages.
+    world.admin.post(f"/raids/{pid}/statut", {"status": "done"})
+    assert "terminé" in posts(two_channels, OTHER)[-1]["content"] and len(world.raid(pid).messages) == 4
+    present = {m.message_id for m in world.raid(pid).messages} | {world.raid(pid).discord_message_id}
+    two_channels.calls.clear()
+    world.admin.post(f"/raids/{pid}/supprimer", {})
+    assert {p.rsplit("/", 1)[1] for m, p, _ in two_channels.calls if m == "DELETE"} == present
+    assert all(p.startswith(f"/channels/{OTHER}/") for m, p, _ in two_channels.calls if m == "DELETE")
+
+
 def test_bulk_creation_and_the_test_message_follow_the_channels(world, two_channels):
     assert 'name="channel"' in world.admin.get("/calendrier?mois=2026-12&choisir=1").text
     world.admin.post("/raids/en-masse", {"days": ["2026-12-10", "2026-12-17"], "instance_id": 1, "hour": "21:00",

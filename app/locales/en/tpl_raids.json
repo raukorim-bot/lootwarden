@@ -362,7 +362,6 @@
  "Recoller le même export ne crée pas de doublon, même après une correction. Un nom inconnu que vous rattachez à un personnage est retenu pour les imports suivants.": "Pasting the same export again creates no duplicates, even after a correction. An unknown name you link to a character is remembered for later imports.",
  "Salon Discord de l'annonce": "Discord channel for the announcement",
  "L'annonce du raid, ses rappels et son bilan sont publiés dans ce salon.": "The raid announcement, its reminders and its summary are posted in this channel.",
- "Changer de salon retire l'annonce de l'ancien et la publie dans le nouveau.": "Changing channel removes the announcement from the old one and posts it in the new one.",
  "Le salon proposé se choisit dans les <a href=\"/reglages#salon\">réglages</a>.": "The suggested channel is chosen in the <a href=\"/reglages#salon\">settings</a>.",
  "Salons Discord des annonces": "Discord announcement channels",
  "Le bot liste ici les salons du serveur où il peut écrire. Cochez ceux qui reçoivent les annonces de raid : chaque raid choisit ensuite le sien, et le salon par défaut est proposé d'office.": "The bot lists here the server channels it can write in. Tick the ones that receive raid announcements: each raid then picks its own, and the default channel is suggested first.",
@@ -372,5 +371,6 @@
  "Relire les salons sur Discord": "Read the channels from Discord again",
  "Aucun salon où le bot peut écrire. Donnez-lui, dans un salon : voir le salon, envoyer des messages, intégrer des liens.": "No channel the bot can write in. In a channel, give it: view channel, send messages, embed links.",
  "Le bot n'a pas pu lire la liste des salons du serveur (DISCORD_GUILD_ID absent, ou bot pas invité sur le serveur) : seuls les salons de DISCORD_CHANNEL_ID sont proposés.": "The bot could not read the server's channel list (DISCORD_GUILD_ID missing, or bot not invited to the server): only the channels of DISCORD_CHANNEL_ID are offered.",
- "Les raids déjà annoncés restent dans leur salon. Un salon manque ? Donnez-y accès au bot dans Discord, puis relisez la liste.": "Raids already announced stay in their channel. A channel is missing? Give the bot access to it in Discord, then read the list again."
+ "Les raids déjà annoncés restent dans leur salon. Un salon manque ? Donnez-y accès au bot dans Discord, puis relisez la liste.": "Raids already announced stay in their channel. A channel is missing? Give the bot access to it in Discord, then read the list again.",
+ "Changer de salon déplace l'annonce et tous les messages du raid : ils quittent l'ancien salon et sont reposés dans le nouveau, sans notifier personne.": "Changing channel moves the announcement and every message of the raid: they leave the old channel and are posted again in the new one, without notifying anyone."
 }

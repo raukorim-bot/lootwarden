@@ -259,8 +259,8 @@ def test_past_announcements_leave_the_channel_the_next_day(world, monkeypatch):
     world.reserve(pid, "Alice", [1])
     world.admin.post(f"/raids/{pid}/roster/boucler", {"rest": "confirmed"})
     raid = world.raid(pid)
-    announce, note = raid.discord_message_id, raid.discord_notes
-    assert announce and note and "," not in note
+    announce, (note,) = raid.discord_message_id, [m.message_id for m in raid.messages if m.tidy]
+    assert announce and note
 
     assert discord_bot.tidy() == 0  # raid à venir : rien ne bouge
     raid.starts_at = now_local() - timedelta(hours=23)
@@ -276,7 +276,7 @@ def test_past_announcements_leave_the_channel_the_next_day(world, monkeypatch):
     assert discord_bot.tidy() == 1
     assert sorted(calls) == sorted([("DELETE", f"/channels/55/messages/{announce}"), ("DELETE", f"/channels/55/messages/{note}")])
     raid = world.raid(pid)
-    assert raid.discord_message_id is None and raid.discord_notes is None
+    assert raid.discord_message_id is None and raid.discord_notes is None and raid.messages == []
 
     calls.clear()
     world.players["Bob"].post(f"/raids/{pid}/inscription", {"character_id": world.char("Bob").id, "status": "declined"})

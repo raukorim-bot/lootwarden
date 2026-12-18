@@ -648,10 +648,39 @@ def _publish_queued(raid_id: int) -> None:
         _queued.discard(raid_id)  # même si tout a échoué : la prochaine demande doit pouvoir repartir
 
 
-def unpublish(channel_id: str, message_id: str | None, notes: str | None = None) -> None:
+def unpublish(channel_id: str | None, message_id: str | None, notes: str | None = None, others: tuple = ()) -> None:
+    """Retire de Discord l'annonce d'un raid, ses anciens messages de roster (`notes`) et ses autres messages
+    (`others` : couples salon, message)."""
     for one in [message_id, *(notes or "").split(",")]:
-        if one:
+        if one and channel_id:
             api("DELETE", f"/channels/{channel_id}/messages/{one}")
+    for channel, one in others:
+        api_retry("DELETE", f"/channels/{channel}/messages/{one}")
+
+
+def move(raid_id: int, old_channel: str | None, old_message: str | None, old_notes: str | None = None) -> None:
+    """Le raid a changé de salon : tout ce que le bot a posté pour lui quitte l'ancien et reparaît dans le nouveau,
+    l'annonce d'abord, puis ses messages dans l'ordre où ils étaient partis. Reposté, un message ne notifie plus
+    personne : les joueurs l'ont déjà reçu une fois."""
+    from .db import session_factory
+    unpublish(old_channel, old_message, old_notes)
+    publish(raid_id)
+    with session_factory()() as db:
+        raid = db.get(Raid, raid_id)
+        if not raid:
+            return
+        channel = channel_of(raid)
+        for message in list(raid.messages):
+            if message.channel_id == channel:
+                continue
+            api_retry("DELETE", f"/channels/{message.channel_id}/messages/{message.message_id}")
+            quiet = {**message.payload, "allowed_mentions": {"parse": []}}
+            r = api_retry("POST", f"/channels/{channel}/messages", quiet)
+            if r is not None and r.status_code < 300:
+                message.channel_id, message.message_id = channel, str(r.json()["id"])
+            else:
+                db.delete(message)  # refusé par le nouveau salon : on ne garde pas la trace d'un message disparu
+            db.commit()
 
 
 def expired(raid: Raid) -> bool:
@@ -661,9 +690,11 @@ def expired(raid: Raid) -> bool:
     return hours > 0 and raid.starts_at + timedelta(hours=hours) <= now_local()
 
 
-def post_note(raid_id: int, payload: dict) -> None:
-    """Poste dans le salon du raid un message lié à lui et le retient, pour le retirer avec l'annonce."""
+def post_note(raid_id: int, payload: dict, tidy: bool = True) -> None:
+    """Poste dans le salon du raid un message lié à lui et le retient, pour qu'il suive le raid s'il change de
+    salon. `tidy` : le message part avec l'annonce, le lendemain du raid."""
     from .db import session_factory
+    from .models import RaidMessage
     with session_factory()() as db:
         raid = db.get(Raid, raid_id)
         if not raid:
@@ -672,8 +703,19 @@ def post_note(raid_id: int, payload: dict) -> None:
         r = api("POST", f"/channels/{channel}/messages", payload)
         if r is not None and r.status_code < 300:
             raid.discord_channel_id = channel
-            raid.discord_notes = ",".join([*filter(None, (raid.discord_notes or "").split(",")), str(r.json()["id"])])[-400:]
+            db.add(RaidMessage(raid_id=raid.id, channel_id=channel, message_id=str(r.json()["id"]), payload=payload,
+                               tidy=tidy))
             db.commit()
+
+
+def say(raid_id: int, payload: dict) -> None:
+    """Un mot dans le salon à propos d'un raid (rappel, relance) : par le webhook s'il y en a un, sinon par le bot,
+    qui le retient avec les messages du raid."""
+    from . import notify
+    if notify.webhook_enabled():
+        notify._post(payload)
+    elif can_announce():
+        post_note(raid_id, payload, tidy=False)
 
 
 def tidy() -> int:
@@ -681,22 +723,36 @@ def tidy() -> int:
 
     Un message déjà supprimé à la main (404) est oublié ; tout autre échec sera retenté au passage suivant."""
     from .db import session_factory
+    from .models import RaidMessage
     if not ready() or get_settings().announcement_keep_hours <= 0:
         return 0
     done = 0
+
+    def gone(channel: str, one: str) -> bool:
+        r = api_retry("DELETE", f"/channels/{channel}/messages/{one}")
+        return r is not None and (r.status_code < 300 or r.status_code == 404)
+
     with session_factory()() as db:
-        posted = db.scalars(select(Raid).where(Raid.discord_message_id.isnot(None) | Raid.discord_notes.isnot(None))).all()
+        noted = select(RaidMessage.raid_id).where(RaidMessage.tidy.is_(True))
+        posted = db.scalars(select(Raid).where(Raid.discord_message_id.isnot(None) | Raid.discord_notes.isnot(None)
+                                               | Raid.id.in_(noted))).all()
         for raid in posted:
-            if not expired(raid) or not raid.discord_channel_id:
+            tidied = [m for m in raid.messages if m.tidy]
+            if not expired(raid) or not (raid.discord_channel_id or tidied):
                 continue
             left = []
-            for one in filter(None, [raid.discord_message_id, *(raid.discord_notes or "").split(",")]):
-                r = api_retry("DELETE", f"/channels/{raid.discord_channel_id}/messages/{one}")
-                if r is None or (r.status_code >= 300 and r.status_code != 404):
-                    left.append(one)
-            if raid.discord_message_id not in left:
-                raid.discord_message_id = None
-            raid.discord_notes = ",".join(i for i in left if i != raid.discord_message_id) or None
+            if raid.discord_channel_id:
+                for one in filter(None, [raid.discord_message_id, *(raid.discord_notes or "").split(",")]):
+                    if not gone(raid.discord_channel_id, one):
+                        left.append(one)
+                if raid.discord_message_id not in left:
+                    raid.discord_message_id = None
+                raid.discord_notes = ",".join(i for i in left if i != raid.discord_message_id) or None
+            for message in tidied:
+                if gone(message.channel_id, message.message_id):
+                    db.delete(message)
+                else:
+                    left.append(message.message_id)
             db.commit()
             done += not left
     return done
@@ -731,10 +787,10 @@ def remind_maybe(raid_id: int) -> None:
                 unreached.append(s)
         names, ids = notify._mentions(unreached)
         if names:
-            notify._post(notify.payload(t("❔ **{raid}** ({when}) : {names}, vous êtes en « Peut-être ». Dites si vous "
+            say(raid.id, notify.payload(t("❔ **{raid}** ({when}) : {names}, vous êtes en « Peut-être ». Dites si vous "
                                           "venez ou non, sinon vous passez après les inscrits fermes.\n{url}",
                                           raid=notify._clean(raid.title), when=notify._when(raid.starts_at), names=names,
-                                          url=notify.raid_url(raid)), ids), channel_of(raid))
+                                          url=notify.raid_url(raid)), ids))
 
 
 DECISIONS = ("confirmed", "bench", "out")
@@ -823,4 +879,4 @@ def remind(raid_id: int) -> None:
         if names:
             lines.append(t("Il manque aussi celles de : {names}", names=names))
         lines.append(notify.raid_url(raid))
-        notify._post(notify.payload("\n".join(lines), ids), channel_of(raid))
+        say(raid.id, notify.payload("\n".join(lines), ids))

@@ -334,14 +334,15 @@ def raid_edit(request: Request, pid: str, title: str = Form(""), starts_at: str 
     left = None
     target = _channel(channel)
     if target and target != discord_bot.channel_of(raid):
-        # Changement de salon : l'annonce et ses messages quittent l'ancien, l'annonce est reposée dans le nouveau.
+        # Changement de salon : l'annonce et tous les messages du raid quittent l'ancien et sont reposés dans le nouveau.
         left = (raid.discord_channel_id, raid.discord_message_id, raid.discord_notes)
         raid.discord_channel_id, raid.discord_message_id, raid.discord_notes = target, None, None
         audit(db, user, "raid.salon", f"{raid.title} : {discord_bot.channel_choices().get(target, target)}")
     db.commit()
-    if left and left[0] and any(left[1:]) and discord_bot.ready():
-        discord_bot.later(discord_bot.unpublish, *left)
-    notify.raid_touched(raid)
+    if left and discord_bot.can_announce():
+        discord_bot.later(discord_bot.move, raid.id, *left)
+    else:
+        notify.raid_touched(raid)
     flash(request, t("Raid mis à jour."))
     return back(f"/raids/{pid}")
 
@@ -353,10 +354,11 @@ def raid_delete(request: Request, pid: str, user: User = Depends(officer), db: S
         flash(request, t("Ce raid a des attributions : retirez-les avant de le supprimer."), "err")
         return back(f"/raids/{pid}")
     audit(db, user, "raid.suppression", raid.title)
-    posted = (raid.discord_channel_id, raid.discord_message_id, raid.discord_notes)
+    posted = (raid.discord_channel_id, raid.discord_message_id, raid.discord_notes,
+              tuple((m.channel_id, m.message_id) for m in raid.messages))
     db.delete(raid)
     db.commit()
-    if posted[0] and any(posted[1:]) and discord_bot.ready():
+    if (posted[0] and any(posted[1:3]) or posted[3]) and discord_bot.ready():
         discord_bot.later(discord_bot.unpublish, *posted)
     flash(request, t("Raid supprimé."))
     return back("/raids")

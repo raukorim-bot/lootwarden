@@ -61,7 +61,9 @@ works out where it may post (*View Channel*, *Send Messages*, *Embed Links*).
   chosen.
 - The announcement, the reminder, the lock, the finalized roster and the summary of a raid all go to its channel.
   A duplicated raid keeps the channel of the original.
-- Changing the channel of a raid removes its announcement from the old channel and posts it in the new one.
+- Changing the channel of a raid moves everything the bot posted about it: the announcement, the reminder, the
+  lock, the roster and the summary are removed from the old channel and posted again in the new one, in the same
+  order and without pinging anyone a second time. Deleting a raid removes all its messages too.
 - **Admin** → *Send a test message on Discord* posts in every ticked channel and names the ones the bot cannot
   write in.
 

@@ -56,10 +56,11 @@ def payload(content: str, mention_ids: list[str] | None = None) -> dict:
 def dispatch(message: dict, raid: Raid | None = None) -> None:
     """Envoie sans bloquer la requête en cours, dans le salon du raid s'il est donné. Ne fait rien si aucun salon
     ne reçoit les annonces."""
-    if enabled():
-        from . import discord_bot
-        channel = discord_bot.channel_of(raid) if raid is not None else ""
-        threading.Thread(target=_post, args=(message, channel), daemon=True).start()
+    from . import discord_bot
+    if raid is not None and not webhook_enabled() and discord_bot.can_announce():
+        discord_bot.later(discord_bot.post_note, raid.id, message, False)  # retenu : il suit le raid s'il change de salon
+    elif enabled():
+        threading.Thread(target=_post, args=(message,), daemon=True).start()
 
 
 def dispatch_for(raid: Raid, message: dict) -> None:

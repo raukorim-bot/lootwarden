@@ -169,7 +169,7 @@ class Raid(Base):
     # pour ce raid ; vide tant que rien n'est publié = le premier salon de DISCORD_CHANNEL_ID.
     discord_channel_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     discord_message_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    # Messages du bot liés à ce raid (roster bouclé), séparés par des virgules : retirés avec l'annonce.
+    # Ancienne trace des messages de roster (identifiants séparés par des virgules) : voir `RaidMessage` depuis.
     discord_notes: Mapped[str | None] = mapped_column(String(400), nullable=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -178,6 +178,24 @@ class Raid(Base):
     reserves: Mapped[list["Reserve"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
     awards: Mapped[list["Award"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
     hard_reserves: Mapped[list["HardReserve"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
+    messages: Mapped[list["RaidMessage"]] = relationship(back_populates="raid", cascade="all, delete-orphan",
+                                                         order_by="RaidMessage.id")
+
+
+class RaidMessage(Base):
+    """Un message que le bot a posté dans le salon d'un raid, hors l'annonce : rappel, verrouillage, roster, bilan.
+    Retenu avec son contenu, pour suivre le raid s'il change de salon."""
+
+    __tablename__ = "raid_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id"))
+    channel_id: Mapped[str] = mapped_column(String(32))
+    message_id: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict] = mapped_column(JSON)
+    # Vrai : retiré du salon avec l'annonce, le lendemain du raid (le roster). Faux : il reste (le bilan).
+    tidy: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    raid: Mapped["Raid"] = relationship(back_populates="messages")
 
 
 class Signup(Base):
