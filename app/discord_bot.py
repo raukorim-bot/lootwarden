@@ -593,6 +593,8 @@ def publish(raid_id: int) -> None:
         message = announcement(raid)
         if raid.discord_message_id:
             r = api_retry("PATCH", f"/channels/{raid.discord_channel_id}/messages/{raid.discord_message_id}", message)
+            if r is not None and r.status_code < 300:
+                _check_echo(db, raid, message, r)
             if r is None or r.status_code != 404:
                 _note_trouble(r)
                 if r is None or r.status_code >= 300:
@@ -607,6 +609,36 @@ def publish(raid_id: int) -> None:
             raid.discord_channel_id = channel
             raid.discord_message_id = str(r.json()["id"])
             db.commit()
+
+
+def _check_echo(db, raid: Raid, sent: dict, r: httpx.Response) -> None:
+    """Journal de diagnostic d'une mise à jour d'annonce : ce qui est parti, ce que Discord a gardé, ce que dit la base.
+
+    Discord renvoie le message tel qu'il l'a enregistré ; le nombre d'inscrits est recompté par une requête à part,
+    sans passer par le raid chargé. Un écart entre les trois sort en avertissement."""
+    from sqlalchemy import func
+
+    from .models import Signup
+    want = sent["embeds"][0]
+    loaded = sum(1 for s in raid.signups if s.status not in ("declined", "out", "tentative"))
+    counted = db.scalar(select(func.count()).select_from(Signup).where(
+        Signup.raid_id == raid.id, Signup.status.not_in(("declined", "out", "tentative"))))
+    try:
+        kept = ((r.json() or {}).get("embeds") or [None])[0]
+    except (ValueError, AttributeError, TypeError):
+        kept = None
+    sent_view = (want.get("description", "").strip(), want["footer"]["text"].strip())
+    kept_view = (((kept or {}).get("description") or "").strip(), (((kept or {}).get("footer") or {}).get("text") or "").strip())
+    head = want["footer"]["text"][:40]
+    if kept is not None and kept_view != sent_view:
+        log.warning("Annonce %s : Discord garde un autre contenu que celui envoyé (envoyé « %s », gardé « %s »)",
+                    raid.public_id, head, kept_view[1][:40])
+    elif loaded != counted:
+        log.warning("Annonce %s : raid chargé périmé (%s présents chargés, %s en base) ; pied envoyé « %s »",
+                    raid.public_id, loaded, counted, head)
+    else:
+        log.info("Annonce %s mise à jour : « %s » (%s présents en base, statut %s)",
+                 raid.public_id, head, counted, raid.status)
 
 
 def _note_trouble(r: httpx.Response | None) -> None:

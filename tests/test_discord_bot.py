@@ -909,3 +909,23 @@ def test_a_player_can_send_themselves_a_test_message(world, discord):
     assert "Message de test" in discord.dms[0][1] and "Tu es pris" in discord.dms[0][1]
     discord.closed_dms.add(BOB)
     assert "pas pu vous écrire" in world.players["Bob"].post("/moi/notifications/test", {}).text
+
+
+def test_each_announcement_update_is_logged_and_a_stale_copy_kept_by_discord_is_flagged(world, discord, caplog):
+    pid = world.new_raid(W1)
+    caplog.set_level("INFO", logger="srplus.bot")
+    world.reserve(pid, "Alice", [1])
+    assert f"Annonce {pid} mise à jour : « 1 inscrit(s)" in caplog.text and "(1 présents en base" in caplog.text
+    # Discord répond 200 mais garde l'ancien contenu : on le dit dans le journal.
+    plain = discord.api
+
+    def stale(method, path, payload=None):
+        answer = plain(method, path, payload)
+        if method == "PATCH":
+            return Answer(200, {"embeds": [{"description": "vieux", "footer": {"text": "0 inscrit(s)"}}]})
+        return answer
+
+    bot.api = stale
+    caplog.clear()
+    world.reserve(pid, "Bob", [])
+    assert "Discord garde un autre contenu que celui envoyé" in caplog.text and "gardé « 0 inscrit(s)" in caplog.text
