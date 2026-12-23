@@ -11,12 +11,13 @@
     <div class="grow">
       <h2>{{ type_badge(k, always=True) }}{% if k.is_default %} <span class="tag gold">⭐ {{ _("Par défaut") }}</span>{% endif %}</h2>
       <p class="muted small">{{ summary(k) }} · {{ _("{n} raid(s)", n=used[k.id]) }}</p>
+      {% for p in plans.get(k.id, []) %}<p class="small">↻ {{ p.title or p.instance.name }} — {{ plan_summary(p) }}{% if p.paused %} <span class="tag locked">{{ _("En pause") }}</span>{% endif %}</p>{% endfor %}
     </div>
     <div class="actions">
       <a class="btn" href="/admin/types/{{ k.id }}">{{ _("Règles et réglages") }}</a>
       {% if not k.is_default %}
       <form method="post" action="/admin/types/{{ k.id }}/defaut" class="inline">{{ csrf_field() }}<button class="btn ghost">⭐ {{ _("En faire le type par défaut") }}</button></form>
-      {% if used[k.id] %}
+      {% if used[k.id] or plans.get(k.id) %}
       <form method="post" action="/admin/types/{{ k.id }}/archiver" class="inline" data-confirm="{{ _("Archiver ce type ? Il ne sera plus proposé ; ses raids et ses bonus restent.") }}">{{ csrf_field() }}<button class="btn ghost">{{ _("Archiver") }}</button></form>
       {% else %}
       <form method="post" action="/admin/types/{{ k.id }}/supprimer" class="inline" data-confirm="{{ _("Supprimer ce type ? Il n'a encore servi à aucun raid.") }}">{{ csrf_field() }}<button class="btn ghost danger">{{ _("Supprimer") }}</button></form>

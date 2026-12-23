@@ -13,7 +13,19 @@ from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import discord_bot, loot, notify, routes_admin, routes_core, routes_discord, routes_insights, routes_raids, routes_types
+from . import (
+    discord_bot,
+    loot,
+    notify,
+    routes_admin,
+    routes_core,
+    routes_discord,
+    routes_insights,
+    routes_raids,
+    routes_schedules,
+    routes_types,
+    schedules,
+)
 from .config import get_settings
 from .db import init_engine
 from .deps import NeedLogin, back, csrf_check, flash, render
@@ -45,6 +57,7 @@ def create_app(background: bool = True) -> FastAPI:
         if background:
             loot.start_background_sync(stop)
             notify.start_reminder_loop(stop)
+            schedules.start_loop(stop)  # planning automatique : tourne même sans bot Discord
             if discord_bot.ready():
                 discord_bot.later(discord_bot.register_commands)
         yield
@@ -60,6 +73,7 @@ def create_app(background: bool = True) -> FastAPI:
     app.include_router(routes_insights.router)
     app.include_router(routes_admin.router)
     app.include_router(routes_types.router)
+    app.include_router(routes_schedules.router)
     app.include_router(routes_discord.router)
 
     @app.middleware("http")

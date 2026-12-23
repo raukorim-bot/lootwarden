@@ -4,7 +4,7 @@
 <div class="head">
   <div>
     <h1>{{ raid.title }}</h1>
-    <div class="sub"><span class="tag {{ raid.status }}">{{ RAID_STATUS[raid.status] }}</span>{{ type_badge(raid.type) }}
+    <div class="sub"><span class="tag {{ raid.status }}">{{ RAID_STATUS[raid.status] }}</span>{{ type_badge(raid.type) }}{% if raid.schedule_id and user.is_officer %} <a class="muted small" href="/admin/planning/{{ raid.schedule_id }}">↻ {{ _("planning automatique") }}</a>{% endif %}
       {{ raid.instance.name }} · {{ when(raid.starts_at) }}</div>
   </div>
   {% if raid.status == 'done' %}<a class="btn gold" href="/raids/{{ raid.public_id }}/bilan">{{ _("Bilan du raid") }}</a>{% endif %}

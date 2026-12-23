@@ -14,7 +14,7 @@ from sqlalchemy import event, func, select, update
 from sqlalchemy.orm import Session
 
 from .i18n import Labels, t
-from .models import Adjustment, Raid, RaidType, Setting
+from .models import Adjustment, Raid, RaidSchedule, RaidType, Setting
 from .rules import Rules, default_type, type_rules
 
 # Couleurs proposées : une liste courte, lisible sur le fond du site comme dans Discord.
@@ -75,9 +75,11 @@ def raids_count(db: Session, raid_type: RaidType) -> int:
 
 
 def in_use(db: Session, raid_type: RaidType) -> bool:
-    """Vrai si le type a des raids ou des corrections de bonus : il s'archive alors, il ne se supprime pas."""
+    """Vrai si le type a des raids, des corrections de bonus ou un planning : il s'archive alors, il ne se
+    supprime pas."""
     return bool(raids_count(db, raid_type)
-                or db.scalar(select(Adjustment.id).where(Adjustment.type_id == raid_type.id).limit(1)))
+                or db.scalar(select(Adjustment.id).where(Adjustment.type_id == raid_type.id).limit(1))
+                or db.scalar(select(RaidSchedule.id).where(RaidSchedule.type_id == raid_type.id).limit(1)))
 
 
 def summary(raid_type: RaidType) -> str:

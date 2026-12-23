@@ -564,3 +564,14 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; } fieldset.field legen
 .type-card b { display: block; color: var(--rt); } .type-card span { font-size: .84rem; color: var(--muted); }
 .rules-group[hidden], [data-sim-panel][hidden] { display: none; }
 .cal-raid.typed { box-shadow: inset -3px 0 0 var(--rt); }  /* la barre de gauche dit le statut, celle de droite le type */
+
+/* ---------- Planning automatique ---------- */
+.day-pick { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel2); font-size: .88rem; }
+.day-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.day-pick:has(input:checked) { border-color: var(--gold); color: #1c1403; background: linear-gradient(135deg, var(--gold2), #c9932f); }
+.day-pick:has(input:focus-visible) { outline: 2px solid var(--gold2); outline-offset: 2px; }
+.inline-input { display: flex; align-items: center; gap: 8px; }
+.field .inline-input input:not([type=checkbox]):not([type=radio]) { width: 6.5em; flex: none; }
+.plan-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
+.plan-row:first-of-type { border-top: 0; }

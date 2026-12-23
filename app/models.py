@@ -169,6 +169,50 @@ class RaidType(Base):
         return self.tracking == "regular"
 
 
+class RaidSchedule(Base):
+    """Planning automatique : un raid de ce type, ces jours-là, créé et annoncé tout seul quelques jours avant.
+
+    Chaque date traitée (raid créé, ou date sautée) est notée dans `ScheduleDate`, une fois pour toutes : un raid
+    supprimé à la main n'est pas recréé, et deux passages ne créent jamais deux raids pour la même date."""
+
+    __tablename__ = "raid_schedules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    type_id: Mapped[int] = mapped_column(ForeignKey("raid_types.id"))
+    instance_id: Mapped[int] = mapped_column(ForeignKey("instances.id"))
+    title: Mapped[str] = mapped_column(String(120), default="")
+    weekdays: Mapped[str] = mapped_column(String(20), default="")  # « 2,6 » : lundi = 0 … dimanche = 6
+    start_time: Mapped[str] = mapped_column(String(5), default="21:00")  # HH:MM, heure locale de la guilde
+    lock_hours: Mapped[float | None] = mapped_column(Float, nullable=True)  # fin des inscriptions, en heures avant
+    open_days: Mapped[int] = mapped_column(Integer, default=7)  # le raid est créé et annoncé N jours avant
+    channel_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    type: Mapped[RaidType] = relationship()
+    instance: Mapped[Instance] = relationship()
+    dates: Mapped[list["ScheduleDate"]] = relationship(back_populates="schedule", cascade="all, delete-orphan")
+
+    @property
+    def days(self) -> list[int]:
+        return sorted({int(d) for d in self.weekdays.split(",") if d.strip().isdigit() and 0 <= int(d) <= 6})
+
+
+class ScheduleDate(Base):
+    """Une date d'un planning déjà traitée : son raid a été créé (`raid_id`, vidé si le raid est supprimé),
+    ou un officier l'a sautée."""
+
+    __tablename__ = "schedule_dates"
+    __table_args__ = (UniqueConstraint("schedule_id", "day"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    schedule_id: Mapped[int] = mapped_column(ForeignKey("raid_schedules.id", ondelete="CASCADE"))
+    day: Mapped[date] = mapped_column(Date)
+    skipped: Mapped[bool] = mapped_column(Boolean, default=False)
+    raid_id: Mapped[int | None] = mapped_column(ForeignKey("raids.id", ondelete="SET NULL"), nullable=True)
+    schedule: Mapped[RaidSchedule] = relationship(back_populates="dates")
+    raid: Mapped["Raid | None"] = relationship()
+
+
 class Raid(Base):
     __tablename__ = "raids"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -176,6 +220,8 @@ class Raid(Base):
     instance_id: Mapped[int] = mapped_column(ForeignKey("instances.id"))
     # Type du raid ; vide seulement dans une base d'avant les types, le temps que le démarrage la range.
     type_id: Mapped[int | None] = mapped_column(ForeignKey("raid_types.id"), nullable=True)
+    # Planning qui a créé ce raid tout seul ; vide pour un raid créé à la main.
+    schedule_id: Mapped[int | None] = mapped_column(ForeignKey("raid_schedules.id", ondelete="SET NULL"), nullable=True)
     title: Mapped[str] = mapped_column(String(120))
     starts_at: Mapped[datetime] = mapped_column(DateTime)
     lock_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -3,7 +3,7 @@
   <h3>{{ r.title }}</h3>
   {% set n = r.signups|selectattr('status', 'in', ['signed', 'confirmed'])|list|length %}
   <div class="meta">
-    <span class="tag {{ r.status }}">{{ RAID_STATUS[r.status] }}</span>{{ type_badge(r.type) }}
+    <span class="tag {{ r.status }}">{{ RAID_STATUS[r.status] }}</span>{{ type_badge(r.type) }}{% if r.schedule_id and user and user.is_officer %}<span class="muted" title="{{ _("Créé par le planning automatique") }}">↻</span>{% endif %}
     {% if r.instance.name != r.title %}<span>{{ r.instance.name }}</span>{% endif %}
     <span class="people"><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#users"></use></svg>{{ n }}/{{ r.instance.size }}</span>
   </div>

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Planning automatique") }}{% endblock %}
+{% block content %}
+<div class="head"><div>
+  <h1>{{ _("Planning automatique") }} {{ type_badge(raid_type, always=True) }}{% if schedule.paused %} <span class="tag locked">{{ _("En pause") }}</span>{% endif %}</h1>
+  <div class="sub">{{ _("Chaque semaine, les jours cochés, un raid de ce type est créé et annoncé tout seul quelques jours avant.") }}
+    <a href="/admin/types/{{ raid_type.id }}">{{ _("Retour au type « {name} »", name=raid_type.name) }}</a></div></div></div>
+{% include "_admin_nav.html" %}
+{% if errors %}<div class="flash err" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+{% if raid_type.archived %}<div class="flash warn">{{ _("Ce type est archivé : son planning ne crée plus de raid tant qu'il n'est pas de nouveau proposé.") }}</div>{% endif %}
+<div class="grid cols">
+  <form method="post" action="{{ '/admin/planning/%d' % schedule.id if schedule.id else '/admin/types/%d/planning' % raid_type.id }}" class="panel" data-guard>
+    {{ csrf_field() }}
+    <fieldset class="field"><legend>{{ _("Jours") }}</legend>
+      <div class="swatches">{% for name in weekdays %}
+        <label class="day-pick"><input type="checkbox" name="weekdays" value="{{ loop.index0 }}" {{ 'checked' if loop.index0 in schedule.days }}><span>{{ name }}</span></label>
+      {% endfor %}</div></fieldset>
+    <div class="field"><label for="sch_instance">{{ _("Instance") }}</label>
+      <select id="sch_instance" name="instance_id" required><option value="">{{ _("Choisir…") }}</option>{% for i in instances %}<option value="{{ i.id }}" {{ 'selected' if schedule.instance_id == i.id }}>{{ _("{name} ({size} joueurs)", name=i.name, size=i.size) }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="sch_title">{{ _("Titre") }}</label><input id="sch_title" name="title" maxlength="120" value="{{ schedule.title or '' }}" placeholder="{{ _("Laisser vide pour reprendre le nom de l'instance") }}"></div>
+    <div class="field"><label for="sch_hour">{{ _("Heure de début") }}</label><input id="sch_hour" type="time" name="start_time" required value="{{ schedule.start_time }}"></div>
+    <div class="field"><label for="sch_open">{{ _("Annonce et ouverture des inscriptions") }}</label>
+      <div class="inline-input"><input id="sch_open" type="number" name="open_days" min="1" max="30" required value="{{ schedule.open_days }}"> <span>{{ _("jour(s) avant le raid") }}</span></div>
+      <div class="help">{{ _("Le raid est créé et annoncé sur Discord à ce moment-là, à l'heure du début.") }}</div></div>
+    <div class="field"><label for="sch_lock">{{ _("Fin des inscriptions") }}</label>
+      <div class="inline-input"><input id="sch_lock" type="number" name="lock_hours" min="0" max="336" step="0.5" value="{{ '%g' % schedule.lock_hours if schedule.lock_hours is not none else '' }}"> <span>{{ _("heure(s) avant le début") }}</span></div>
+      <div class="help">{{ _("Vide : pas de verrouillage automatique.") }}</div></div>
+    {% if channels %}<div class="field"><label for="sch_channel">{{ _("Salon Discord de l'annonce") }}</label>
+      <select id="sch_channel" name="channel">{% for id, name in channels.items() %}<option value="{{ id }}" {{ 'selected' if id == (schedule.channel_id or default_channel) }}>{{ name }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="field"><label for="sch_note">{{ _("Consignes") }}</label><textarea id="sch_note" name="note" maxlength="2000" style="font-family:inherit">{{ schedule.note or '' }}</textarea></div>
+    <button class="btn gold">{{ _("Enregistrer le planning") }}</button>
+    {% if schedule.id %}<p class="help muted small" style="margin-top:10px">{{ _("Les raids déjà créés ne changent pas : modifiez-les depuis leur page.") }}</p>{% endif %}
+  </form>
+  <div>
+    {% if schedule.id %}
+    <div class="panel">
+      <h2>{{ _("Prochaines dates") }}</h2>
+      <p class="muted small">{{ summary(schedule) }}</p>
+      <table>
+        {% for row in rows %}
+        <tr class="{{ 'muted' if row.skipped }}"><td class="nowrap">{{ when(row.start) }}</td>
+          <td class="small">{% if row.done and row.raid %}<a class="tag open" href="/raids/{{ row.raid.public_id }}">{{ _("créé") }} →</a>
+            {% elif row.done %}<span class="tag done">{{ _("supprimé") }}</span>
+            {% elif row.skipped %}<span class="tag done">{{ _("sauté") }}</span>
+            {% else %}<span class="muted">{{ _("annoncé le {date}", date=row.opens.strftime('%d/%m')) }}</span>{% endif %}</td>
+          <td class="right">{% if not row.done %}<form method="post" action="/admin/planning/{{ schedule.id }}/sauter" class="inline">{{ csrf_field() }}<input type="hidden" name="day" value="{{ row.day.isoformat() }}"><button class="btn small ghost">{{ _("Remettre") if row.skipped else _("Sauter") }}</button></form>{% endif %}</td></tr>
+        {% else %}<tr><td class="muted">{{ _("Aucune date : cochez au moins un jour.") }}</td></tr>{% endfor %}
+      </table>
+      <div class="actions" style="margin-top:14px">
+        <form method="post" action="/admin/planning/{{ schedule.id }}/pause" class="inline">{{ csrf_field() }}<button class="btn">{{ _("Reprendre le planning") if schedule.paused else _("Mettre en pause") }}</button></form>
+        <form method="post" action="/admin/planning/{{ schedule.id }}/supprimer" class="inline" data-confirm="{{ _("Supprimer ce planning ? Les raids qu'il a déjà créés restent.") }}">{{ csrf_field() }}<button class="btn ghost danger">{{ _("Supprimer") }}</button></form>
+      </div>
+    </div>
+    {% else %}
+    <div class="panel"><h2>{{ _("Comment ça marche") }}</h2>
+      <p class="muted small">{{ _("Cochez par exemple mercredi et dimanche, 20:30, annoncé 7 jours avant : chaque raid apparaît une semaine avant, avec ses inscriptions ouvertes et son annonce sur Discord. Une date se saute en un clic (vacances, fêtes) ; un raid créé se modifie ou se supprime comme les autres.") }}</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -82,6 +82,21 @@ locked.
 
 As long as the guild has a single type, nothing about types shows on the site.
 
+### Automatic schedule
+
+A type can have one or more **schedules** (on its page, *Automatic schedule*): tick the weekdays, an instance, a
+start time, how many days ahead the raid is announced (7 by default) and, optionally, when sign-ups close. Each raid
+is then created and announced on Discord by itself when its date enters that window, at the raid's start time.
+
+- Each date is handled once: a raid deleted by hand is not created again, and a raid of this type already created
+  by hand that day on that instance is taken over instead of duplicated.
+- A date can be skipped (holidays) and put back while its raid doesn't exist yet. A schedule can be paused; an
+  archived type's schedules create nothing. A date missed while the site was down is not caught up once its start
+  has passed.
+- Changing a schedule only affects the raids it hasn't created yet. Deleting it keeps the raids it created.
+- Officers see a ↻ on the raids created by a schedule. The schedule runs every five minutes, with or without the
+  Discord bot.
+
 ## Tunable rules
 
 Rules are set for each raid type and can be changed for a single raid. A locked raid keeps the rules it had at

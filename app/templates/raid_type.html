@@ -45,4 +45,16 @@
     </div>
   </div>
 </form>
+{% if raid_type.id %}
+<div class="panel" id="planning" style="margin-top:20px">
+  <h2>{{ _("Planning automatique") }}</h2>
+  <p class="muted small">{{ _("Des raids de ce type créés et annoncés tout seuls, chaque semaine les jours choisis.") }}</p>
+  {% for p in plans %}{% set nxt = plan_next(p) %}
+  <div class="plan-row"><div class="grow"><b>↻ {{ p.title or p.instance.name }}</b>{% if p.paused %} <span class="tag locked">{{ _("En pause") }}</span>{% endif %}<br>
+    <span class="muted small">{{ plan_summary(p) }}{% if nxt and not p.paused %} · {{ _("prochain : {date}", date=when(nxt.start)) }}{% endif %}</span></div>
+    <a class="btn" href="/admin/planning/{{ p.id }}">{{ _("Dates et réglages") }}</a></div>
+  {% endfor %}
+  <a class="btn gold" href="/admin/types/{{ raid_type.id }}/planning" style="margin-top:10px">{{ _("Nouveau planning") }}</a>
+</div>
+{% endif %}
 {% endblock %}

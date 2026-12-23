@@ -52,6 +52,7 @@
     </div>
     <div class="field"><label for="bulk_note">{{ _("Consignes") }}</label><textarea id="bulk_note" name="note" maxlength="2000" style="font-family:inherit"></textarea></div>
     <button class="btn gold" data-bulk-submit>{{ _("Créer les raids") }}</button>
+    <p class="help muted small" style="margin-top:10px">{{ _("Les mêmes jours chaque semaine ? Un <a href=\"/admin/types\">planning automatique</a> crée et annonce les raids tout seuls, quelques jours avant.") }}</p>
     <p class="help muted small" style="margin-top:10px">{% if bulk.types %}{{ _("Proposé d'après le dernier raid. Un jour qui a déjà un raid de ce type sur cette instance est sauté. Chaque raid est annoncé sur Discord.") }}{% else %}{{ _("Proposé d'après le dernier raid. Un jour qui a déjà un raid sur cette instance est sauté. Chaque raid est annoncé sur Discord.") }}{% endif %}</p>
   </form>
   {% endif %}

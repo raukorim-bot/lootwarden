@@ -2,13 +2,14 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import raid_types
+from . import raid_types, schedules
 from .db import get_db
-from .deps import audit, back, flash, officer, render
+from .deps import audit, back, flash, now_local, officer, render
 from .i18n import t
-from .models import RaidType, User
+from .models import RaidSchedule, RaidType, User
 from .routes_core import rules_form_context
 from .rules import rules_from_form, type_rules
 
@@ -25,8 +26,12 @@ def _type(db: Session, type_id: int) -> RaidType:
 def _form(request: Request, user: User, db: Session, raid_type: RaidType, errors: list[str] | None = None,
           starter: str = "", status_code: int = 200):
     """La fiche d'un type, neuf (`raid_type.id` vide) ou existant, avec ce qui a été saisi en cas d'erreur."""
+    plans = db.scalars(select(RaidSchedule).where(RaidSchedule.type_id == raid_type.id).order_by(RaidSchedule.id)
+                       ).all() if raid_type.id else []
     return render(request, "raid_type.html", user, raid_type=raid_type, errors=errors or [], starter=starter,
-                  used=raid_types.raids_count(db, raid_type) if raid_type.id else 0,
+                  used=raid_types.raids_count(db, raid_type) if raid_type.id else 0, plans=plans,
+                  plan_summary=schedules.summary, plan_next=lambda p: next(
+                      (r for r in schedules.preview(p, now_local(), 4) if not r["skipped"] and not r["done"]), None),
                   colors=raid_types.COLORS, tracking=raid_types.TRACKING, status_code=status_code,
                   **rules_form_context(type_rules(raid_type)))
 
@@ -59,7 +64,11 @@ async def _read(request: Request, db: Session, but: int = 0) -> tuple[RaidType, 
 @router.get("/admin/types")
 def types_page(request: Request, user: User = Depends(officer), db: Session = Depends(get_db)):
     types = raid_types.all_types(db, archived=True)
-    return render(request, "raid_types.html", user, types=[t_ for t_ in types if not t_.archived],
+    plans: dict[int, list[RaidSchedule]] = {}
+    for plan in db.scalars(select(RaidSchedule).order_by(RaidSchedule.id)):
+        plans.setdefault(plan.type_id, []).append(plan)
+    return render(request, "raid_types.html", user, types=[t_ for t_ in types if not t_.archived], plans=plans,
+                  plan_summary=schedules.summary,
                   archived=[t_ for t_ in types if t_.archived], summary=raid_types.summary,
                   used={t_.id: raid_types.raids_count(db, t_) for t_ in types}, starters=raid_types.STARTERS)
 
