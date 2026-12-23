@@ -141,11 +141,21 @@ class World:
         self.players[name].post(f"/raids/{pid}/inscription", {"character_id": cid, "status": "signed"})
         return self.players[name].post(f"/raids/{pid}/reserves", {"character_id": cid, "item_ids": items})
 
-    def set_rules(self, url="/reglages", **overrides):
+    def set_rules(self, url=None, **overrides):
+        """Enregistre ces règles : celles du type de raid par défaut, ou celles de la page `url` (un raid)."""
         from app.rules import Rules
         values = Rules(**overrides).model_dump()
         form = {k: ("on" if v is True else str(v)) for k, v in values.items() if v is not False}
+        if url is None:
+            kind = self.default_type()
+            url = f"/admin/types/{kind.id}"
+            form.update(name=kind.name, emoji=kind.emoji, color=kind.color, tracking=kind.tracking)
         return self.admin.post(url, form)
+
+    def default_type(self):
+        from app.rules import default_type
+        self.session.expire_all()
+        return default_type(self.session)
 
     def finish(self, pid, winners=None, absent=(), bench=()):
         """Verrouille, attribue, pointe les présences et termine le raid."""

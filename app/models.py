@@ -145,11 +145,37 @@ class InstanceItem(Base):
     item: Mapped[Item] = relationship()
 
 
+class RaidType(Base):
+    """Un type de raid : son nom, ses règles de butin et son suivi.
+
+    Les bonus SR+, les absences et les corrections se comptent dans un seul type : un raid d'un autre type n'y touche
+    pas. Un type « ponctuel » ne garde rien d'un raid à l'autre et ne compte pas dans les présences. Il y a toujours
+    exactement un type par défaut, jamais archivé : il reçoit les raids créés sans type (voir `raid_types`).
+    """
+
+    __tablename__ = "raid_types"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    emoji: Mapped[str] = mapped_column(String(16), default="")
+    color: Mapped[str] = mapped_column(String(16), default="gold")
+    tracking: Mapped[str] = mapped_column(String(16), default="regular")  # regular | oneoff
+    rules: Mapped[dict] = mapped_column(JSON, default=dict)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    @property
+    def regular(self) -> bool:
+        return self.tracking == "regular"
+
+
 class Raid(Base):
     __tablename__ = "raids"
     id: Mapped[int] = mapped_column(primary_key=True)
     public_id: Mapped[str] = mapped_column(String(16), unique=True)
     instance_id: Mapped[int] = mapped_column(ForeignKey("instances.id"))
+    # Type du raid ; vide seulement dans une base d'avant les types, le temps que le démarrage la range.
+    type_id: Mapped[int | None] = mapped_column(ForeignKey("raid_types.id"), nullable=True)
     title: Mapped[str] = mapped_column(String(120))
     starts_at: Mapped[datetime] = mapped_column(DateTime)
     lock_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -174,6 +200,7 @@ class Raid(Base):
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     instance: Mapped[Instance] = relationship()
+    type: Mapped[RaidType | None] = relationship(lazy="joined")
     signups: Mapped[list["Signup"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
     reserves: Mapped[list["Reserve"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
     awards: Mapped[list["Award"]] = relationship(back_populates="raid", cascade="all, delete-orphan")
@@ -292,6 +319,8 @@ class Adjustment(Base):
     character_id: Mapped[int] = mapped_column(ForeignKey("characters.id"))
     item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
     attempts: Mapped[int] = mapped_column(Integer)
+    # Type de raid dont le bonus est corrigé ; vide seulement dans une base d'avant les types (rangé au démarrage).
+    type_id: Mapped[int | None] = mapped_column(ForeignKey("raid_types.id"), nullable=True)
     note: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime)
     by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)

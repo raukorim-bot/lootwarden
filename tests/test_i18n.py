@@ -91,7 +91,8 @@ def test_the_whole_site_speaks_english(world, english):
     officer = ["/", "/raids", f"/raids/{pid}", f"/raids/{first}", f"/raids/{first}/bilan", f"/raids/{pid}/direct?objet=1",
                f"/raids/{pid}/gargul", f"/raids/{pid}/import-gargul", f"/raids/{pid}/regles", f"/raids/{pid}?proposer=1",
                "/raids/nouveau", "/calendrier", "/absences", "/butin", "/butin/onyxias-lair", "/historique", "/moi",
-               "/personnages", "/membres", "/admin", "/admin/tableau", "/admin/bonus?instance=onyxias-lair", "/reglages",
+               "/personnages", "/membres", "/admin", "/admin/tableau", "/admin/bonus?instance=onyxias-lair", "/admin/types",
+               "/admin/types/1", "/admin/types/nouveau?depart=ms_os", "/admin/discord",
                "/charte", "/admin/charte", "/confidentialite"]
     player = ["/", "/raids", f"/raids/{pid}", f"/raids/{first}/bilan", "/calendrier", "/absences", "/butin/onyxias-lair",
               "/moi", "/personnages", "/charte"]

@@ -100,9 +100,9 @@ def test_pages_need_login_and_officer_rank(browser, session):
     anonymous = browser()
     assert "Connexion de test" in anonymous.get("/raids").text
     alice = players["Alice"]
-    for url in ("/reglages", "/membres", f"/raids/{pid}/gargul", f"/raids/{pid}/direct", "/raids/nouveau"):
+    for url in ("/admin/types", "/membres", f"/raids/{pid}/gargul", f"/raids/{pid}/direct", "/raids/nouveau"):
         assert alice.get(url).status_code == 403, url
-    assert alice.post("/reglages", {"tokens_per_raid": "5"}).status_code == 403
+    assert alice.post("/admin/types/1", {"name": "X", "tokens_per_raid": "5"}).status_code == 403
     # Sans jeton de formulaire, un POST est refusé.
     assert alice.http.post("/personnages", data={"name": "X Y", "wow_class": "mage"}).status_code == 403
 
@@ -114,10 +114,11 @@ def test_settings_are_saved_and_frozen_at_lock(browser, session):
             "formula": "linear", "base": "5", "ratio": "2", "increment": "15", "steps": "5,10", "cap": "0",
             "bonus_mode": "add", "trigger": "per_raid", "on_change": "bank", "absences_tolerated": "-1",
             "duplicate_effect": "label", "scope": "account"}
-    assert "Règles de la guilde enregistrées" in officer.post("/reglages", form).text
+    form["name"] = "Raid de guilde"  # (les règles de la guilde sont celles du type de raid par défaut)
+    assert "Type « Raid de guilde » enregistré" in officer.post("/admin/types/1", form).text
     assert "enregistrées (3/3)" in _reserve(players["Alice"], session, pid, "Alice", [1, 1, 3]).text
     officer.post(f"/raids/{pid}/statut", {"status": "locked"})
-    officer.post("/reglages", {**form, "tokens_per_raid": "1"})
+    officer.post("/admin/types/1", {**form, "tokens_per_raid": "1"})
     session.expire_all()
     assert session.scalar(select(Raid)).rules["tokens_per_raid"] == 3
-    assert "Valeur refusée" in officer.post("/reglages", {**form, "tokens_per_raid": "99"}).text
+    assert "Valeur refusée" in officer.post("/admin/types/1", {**form, "tokens_per_raid": "99"}).text

@@ -8,7 +8,6 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
-from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -32,7 +31,7 @@ from .models import (
     Signup,
     User,
 )
-from .rules import FIELDS, Rules, field_bounds, field_kind, guild_rules, rules_from_form, save_guild_rules
+from .rules import FIELDS, Rules, field_bounds, field_kind, guild_rules
 
 router = APIRouter()
 
@@ -596,20 +595,26 @@ def rules_form_context(rules: Rules) -> dict:
 
 
 @router.get("/reglages")
-def settings_page(request: Request, relire: str = "", user: User = Depends(officer), db: Session = Depends(get_db)):
+def settings_page():
+    """Ancienne adresse des règles de la guilde : elles vivent désormais dans les types de raid."""
+    return back("/admin/types")
+
+
+@router.get("/admin/discord")
+def discord_page(request: Request, relire: str = "", user: User = Depends(officer)):
     # Salons Discord : ceux que le bot découvre sur le serveur ; `relire` redemande la liste à Discord sans attendre.
     rows = discord_bot.channel_rows(refresh=bool(relire)) if discord_bot.ready() else None
-    return render(request, "settings.html", user, channel_rows=rows, default_channel=discord_bot.default_channel(),
-                  discovered=bool(rows is not None and discord_bot.directory()), **rules_form_context(guild_rules(db)))
+    return render(request, "admin_discord.html", user, channel_rows=rows, default_channel=discord_bot.default_channel(),
+                  discovered=bool(rows is not None and discord_bot.directory()))
 
 
-@router.post("/reglages/salons")
+@router.post("/admin/discord/salons")
 def save_channels(request: Request, channels: list[str] = Form(default=[]), default: str = Form(""),
                   user: User = Depends(officer), db: Session = Depends(get_db)):
     """Les salons Discord où le bot annonce les raids, et celui proposé quand on n'en choisit pas d'autre."""
     if not discord_bot.ready():
         flash(request, t("Le bot n'est pas configuré (DISCORD_BOT_TOKEN, DISCORD_PUBLIC_KEY)."), "err")
-        return back("/reglages#salon")
+        return back("/admin/discord")
     kept = discord_bot.save_channels(db, channels, default)
     db.commit()
     names = ", ".join(discord_bot.channel_label(one) for one in kept)
@@ -621,24 +626,7 @@ def save_channels(request: Request, channels: list[str] = Form(default=[]), defa
         audit(db, user, "discord.salons", "aucun")
         flash(request, t("Aucun salon coché : le bot revient à ceux de DISCORD_CHANNEL_ID, s'il y en a."), "warn")
     db.commit()
-    return back("/reglages#salon")
-
-
-@router.post("/reglages")
-async def save_settings(request: Request, user: User = Depends(officer), db: Session = Depends(get_db)):
-    try:
-        rules = rules_from_form(await request.form())
-    except (ValidationError, ValueError) as exc:
-        detail = exc.errors()[0] if isinstance(exc, ValidationError) else {"loc": ["?"], "msg": str(exc)}
-        flash(request, t("Valeur refusée pour « {loc} » : {msg}", loc=detail['loc'][0], msg=detail['msg']), "err")
-        return back("/reglages")
-    before = guild_rules(db).model_dump()
-    changed = [f"{k} : {before[k]} -> {v}" for k, v in rules.model_dump().items() if before[k] != v]
-    save_guild_rules(db, rules)
-    audit(db, user, "regles.guilde", " ; ".join(changed) or t("aucun changement"))
-    db.commit()
-    flash(request, t("Règles de la guilde enregistrées. Les raids déjà verrouillés gardent les leurs."))
-    return back("/reglages")
+    return back("/admin/discord")
 
 
 # ---------- Membres ----------

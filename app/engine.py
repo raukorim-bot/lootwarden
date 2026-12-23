@@ -7,8 +7,8 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .models import Adjustment, Character, Instance, InstanceItem, Raid
-from .rules import Rules, bonus_for, streak
+from .models import Adjustment, Character, Instance, InstanceItem, Raid, RaidType
+from .rules import Rules, bonus_for, default_type, streak
 
 Owner = tuple[str, int]
 
@@ -42,12 +42,19 @@ class Bonus:
     tokens: int = 1
 
 
-def load_history(db: Session, instance_id: int, before: datetime, rules: Rules, exclude_raid_id: int = 0) -> History:
-    """Raids terminés de l'instance antérieurs à `before`, et corrections manuelles antérieures à `before`."""
+def load_history(db: Session, instance_id: int, before: datetime, rules: Rules, exclude_raid_id: int = 0,
+                 raid_type: RaidType | None = None) -> History:
+    """Raids terminés de l'instance antérieurs à `before`, et corrections manuelles antérieures à `before`.
+
+    Seulement ceux du type de raid donné (le type par défaut sinon) : chaque type a son propre suivi. Un type
+    ponctuel n'en a aucun : ni bonus, ni absence, ni correction."""
+    raid_type = raid_type or default_type(db)
+    if raid_type is None or not raid_type.regular:
+        return History([], {})
     past = db.scalars(
         select(Raid)
-        .where(Raid.instance_id == instance_id, Raid.status == "done", Raid.id != exclude_raid_id,
-               Raid.starts_at < before)
+        .where(Raid.instance_id == instance_id, Raid.type_id == raid_type.id, Raid.status == "done",
+               Raid.id != exclude_raid_id, Raid.starts_at < before)
         .order_by(Raid.starts_at, Raid.id)
         .options(selectinload(Raid.signups), selectinload(Raid.reserves), selectinload(Raid.awards))
     ).all()
@@ -70,7 +77,8 @@ def load_history(db: Session, instance_id: int, before: datetime, rules: Rules, 
         raids.append(entry)
     item_ids = select(InstanceItem.item_id).where(InstanceItem.instance_id == instance_id)
     adjustments: dict[tuple[Owner, int], list[tuple[datetime, int]]] = defaultdict(list)
-    for adj in db.scalars(select(Adjustment).where(Adjustment.item_id.in_(item_ids), Adjustment.created_at < before)
+    for adj in db.scalars(select(Adjustment).where(Adjustment.item_id.in_(item_ids), Adjustment.type_id == raid_type.id,
+                                                   Adjustment.created_at < before)
                           .order_by(Adjustment.created_at, Adjustment.id)):
         adjustments[(owner_of(adj.character, rules), adj.item_id)].append((adj.created_at, adj.attempts))
     return History(raids, adjustments)
@@ -79,7 +87,8 @@ def load_history(db: Session, instance_id: int, before: datetime, rules: Rules, 
 def history_for_raid(db: Session, raid: Raid, rules: Rules) -> History:
     # Un raid à venir ou en cours voit toutes les corrections ; un raid terminé garde l'état de son époque.
     before = raid.starts_at if raid.status == "done" else datetime.max
-    history = load_history(db, raid.instance_id, before, rules, exclude_raid_id=raid.id)
+    history = load_history(db, raid.instance_id, before, rules, exclude_raid_id=raid.id,
+                           raid_type=raid.type or default_type(db))
     history.raids = [r for r in history.raids if r.at < raid.starts_at]
     return history
 
@@ -139,9 +148,10 @@ def character_bonuses(db: Session, raid: Raid, character: Character, rules: Rule
     return result
 
 
-def current_bonuses(db: Session, instance_id: int, character: Character, rules: Rules) -> dict[int, Bonus]:
-    """Bonus d'un personnage à ce jour dans une instance, tous raids terminés comptés."""
-    history = load_history(db, instance_id, datetime.max, rules)
+def current_bonuses(db: Session, instance_id: int, character: Character, rules: Rules,
+                    raid_type: RaidType | None = None) -> dict[int, Bonus]:
+    """Bonus d'un personnage à ce jour dans une instance et un type de raid, tous raids terminés comptés."""
+    history = load_history(db, instance_id, datetime.max, rules, raid_type=raid_type)
     owner = owner_of(character, rules)
     result = {}
     for item_id in _known_items(owner, history):
@@ -151,9 +161,11 @@ def current_bonuses(db: Session, instance_id: int, character: Character, rules: 
     return result
 
 
-def standings(db: Session, instance: Instance, rules: Rules) -> list[tuple[Character, int, Bonus]]:
-    """Tous les bonus en cours dans une instance : (personnage, objet, bonus), du plus fort au plus faible."""
-    history = load_history(db, instance.id, datetime.max, rules)
+def standings(db: Session, instance: Instance, rules: Rules,
+              raid_type: RaidType | None = None) -> list[tuple[Character, int, Bonus]]:
+    """Tous les bonus en cours dans une instance et un type de raid : (personnage, objet, bonus), du plus fort au plus
+    faible."""
+    history = load_history(db, instance.id, datetime.max, rules, raid_type=raid_type)
     rows = []
     seen: set[Owner] = set()
     for character in db.scalars(select(Character).order_by(Character.is_main.desc(), Character.name)):

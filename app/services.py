@@ -29,11 +29,12 @@ from .models import (
     InstanceItem,
     Item,
     Raid,
+    RaidType,
     Reserve,
     Signup,
     User,
 )
-from .rules import Rules, bonus_for, effective_rules, guild_rules, is_ms_os, signups_closed
+from .rules import Rules, bonus_for, default_type, effective_rules, is_ms_os, raid_type_of, signups_closed, type_rules
 
 MAX_CHARACTERS = 12
 
@@ -171,9 +172,9 @@ def open_raids(db: Session) -> list[Raid]:
 def set_status(db: Session, raid: Raid, status: str) -> bool:
     """Change le statut du raid. Rend vrai s'il a changé : l'annoncer par `status_changed` après le commit."""
     if status != "open" and raid.rules is None:
-        raid.rules = guild_rules(db).model_dump()  # règles figées
+        raid.rules = type_rules(raid_type_of(db, raid)).model_dump()  # règles figées
     if status == "open" and not raid.custom_rules:
-        raid.rules = None  # rouvert : le raid suit de nouveau les règles de la guilde
+        raid.rules = None  # rouvert : le raid suit de nouveau les règles de son type
     if status == "done":
         for s in raid.signups:
             if s.present is None:
@@ -201,8 +202,10 @@ BULK_MAX = 31  # un mois au plus par envoi
 def bulk_defaults(db: Session) -> dict:
     """Ce que le formulaire de création en masse propose : l'instance, l'heure et le verrouillage du dernier raid.
     Pas son titre : il ne vaut que pour son donjon, et vide donne le nom de l'instance choisie."""
+    from .raid_types import all_types
     instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
     last = db.scalars(select(Raid).order_by(Raid.starts_at.desc()).limit(1)).first()
+    types = all_types(db)
     hours = 3.0
     if last and last.lock_at:
         hours = round(max(0.0, (last.starts_at - last.lock_at).total_seconds() / 3600), 2)
@@ -210,18 +213,22 @@ def bulk_defaults(db: Session) -> dict:
     from . import discord_bot
     return {"instances": instances, "instance_id": last.instance_id if last else None,
             "hour": last.starts_at.strftime("%H:%M") if last else "21:00", "lock_hours": hours,
-            "channels": discord_bot.channel_choices(), "default_channel": discord_bot.default_channel()}
+            "channels": discord_bot.channel_choices(), "default_channel": discord_bot.default_channel(),
+            "types": types if len(types) > 1 else [], "type_id": types[0].id if types else None}
 
 
 def create_raids(db: Session, user: User, days: list[date], instance: Instance, hour: time, lock_hours: float | None,
-                 title: str = "", note: str = "", channel: str | None = None) -> tuple[list[Raid], list[date]]:
-    """Crée un raid par jour choisi, à la même heure. Un jour passé, ou qui a déjà un raid sur cette instance, est
-    sauté. Rend (raids créés, jours sautés). Rien n'est annoncé ici. `channel` : le salon Discord de leur annonce."""
+                 title: str = "", note: str = "", channel: str | None = None,
+                 raid_type: RaidType | None = None) -> tuple[list[Raid], list[date]]:
+    """Crée un raid par jour choisi, à la même heure, du type donné (le type par défaut sinon). Un jour passé, ou qui
+    a déjà un raid de ce type sur cette instance, est sauté. Rend (raids créés, jours sautés). Rien n'est annoncé ici.
+    `channel` : le salon Discord de leur annonce."""
+    raid_type = raid_type or default_type(db)
     now = now_local()
     created, skipped = [], []
     for day in sorted(set(days))[:BULK_MAX]:
         start = datetime.combine(day, hour)
-        taken = db.scalar(select(Raid.id).where(Raid.instance_id == instance.id,
+        taken = db.scalar(select(Raid.id).where(Raid.instance_id == instance.id, Raid.type_id == raid_type.id,
                                                 Raid.starts_at >= datetime.combine(day, time.min),
                                                 Raid.starts_at < datetime.combine(day + timedelta(days=1), time.min)))
         if start <= now or taken:
@@ -230,7 +237,7 @@ def create_raids(db: Session, user: User, days: list[date], instance: Instance, 
         lock = start - timedelta(hours=lock_hours) if lock_hours is not None else None
         raid = Raid(public_id=secrets.token_urlsafe(6), instance_id=instance.id, title=title.strip()[:120] or instance.name,
                     starts_at=start, lock_at=lock, note=note.strip()[:2000], created_by=user.id,
-                    discord_channel_id=channel)
+                    discord_channel_id=channel, type_id=raid_type.id)
         db.add(raid)
         created.append(raid)
     db.flush()
@@ -282,12 +289,13 @@ def declare_absence(db: Session, user: User, starts_on: date | None, ends_on: da
 def participation(db: Session) -> dict[int, dict]:
     """Par joueur (tous ses personnages), sur les raids terminés : combien de fois pris, remplaçant, non pris.
 
-    Sert à composer un roster équitable. Un absent ou un excusé n'est compté nulle part.
+    Sert à composer un roster équitable. Un absent ou un excusé n'est compté nulle part, ni un raid de type ponctuel.
     """
     rank = {"taken": 0, "bench": 1, "out": 2}
     tally: dict[int, dict] = {}
-    raids = db.scalars(select(Raid).where(Raid.status == "done").order_by(Raid.starts_at, Raid.id)
-                       .options(selectinload(Raid.signups).selectinload(Signup.character)))
+    from .raid_types import tracked_ids
+    raids = db.scalars(select(Raid).where(Raid.status == "done", Raid.type_id.in_(tracked_ids(db) or {0}))
+                       .order_by(Raid.starts_at, Raid.id).options(selectinload(Raid.signups).selectinload(Signup.character)))
     for raid in raids:
         verdicts: dict[int, str] = {}
         for s in raid.signups:
@@ -474,8 +482,8 @@ def last_reserves(db: Session, raid: Raid, character: Character, rules: Rules) -
     """Le dernier raid terminé de la même instance où ce joueur avait réservé : ses objets, et ceux qu'il a obtenus."""
     ids = _same_owner(character, rules)
     past = db.scalars(
-        select(Raid).where(Raid.instance_id == raid.instance_id, Raid.status == "done", Raid.id != raid.id,
-                           Raid.starts_at < raid.starts_at)
+        select(Raid).where(Raid.instance_id == raid.instance_id, Raid.type_id == raid.type_id, Raid.status == "done",
+                           Raid.id != raid.id, Raid.starts_at < raid.starts_at)
         .order_by(Raid.starts_at.desc(), Raid.id.desc()).limit(12)
         .options(selectinload(Raid.reserves).selectinload(Reserve.item), selectinload(Raid.awards))
     ).all()
@@ -517,7 +525,7 @@ def memory(db: Session, raid: Raid, character: Character) -> dict:
     results = []
     if raid.status == "done" and mine:
         before = raid_bonuses(db, raid, rules)
-        now = current_bonuses(db, raid.instance_id, character, rules)
+        now = current_bonuses(db, raid.instance_id, character, rules, raid_type_of(db, raid))
         won = {a.item_id for a in raid.awards if a.character_id in _same_owner(character, rules)}
         for item_id in dict.fromkeys(mine):
             item = table.get(item_id) or db.get(Item, item_id)
@@ -529,18 +537,25 @@ def memory(db: Session, raid: Raid, character: Character) -> dict:
 
 
 def user_bonuses(db: Session, user: User) -> list[dict]:
-    """Tous les bonus en cours du joueur, instance par instance, avec le bonus qui suivrait."""
-    rules = guild_rules(db)
-    owners = [main_character(user)] if rules.scope == "account" else list(user.characters)
+    """Tous les bonus en cours du joueur, type de raid par type puis instance par instance, avec le bonus qui suivrait.
+
+    Seuls les types réguliers en SR+ en donnent : chacun a ses règles et son propre historique."""
+    from .raid_types import all_types
     rows = []
-    for instance in db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)):
-        for character in filter(None, owners):
-            for item_id, b in current_bonuses(db, instance.id, character, rules).items():
-                item = db.get(Item, item_id)
-                after = bonus_for(b.attempts + 1, rules)
-                rows.append({"instance": instance, "character": character, "item": item, "bonus": b.bonus,
-                             "attempts": b.attempts, "next": after, "capped": after <= b.bonus})
-    rows.sort(key=lambda r: (r["instance"].name, -r["bonus"], r["item"].name if r["item"] else ""))
+    for raid_type in all_types(db):
+        rules = type_rules(raid_type)
+        if not raid_type.regular or rules.loot_mode != "sr":
+            continue
+        owners = [main_character(user)] if rules.scope == "account" else list(user.characters)
+        for instance in db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)):
+            for character in filter(None, owners):
+                for item_id, b in current_bonuses(db, instance.id, character, rules, raid_type).items():
+                    item = db.get(Item, item_id)
+                    after = bonus_for(b.attempts + 1, rules)
+                    rows.append({"type": raid_type, "instance": instance, "character": character, "item": item,
+                                 "bonus": b.bonus, "attempts": b.attempts, "next": after, "capped": after <= b.bonus})
+    order = {raid_type.id: i for i, raid_type in enumerate(all_types(db))}
+    rows.sort(key=lambda r: (order[r["type"].id], r["instance"].name, -r["bonus"], r["item"].name if r["item"] else ""))
     return rows
 
 

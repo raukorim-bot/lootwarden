@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import discord_bot as bot
-from . import external, notify, services
+from . import external, notify, raid_types, services
 from .config import get_settings
 from .db import get_db, session_factory
 from .deps import audit, now_local, to_timestamp
@@ -403,9 +403,10 @@ def _cmd_bonus(db: Session, user: User) -> dict:
     several = len(user.characters) > 1
     per_drop = guild_rules(db).trigger == "per_drop"
     for b in services.user_bonuses(db, user)[:30]:
-        if b["instance"] is not instance:
-            instance = b["instance"]
-            lines.append(f"**{instance.name}**")
+        if (b["type"], b["instance"]) != instance:  # un titre par instance, et par type de raid s'il n'est pas le défaut
+            instance = (b["type"], b["instance"])
+            kind = "" if b["type"].is_default else f" · {raid_types.label(b['type'])}"
+            lines.append(f"**{b['instance'].name}**{kind}")
         name = b["item"].name if b["item"] else t("objet inconnu")
         after = t("plafond atteint") if b["capped"] else t("+{next} si tu le rates encore", next=b['next'])
         missed = (t("tombé {n} fois sans l'obtenir", n=b['attempts']) if per_drop

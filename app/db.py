@@ -39,6 +39,8 @@ def init_engine(url: str | None = None):
             for slug, name, size in SEED_INSTANCES:
                 db.add(Instance(slug=slug, name=t(name), size=size, source_ref=slug))
             db.commit()
+        from .raid_types import ensure_types
+        ensure_types(db)  # types de raid : le type par défaut existe, et chaque raid a le sien
     return _engine
 
 

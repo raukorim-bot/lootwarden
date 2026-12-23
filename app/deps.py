@@ -15,6 +15,7 @@ from .config import get_settings
 from .db import get_db
 from .i18n import Words, js_strings, language, t, th
 from .models import AWARD_KINDS, CLASSES, RAID_STATUS, ROLES, SIGNUP_STATUS, SPECS, USER_ROLES, AuditLog, User, spec_label
+from .raid_types import label as type_label
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
@@ -53,13 +54,20 @@ def _when(value: datetime | None) -> Markup:
     return Markup('<time datetime="{}" data-ts="{}">{}</time>').format(value.isoformat(), to_timestamp(value), _dt(value))
 
 
+def _type_badge(raid_type, always: bool = False) -> Markup:
+    """Pastille du type d'un raid ; rien pour le type par défaut, sauf `always` (liste des types)."""
+    if not raid_type or (raid_type.is_default and not always):
+        return Markup("")
+    return Markup('<span class="tag rtype rt-{}">{}</span>').format(raid_type.color, type_label(raid_type))
+
+
 @pass_context
 def _csrf_field(ctx) -> Markup:
     return Markup('<input type="hidden" name="csrf" value="{}">').format(escape(ctx.get("csrf", "")))
 
 
 templates.env.globals.update(item_link=_item_link, char=_char, csrf_field=_csrf_field, when=_when, spec_label=spec_label,
-                              SPECS=SPECS)
+                              SPECS=SPECS, type_label=type_label, type_badge=_type_badge)
 # Dans un gabarit, `_()` rend du HTML sûr : le texte du catalogue est écrit par nous (une apostrophe reste une
 # apostrophe), et les valeurs qu'on lui passe sont échappées.
 templates.env.globals.update(_=th)

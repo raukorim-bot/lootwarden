@@ -2,15 +2,32 @@
 {% block title %}{{ _("Règles · {title}", title=raid.title) }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ _("Règles de « {title} »", title=raid.title) }}</h1>
-  <div class="sub">{% if raid.rules %}{{ _("Ce raid a ses propres règles.") }}{% else %}{{ _("Ce raid suit les règles de la guilde.") }}{% endif %}
+  <div class="sub">{% if raid.custom_rules %}{{ _("Ce raid a ses propres règles.") }}{% elif raid.rules %}{{ _("Règles figées au verrouillage.") }}{% elif types %}{{ _("Ce raid suit les règles de son type.") }}{% else %}{{ _("Ce raid suit les règles de la guilde.") }}{% endif %}
     <a href="/raids/{{ raid.public_id }}">{{ _("Retour au raid") }}</a></div></div></div>
-<form method="post" action="/raids/{{ raid.public_id }}/regles" data-rules data-guard>
+{% if types and current_type %}
+<div class="panel" style="max-width:760px">
+  <h2>{{ _("Type de raid") }}</h2>
+  {% if raid.status == 'open' %}
+  <form method="post" action="/raids/{{ raid.public_id }}/type" class="actions"{% if raid.reserves %} data-confirm="{{ _("Changer le type de ce raid ? Les réserves déjà posées restent, mais leurs bonus suivront le nouveau type.") }}"{% endif %}>{{ csrf_field() }}
+    <select name="type_id" aria-label="{{ _("Type de raid") }}">{% for k in types %}<option value="{{ k.id }}" {{ 'selected' if k.id == current_type.id }}>{{ type_label(k) }} — {{ summary(k) }}</option>{% endfor %}
+      {% if current_type.archived %}<option value="{{ current_type.id }}" selected disabled>{{ type_label(current_type) }} ({{ _("archivé") }})</option>{% endif %}</select>
+    <button class="btn">{{ _("Changer de type") }}</button>
+  </form>
+  <p class="muted small">{{ _("Le type décide des règles et du suivi : bonus, absences, présences. Il ne change plus une fois le raid verrouillé.") }}</p>
+  {% else %}
+  <p>{{ type_badge(current_type, always=True) }} <span class="muted small">{{ summary(current_type) }}</span></p>
+  <p class="muted small">{{ _("Le type d'un raid verrouillé ou terminé ne change plus : il compte déjà dans le suivi de son type.") }}</p>
+  {% endif %}
+</div>
+{% endif %}
+<form method="post" action="/raids/{{ raid.public_id }}/regles" data-rules data-guard{% if current_type and not current_type.regular %} data-oneoff{% endif %}>
   {{ csrf_field() }}
   <div class="grid cols">
     <div class="panel">{% include "_rules_form.html" %}
+      <p class="muted small" data-oneoff-note hidden>{{ _("Type ponctuel : les réserves se tirent sans bonus, et rien n'est retenu pour le raid suivant.") }}</p>
       <div class="actions"><button class="btn gold">{{ _("Enregistrer pour ce raid") }}</button>
-        <button class="btn" name="reset" value="1" formnovalidate>{{ _("Reprendre les règles de la guilde") }}</button></div></div>
-    <div><div class="panel" style="position:sticky;top:80px"><h2>{{ _("Simulateur") }}</h2><div class="sim" data-sim></div></div></div>
+        <button class="btn" name="reset" value="1" formnovalidate>{{ _("Reprendre les règles de son type") if types else _("Reprendre les règles de la guilde") }}</button></div></div>
+    <div><div class="panel" style="position:sticky;top:80px" data-sim-panel><h2>{{ _("Simulateur") }}</h2><div class="sim" data-sim></div></div></div>
   </div>
 </form>
 {% endblock %}

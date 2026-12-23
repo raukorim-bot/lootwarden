@@ -24,8 +24,9 @@
       {% if bulk and d.day >= today and d.day.month == view.month %}<label class="cal-pick"><input type="checkbox" name="days" value="{{ d.day.isoformat() }}" form="bulk" data-dow="{{ d.day.weekday() }}"> {{ _("Choisir") }}</label>{% endif %}
       {% for r in d.raids %}
       {% set answer = {"in": _("Vous êtes inscrit"), "bench": _("Vous êtes remplaçant"), "maybe": _("Vous avez répondu « Peut-être »"), "out": _("Vous n'y serez pas"), "none": _("Vous n'avez pas encore répondu")}[r.me] %}
-      <a class="cal-raid s-{{ r.raid.status }} me-{{ r.me }}" href="/raids/{{ r.raid.public_id }}" title="{{ r.raid.instance.name }} · {{ RAID_STATUS[r.raid.status] }} · {{ answer }}">
-        <span class="me-mark" aria-label="{{ answer }}">{{ {"in": "✓", "bench": "🪑", "maybe": "?", "out": "✗", "none": "·"}[r.me] }}</span> <b>{{ r.raid.starts_at.strftime('%H:%M') }}</b> {% if r.raid.status == 'locked' %}🔒 {% endif %}{{ r.raid.title }}</a>
+      {% set typed = r.raid.type and not r.raid.type.is_default %}
+      <a class="cal-raid s-{{ r.raid.status }} me-{{ r.me }}{{ ' typed rt-' ~ r.raid.type.color if typed }}" href="/raids/{{ r.raid.public_id }}" title="{{ r.raid.instance.name }}{{ ' · ' ~ type_label(r.raid.type) if typed }} · {{ RAID_STATUS[r.raid.status] }} · {{ answer }}">
+        <span class="me-mark" aria-label="{{ answer }}">{{ {"in": "✓", "bench": "🪑", "maybe": "?", "out": "✗", "none": "·"}[r.me] }}</span> <b>{{ r.raid.starts_at.strftime('%H:%M') }}</b> {% if r.raid.status == 'locked' %}🔒 {% endif %}{% if typed and r.raid.type.emoji %}{{ r.raid.type.emoji }} {% endif %}{{ r.raid.title }}</a>
       {% endfor %}
       {% if d.away %}
       <div class="cal-away {{ 'me' if d.me_away }}" title="{% for a in d.away %}{{ a.user.username }}{{ ', ' if not loop.last }}{% endfor %}">
@@ -38,6 +39,8 @@
   <form method="post" action="/raids/en-masse" id="bulk" class="cal-bulk">{{ csrf_field() }}
     <h2>{{ _("Créer un raid sur chaque jour coché") }}</h2>
     <div class="cal-bulk-fields">
+      {% if bulk.types %}<div class="field"><label for="bulk_type">{{ _("Type de raid") }}</label>
+        <select id="bulk_type" name="type_id">{% for k in bulk.types %}<option value="{{ k.id }}" {{ 'selected' if k.id == bulk.type_id }}>{{ type_label(k) }}</option>{% endfor %}</select></div>{% endif %}
       <div class="field"><label for="bulk_instance">{{ _("Instance") }}</label>
         <select id="bulk_instance" name="instance_id" required>{% for i in bulk.instances %}<option value="{{ i.id }}" {{ 'selected' if bulk.instance_id == i.id }}>{{ _("{name} ({size} joueurs)", name=i.name, size=i.size) }}</option>{% endfor %}</select></div>
       <div class="field"><label for="bulk_hour">{{ _("Heure de début") }}</label><input id="bulk_hour" type="time" name="hour" required value="{{ bulk.hour }}"></div>
@@ -49,7 +52,7 @@
     </div>
     <div class="field"><label for="bulk_note">{{ _("Consignes") }}</label><textarea id="bulk_note" name="note" maxlength="2000" style="font-family:inherit"></textarea></div>
     <button class="btn gold" data-bulk-submit>{{ _("Créer les raids") }}</button>
-    <p class="help muted small" style="margin-top:10px">{{ _("Proposé d'après le dernier raid. Un jour qui a déjà un raid sur cette instance est sauté. Chaque raid est annoncé sur Discord.") }}</p>
+    <p class="help muted small" style="margin-top:10px">{% if bulk.types %}{{ _("Proposé d'après le dernier raid. Un jour qui a déjà un raid de ce type sur cette instance est sauté. Chaque raid est annoncé sur Discord.") }}{% else %}{{ _("Proposé d'après le dernier raid. Un jour qui a déjà un raid sur cette instance est sauté. Chaque raid est annoncé sur Discord.") }}{% endif %}</p>
   </form>
   {% endif %}
   {% if not view.busy %}<p class="muted small" style="margin:14px 0 0">{{ _("Rien de prévu ce mois-ci.") }}</p>{% endif %}

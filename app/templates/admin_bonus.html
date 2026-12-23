@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Bonus") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>{{ _("Bonus en cours") }}</h1><div class="sub">{{ _("Calculés avec les règles actuelles de la guilde, à partir des raids terminés et des corrections.") }}</div></div>
-  <form method="get" class="inline"><select name="instance" data-autosubmit aria-label="{{ _("Instance") }}">{% for i in instances %}<option value="{{ i.slug }}" {{ 'selected' if current and i.id == current.id }}>{{ i.name }}</option>{% endfor %}</select><button class="btn" data-autosubmit-hide>{{ _("Voir") }}</button></form></div>
+<div class="head"><div><h1>{{ _("Bonus en cours") }}</h1><div class="sub">{% if types|length > 1 %}{{ _("Chaque type de raid a ses propres bonus, calculés avec ses règles actuelles à partir de ses raids terminés et de ses corrections.") }}{% else %}{{ _("Calculés avec les règles actuelles de la guilde, à partir des raids terminés et des corrections.") }}{% endif %}</div></div>
+  <form method="get" class="inline">{% if types|length > 1 %}<select name="type" data-autosubmit aria-label="{{ _("Type de raid") }}">{% for k in types %}<option value="{{ k.id }}" {{ 'selected' if kind and k.id == kind.id }}>{{ type_label(k) }}</option>{% endfor %}</select> {% endif %}<select name="instance" data-autosubmit aria-label="{{ _("Instance") }}">{% for i in instances %}<option value="{{ i.slug }}" {{ 'selected' if current and i.id == current.id }}>{{ i.name }}</option>{% endfor %}</select><button class="btn" data-autosubmit-hide>{{ _("Voir") }}</button></form></div>
 {% include "_admin_nav.html" %}
 <div class="grid cols">
   <div class="panel">
-    <h2>{{ current.name if current else _("Aucune instance") }}</h2>
+    <h2>{{ current.name if current else _("Aucune instance") }}{% if types|length > 1 and kind %} · {{ type_label(kind) }}{% endif %}</h2>
     <div class="scroll"><table>
       <thead><tr><th>{{ _("Personnage") }}</th><th>{{ _("Objet") }}</th><th>{{ _("Tentatives") }}</th><th>{{ _("Bonus") }}</th></tr></thead>
       <tbody>
@@ -20,7 +20,7 @@
     <div class="panel">
       <h2>{{ _("Corriger un bonus") }}</h2>
       <form method="post" action="/admin/bonus">{{ csrf_field() }}
-        <input type="hidden" name="instance" value="{{ current.slug if current }}">
+        <input type="hidden" name="instance" value="{{ current.slug if current }}"><input type="hidden" name="type" value="{{ kind.id if kind }}">
         <div class="field"><label for="bonus_character">{{ _("Personnage") }}</label><select id="bonus_character" name="character_id" required data-combo="{{ _("Tapez le nom du personnage") }}"><option value="">{{ _("Choisir…") }}</option>{% for c in characters %}<option value="{{ c.id }}">{{ c.name }} ({{ CLASSES.get(c.wow_class, '') }})</option>{% endfor %}</select></div>
         <div class="field"><label for="bonus_item">{{ _("Objet") }}</label><select id="bonus_item" name="item_id" required data-combo="{{ _("Tapez le nom de l'objet") }}"><option value="">{{ _("Choisir…") }}</option>{% for i in items %}<option value="{{ i.id }}">{{ i.name }}</option>{% endfor %}</select></div>
         <div class="field"><label for="admin_bonus_attempts">{{ _("Tentatives") }}</label><input id="admin_bonus_attempts" name="attempts" type="number" min="0" max="50" value="1" required>
@@ -34,7 +34,7 @@
       {% for a in adjustments %}
       <div class="loot-row"><div class="grow">{{ char(a.character) }} — {{ item_link(a.item) }}<br>
         <span class="muted small">{{ _("{n} tentative(s)", n=a.attempts) }} · {{ a.created_at|dt }}{% if a.note %} · {{ a.note }}{% endif %}</span></div>
-        <form method="post" action="/admin/bonus/{{ a.id }}/supprimer" class="inline" data-confirm="{{ _("Retirer cette correction ?") }}">{{ csrf_field() }}<input type="hidden" name="instance" value="{{ current.slug }}"><button class="btn small ghost danger">✕</button></form></div>
+        <form method="post" action="/admin/bonus/{{ a.id }}/supprimer" class="inline" data-confirm="{{ _("Retirer cette correction ?") }}">{{ csrf_field() }}<input type="hidden" name="instance" value="{{ current.slug }}"><input type="hidden" name="type" value="{{ kind.id if kind }}"><button class="btn small ghost danger">✕</button></form></div>
       {% else %}<p class="muted">{{ _("Aucune correction.") }}</p>{% endfor %}
     </div>
   </div>

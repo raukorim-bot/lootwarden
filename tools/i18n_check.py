@@ -94,15 +94,16 @@ def python_msgids() -> list[str]:
             if (isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("t", "th") and node.args
                     and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
                 found.append(node.args[0].value)
-    from app import db, external, insights, items, models, rules, services
+    from app import db, external, insights, items, models, raid_types, rules, services
     from app.i18n import JS_STRINGS
     for labels in (models.CLASSES, models.ROLES, models.SIGNUP_STATUS, models.RAID_STATUS, models.AWARD_KINDS,
                    models.USER_ROLES, insights.VERDICTS, external.SLOTS, items.STATS, items.TYPES, items.TRIGGERS,
-                   items.BONDING):
+                   items.BONDING, raid_types.COLORS, raid_types.TRACKING):
         found += list(labels.raw().values())
     found += [label for specs in models.SPECS.values() for label, _role in specs.values()]
     found += list(list.__iter__(insights.WEEKDAYS)) + list(list.__iter__(insights.MONTHS))
     found += [services.NOT_A_RAIDER, external.TRASH] + [name for _slug, name, _size in db.SEED_INSTANCES] + JS_STRINGS
+    found += [starter[key] for starter in raid_types.STARTERS.values() for key in ("label", "help")]
     for field in rules.FIELDS:
         found += [field[key] for key in ("group", "label", "help") if field.get(key)]
         found += list(field.get("options", {}).values())

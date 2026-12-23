@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Re
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from . import charter, discord_bot, external, loot, notify
+from . import charter, discord_bot, external, loot, notify, raid_types
 from .config import get_settings
 from .db import get_db
 from .deps import admin, audit, back, flash, now_local, officer, render
@@ -27,7 +27,7 @@ from .models import (
     Signup,
     User,
 )
-from .rules import bonus_for, guild_rules
+from .rules import bonus_for, type_rules
 
 router = APIRouter()
 
@@ -151,8 +151,9 @@ def sync_everything(request: Request, tasks: BackgroundTasks, user: User = Depen
 
 # ---------- Bonus : état et corrections ----------
 
-def _bonus_url(instance: str) -> str:
-    return "/admin/bonus?instance=" + quote(external.slugify(instance)[:64])
+def _bonus_url(instance: str, type_id: int | str = "") -> str:
+    url = "/admin/bonus?instance=" + quote(external.slugify(instance)[:64])
+    return url + (f"&type={int(type_id)}" if str(type_id).isdigit() else "")
 
 
 @router.get("/admin/charte")
@@ -178,50 +179,57 @@ def charter_save(request: Request, text: str = Form(""), user: User = Depends(of
 
 
 @router.get("/admin/bonus")
-def bonus_page(request: Request, instance: str = "", user: User = Depends(officer), db: Session = Depends(get_db)):
+def bonus_page(request: Request, instance: str = "", type: str = "", user: User = Depends(officer),
+               db: Session = Depends(get_db)):
     instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
     current = next((i for i in instances if i.slug == instance), instances[0] if instances else None)
+    types = raid_types.bonus_types(db)
+    kind = raid_types.pick(db, type, types)  # chaque type a ses propres bonus
     rows, items, adjustments = [], {}, []
-    if current:
+    if current and kind:
         items = {li.item_id: li.item for li in db.scalars(
             select(InstanceItem).where(InstanceItem.instance_id == current.id).options(selectinload(InstanceItem.item)))}
-        rows = [(c, items[i], b) for c, i, b in standings(db, current, guild_rules(db)) if i in items]
+        rows = [(c, items[i], b) for c, i, b in standings(db, current, type_rules(kind), kind) if i in items]
         adjustments = db.scalars(
-            select(Adjustment).where(Adjustment.item_id.in_(items or {0})).order_by(Adjustment.id.desc()).limit(50)
+            select(Adjustment).where(Adjustment.item_id.in_(items or {0}), Adjustment.type_id == kind.id)
+            .order_by(Adjustment.id.desc()).limit(50)
             .options(selectinload(Adjustment.character), selectinload(Adjustment.item))).all()
     characters = db.scalars(select(Character).order_by(Character.name)).all()
-    return render(request, "admin_bonus.html", user, instances=instances, current=current, rows=rows,
-                  items=sorted(items.values(), key=lambda i: i.name), adjustments=adjustments, characters=characters)
+    return render(request, "admin_bonus.html", user, instances=instances, current=current, rows=rows, types=types,
+                  kind=kind, items=sorted(items.values(), key=lambda i: i.name), adjustments=adjustments,
+                  characters=characters)
 
 
 @router.post("/admin/bonus")
 def bonus_adjust(request: Request, character_id: int = Form(...), item_id: int = Form(...), attempts: int = Form(...),
-                 note: str = Form(""), instance: str = Form(""), user: User = Depends(officer),
+                 note: str = Form(""), instance: str = Form(""), type: str = Form(""), user: User = Depends(officer),
                  db: Session = Depends(get_db)):
     character, item = db.get(Character, character_id), db.get(Item, item_id)
-    if not character or not item or not 0 <= attempts <= 50:
+    kind = raid_types.pick(db, type, raid_types.bonus_types(db))
+    if not character or not item or not kind or not 0 <= attempts <= 50:
         flash(request, t("Personnage, objet ou nombre de tentatives invalide (0 à 50)."), "err")
-        return back(_bonus_url(instance))
+        return back(_bonus_url(instance, type))
     db.add(Adjustment(character_id=character.id, item_id=item.id, attempts=attempts, note=note.strip()[:200],
-                      created_at=now_local(), by_user_id=user.id))
-    bonus = bonus_for(attempts, guild_rules(db))
-    audit(db, user, "bonus.correction", f"{character.name} sur {item.name} : {attempts} tentative(s), bonus {bonus}")
+                      created_at=now_local(), by_user_id=user.id, type_id=kind.id))
+    bonus = bonus_for(attempts, type_rules(kind))
+    audit(db, user, "bonus.correction",
+          f"{character.name} sur {item.name} ({kind.name}) : {attempts} tentative(s), bonus {bonus}")
     db.commit()
     flash(request, t("{character} : {attempts} tentative(s) sur {item}, soit un bonus de +{bonus}.",
                      character=character.name, attempts=attempts, item=item.name, bonus=bonus))
-    return back(_bonus_url(instance))
+    return back(_bonus_url(instance, kind.id))
 
 
 @router.post("/admin/bonus/{adj_id}/supprimer")
-def bonus_adjust_delete(request: Request, adj_id: int, instance: str = Form(""), user: User = Depends(officer),
-                        db: Session = Depends(get_db)):
+def bonus_adjust_delete(request: Request, adj_id: int, instance: str = Form(""), type: str = Form(""),
+                        user: User = Depends(officer), db: Session = Depends(get_db)):
     adj = db.get(Adjustment, adj_id)
     if adj:
         audit(db, user, "bonus.correction_retiree", f"{adj.character.name} sur {adj.item.name}")
         db.delete(adj)
         db.commit()
         flash(request, t("Correction retirée : le bonus revient à ce que donne l'historique."))
-    return back(_bonus_url(instance))
+    return back(_bonus_url(instance, type))
 
 
 # ---------- Joueurs invités, transferts, suppression ----------

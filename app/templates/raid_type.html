@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ raid_type.name if raid_type.id else _("Nouveau type de raid") }}{% endblock %}
+{% block content %}
+<div class="head"><div>
+  <h1>{% if raid_type.id %}{{ type_label(raid_type) }}{% if raid_type.is_default %} <span class="tag gold">⭐ {{ _("Par défaut") }}</span>{% endif %}{% else %}{{ _("Nouveau type de raid") }}{% endif %}</h1>
+  <div class="sub">{% if raid_type.id %}{{ _("{n} raid(s) de ce type.", n=used) }} {{ _("Ses raids ouverts suivent ces règles ; un raid verrouillé garde celles qu'il avait.") }}{% else %}{{ _("Il sera proposé à la création d'un raid, à côté des autres types.") }}{% endif %}
+    <a href="/admin/types">{{ _("Retour aux types de raid") }}</a></div></div></div>
+{% include "_admin_nav.html" %}
+{% if errors %}<div class="flash err" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+<form method="post" action="{{ '/admin/types/%d' % raid_type.id if raid_type.id else '/admin/types/nouveau' }}" data-rules data-guard>
+  {{ csrf_field() }}
+  <div class="grid cols">
+    <div>
+      <div class="panel">
+        <h2 class="group-title">{{ _("Identité") }}</h2>
+        <div class="field"><label for="type_name">{{ _("Nom") }}</label>
+          <input id="type_name" name="name" value="{{ raid_type.name or '' }}" maxlength="60" required placeholder="{{ _("Reroll du mardi, Raid de guilde…") }}"></div>
+        <div class="field"><label for="type_emoji">{{ _("Emoji") }}</label>
+          <input id="type_emoji" name="emoji" value="{{ raid_type.emoji or '' }}" maxlength="8" style="max-width:6em" placeholder="🏆">
+          <div class="help">{{ _("Facultatif : il précède le nom sur le site et dans Discord.") }}</div></div>
+        <fieldset class="field"><legend>{{ _("Couleur") }}</legend>
+          <div class="swatches">{% for key, name in colors.items() %}
+            <label class="swatch rt-{{ key }}"><input type="radio" name="color" value="{{ key }}" {{ 'checked' if (raid_type.color or 'gold') == key }}><span>{{ name }}</span></label>
+          {% endfor %}</div></fieldset>
+        <fieldset class="field"><legend>{{ _("Suivi") }}</legend>
+          <label class="check"><input type="radio" name="tracking" value="regular" {{ 'checked' if raid_type.tracking != 'oneoff' }}>
+            <div><b>{{ tracking['regular'] }}</b><div class="help">{{ _("Les bonus SR+ et les absences se suivent d'un raid de ce type au suivant, et ses raids comptent dans les présences.") }}</div></div></label>
+          <label class="check"><input type="radio" name="tracking" value="oneoff" {{ 'checked' if raid_type.tracking == 'oneoff' }}>
+            <div><b>{{ tracking['oneoff'] }}</b><div class="help">{{ _("Rien n'est retenu d'un raid à l'autre : pas de bonus, et ses raids ne comptent pas dans les présences.") }}</div></div></label>
+        </fieldset>
+      </div>
+      <div class="panel">
+        {% include "_rules_form.html" %}
+        <p class="muted small" data-oneoff-note hidden>{{ _("Type ponctuel : les réserves se tirent sans bonus, et rien n'est retenu pour le raid suivant.") }}</p>
+        <button class="btn gold">{{ _("Enregistrer le type") if raid_type.id else _("Créer le type") }}</button>
+      </div>
+    </div>
+    <div>
+      <div class="panel" style="position:sticky;top:80px" data-sim-panel>
+        <h2>{{ _("Simulateur") }}</h2>
+        <p class="muted small">{{ _("Bonus obtenu après 1 à 8 tentatives sans obtenir le même objet (selon le réglage « Le bonus monte » : chaque raid, ou seulement quand l'objet tombe).") }}</p>
+        <div class="sim" data-sim></div>
+        <p class="muted small" style="margin-top:14px">{{ _("Sur un /roll 1-100, un bonus de 100 revient à une réserve ferme : gardez un plafond en dessous.") }}</p>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}

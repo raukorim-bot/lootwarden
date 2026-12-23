@@ -3,9 +3,10 @@
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Raid, Setting
+from .models import Raid, RaidType, Setting
 
 
 class Rules(BaseModel):
@@ -96,13 +97,13 @@ def streak(outcomes: list[str], rules: Rules) -> int:
 
 # Description du formulaire : (clé, libellé, aide, choix éventuels)
 FIELDS: list[dict] = [
-    {"group": "Système de butin"},
+    {"group": "Système de butin", "id": "loot"},
     {"key": "loot_mode", "label": "Comment le butin est attribué",
      "help": "En MS > OS +1, personne ne réserve : la spé principale passe avant la spé secondaire, et un joueur déjà "
              "servi en spé principale ce soir-là (+1) passe après ceux qui n'ont rien eu. Le site garde le suivi : "
              "attributions, compteur +1, présences, bilan. Les bonus SR+ acquis ne bougent pas pendant ces raids.",
      "options": {"sr": "SR+ : réserves avec bonus de chance", "ms_os": "MS > OS +1 : sans réserve, avec compteur +1"}},
-    {"group": "Jetons de réserve"},
+    {"group": "Jetons de réserve", "id": "tokens"},
     {"key": "tokens_per_raid", "label": "Jetons par raid", "help": "Nombre de réserves qu'un personnage peut poser."},
     {"key": "max_same_item", "label": "Jetons sur un même objet",
      "help": "1 = pas de doublon. 2 = deux jetons possibles sur le même objet."},
@@ -114,7 +115,7 @@ FIELDS: list[dict] = [
     {"key": "visibility", "label": "Visibilité des réserves", "help": "",
      "options": {"public": "Visibles par tous", "hidden_until_lock": "Masquées jusqu'au verrouillage",
                  "officers": "Officiers seulement"}},
-    {"group": "Bonus de chance"},
+    {"group": "Bonus de chance", "id": "bonus"},
     {"key": "formula", "label": "Formule", "help": "",
      "options": {"exponential": "Exponentielle : base × raison^(n−1)", "linear": "Linéaire : incrément × n",
                  "steps": "Paliers libres"}},
@@ -125,7 +126,7 @@ FIELDS: list[dict] = [
     {"key": "cap", "label": "Plafond", "help": "Bonus maximal. 0 = sans plafond."},
     {"key": "bonus_mode", "label": "Application du bonus", "help": "",
      "options": {"add": "Ajouté au /roll 1-100", "range": "Plage décalée (ex. +40 : /roll 41-140)"}},
-    {"group": "Accumulation et remise à zéro"},
+    {"group": "Accumulation et remise à zéro", "id": "bonus"},
     {"key": "trigger", "label": "Le bonus monte", "help": "",
      "options": {"per_raid": "À chaque raid présent, objet réservé et non obtenu",
                  "per_drop": "Seulement quand l'objet tombe et part à un autre"}},
@@ -176,30 +177,57 @@ def rules_from_form(form) -> Rules:
     return Rules(**data)
 
 
+def default_type(db: Session) -> RaidType | None:
+    """Le type de raid par défaut. Seule une base d'avant les types n'en a pas, le temps que le démarrage la range."""
+    return (db.scalars(select(RaidType).where(RaidType.is_default.is_(True)).order_by(RaidType.id).limit(1)).first()
+            or db.scalars(select(RaidType).where(RaidType.archived.is_not(True)).order_by(RaidType.id).limit(1)).first())
+
+
+def type_rules(raid_type: RaidType | None) -> Rules:
+    return Rules(**raid_type.rules) if raid_type and raid_type.rules else Rules()
+
+
 def guild_rules(db: Session) -> Rules:
-    row = db.get(Setting, "rules")
+    """Les règles du type de raid par défaut : celles qui valent quand aucun raid n'est en jeu (aide, bonus d'un joueur)."""
+    found = default_type(db)
+    if found:
+        return type_rules(found)
+    row = db.get(Setting, "rules")  # base d'avant les types : ses règles de guilde, en attendant d'être rangée
     return Rules(**row.value) if row else Rules()
 
 
 def save_guild_rules(db: Session, rules: Rules) -> None:
-    row = db.get(Setting, "rules")
-    if row:
-        row.value = rules.model_dump()
+    """Enregistre les règles du type de raid par défaut."""
+    found = default_type(db)
+    if found:
+        found.rules = rules.model_dump()
     else:
-        db.add(Setting(key="rules", value=rules.model_dump()))
+        row = db.get(Setting, "rules")
+        if row:
+            row.value = rules.model_dump()
+        else:
+            db.add(Setting(key="rules", value=rules.model_dump()))
 
 
-def is_ms_os(raid: Raid) -> bool:
-    """Vrai si ce raid se joue en MS > OS +1 (ses règles figées, sinon celles de la guilde)."""
-    from sqlalchemy.orm import object_session
-    if raid.rules:
-        return raid.rules.get("loot_mode") == "ms_os"
-    db = object_session(raid)
-    return bool(db) and guild_rules(db).loot_mode == "ms_os"
+def raid_type_of(db: Session, raid: Raid) -> RaidType | None:
+    """Le type du raid ; le type par défaut pour un raid qui n'en a pas encore."""
+    return raid.type or default_type(db)
 
 
 def effective_rules(db: Session, raid: Raid) -> Rules:
-    return Rules(**raid.rules) if raid.rules else guild_rules(db)
+    """Les règles d'un raid : figées au verrouillage ou propres au raid, sinon celles de son type."""
+    return Rules(**raid.rules) if raid.rules else type_rules(raid_type_of(db, raid))
+
+
+def is_ms_os(raid: Raid) -> bool:
+    """Vrai si ce raid se joue en MS > OS +1 (ses règles figées ou propres, sinon celles de son type)."""
+    from sqlalchemy.orm import object_session
+    if raid.rules:
+        return raid.rules.get("loot_mode") == "ms_os"
+    if raid.type:
+        return type_rules(raid.type).loot_mode == "ms_os"
+    db = object_session(raid)
+    return bool(db) and guild_rules(db).loot_mode == "ms_os"
 
 
 def signups_closed(raid: Raid) -> bool:

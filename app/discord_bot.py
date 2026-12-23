@@ -447,9 +447,13 @@ def announcement(raid: Raid) -> dict:
     """L'annonce du raid : roster par rôle, et les boutons pour s'inscrire et réserver."""
     from .deps import to_timestamp
     from .notify import _clean, raid_url
+    from .raid_types import HEX
     from .rules import is_ms_os, signups_closed
     ms = is_ms_os(raid)  # MS > OS +1 : aucune réserve, ni bouton ni mention
     lines = [f"**{_clean(raid.instance.name)}** — <t:{to_timestamp(raid.starts_at)}:F> (<t:{to_timestamp(raid.starts_at)}:R>)"]
+    kind = raid.type if raid.type and not raid.type.is_default else None  # le type par défaut ne se signale pas
+    if kind:
+        lines.insert(0, f"{kind.emoji} **{_clean(kind.name)}**".strip())
     if raid.status == "open" and raid.lock_at:
         lines.append(f"{t("Inscriptions ouvertes") if ms else t("Réserves ouvertes")} jusqu'à <t:{to_timestamp(raid.lock_at)}:F>")
     elif raid.status == "locked":
@@ -551,7 +555,8 @@ def announcement(raid: Raid) -> dict:
     present = sum(1 for s in raid.signups if s.status not in ("declined", "out", "tentative"))  # un « Peut-être » à part
     legend = "👍 pris" if ms else t("✅ réserves posées · ❌ pas encore de réserve · 👍 pris")
     embed = {
-        "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines)[:4000], "color": GOLD,
+        "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines)[:4000],
+        "color": HEX.get(kind.color, GOLD) if kind else GOLD,
         "fields": fields,
         "footer": {"text": t("{present} inscrit(s) · {reserves} jeton(s) posé(s) · {legend}",
                              present=present, reserves=len(raid.reserves), legend=legend)

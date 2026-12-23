@@ -484,6 +484,21 @@
     draw();
   }
 
+  // ---------- Règles : seules les sections utiles restent visibles ----------
+  // MS > OS +1 : ni jetons ni bonus. Type ponctuel (champ « tracking », ou formulaire marqué data-oneoff) : pas de bonus.
+  document.querySelectorAll("form[data-rules]").forEach((form) => {
+    const value = (name) => (form.elements[name] ? form.elements[name].value : "");
+    const show = () => {
+      const ms = value("loot_mode") === "ms_os";
+      const oneoff = value("tracking") ? value("tracking") === "oneoff" : "oneoff" in form.dataset;
+      form.querySelectorAll('[data-group="tokens"]').forEach((el) => { el.hidden = ms; });
+      form.querySelectorAll('[data-group="bonus"], [data-sim-panel]').forEach((el) => { el.hidden = ms || oneoff; });
+      form.querySelectorAll("[data-oneoff-note]").forEach((el) => { el.hidden = ms || !oneoff; });
+    };
+    form.addEventListener("change", show);
+    show();
+  });
+
   // ---------- Fiche d'un objet au survol (au doigt : premier appui la fiche, second le lien) ----------
   const sheets = new Map();
   const sheet = (id) => {

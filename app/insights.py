@@ -15,7 +15,8 @@ from .deps import to_timestamp
 from .engine import attempts_for, load_history, owner_of, raid_bonuses
 from .i18n import Labels, Words, t
 from .models import ROLES, Absence, Award, Character, InstanceItem, Item, Raid, Reserve, Signup, User, Wish
-from .rules import Rules, bonus_for, effective_rules
+from .raid_types import tracked_ids
+from .rules import Rules, bonus_for, effective_rules, raid_type_of
 
 VERDICTS = Labels({"taken": "Pris", "bench": "Remplaçant", "out": "Non pris", "absent": "Absent"})
 WEEKDAYS = Words(["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"])
@@ -35,6 +36,7 @@ def verdict(signup: Signup) -> str:
 
 
 def _done_raids(db: Session) -> list[Raid]:
+    """Raids terminés, du plus ancien au plus récent, tous types confondus."""
     return list(db.scalars(
         select(Raid).where(Raid.status == "done").order_by(Raid.starts_at, Raid.id)
         .options(selectinload(Raid.instance), selectinload(Raid.signups).selectinload(Signup.character),
@@ -60,15 +62,17 @@ def player_record(db: Session, player: User) -> dict:
     mine = {c.id for c in player.characters}
     counts = dict.fromkeys(VERDICTS, 0)
     nights, roles = [], Counter()
+    tracked = tracked_ids(db)
     for raid in _done_raids(db):
         entries = [s for s in raid.signups if s.character_id in mine]
         if not entries:
             continue
         kind = _best([verdict(s) for s in entries])
         entry = next(s for s in entries if verdict(s) == kind)
-        counts[kind] += 1
-        if kind == "taken":
-            roles[entry.role] += 1
+        if raid.type_id in tracked:  # un raid ponctuel reste dans le parcours, sans compter dans l'assiduité
+            counts[kind] += 1
+            if kind == "taken":
+                roles[entry.role] += 1
         nights.append({"raid": raid, "character": entry.character, "role": entry.role, "verdict": kind,
                        "awards": [a for a in raid.awards if a.character_id in mine]})
     awards = db.scalars(select(Award).where(Award.character_id.in_(mine or {0})).order_by(Award.created_at.desc())
@@ -128,7 +132,8 @@ def raid_report(db: Session, raid: Raid, rules: Rules | None = None) -> dict:
     for s in sorted(raid.signups, key=lambda s: s.character.name):
         groups[verdict(s)].append(s)
     before = raid_bonuses(db, raid, rules) if rules.loot_mode == "sr" else {}
-    after_history = load_history(db, raid.instance_id, raid.starts_at + timedelta(seconds=1), rules)
+    after_history = load_history(db, raid.instance_id, raid.starts_at + timedelta(seconds=1), rules,
+                                 raid_type=raid_type_of(db, raid))
     won = {(a.character_id, a.item_id) for a in raid.awards}
     items = {r.item_id: r.item for r in raid.reserves}
     characters = {r.character_id: r.character for r in raid.reserves}
@@ -142,7 +147,8 @@ def raid_report(db: Session, raid: Raid, rules: Rules | None = None) -> dict:
             changes.append({"character": characters[char_id], "item": items[item_id], "before": old.bonus, "after": new})
     changes.sort(key=lambda c: (-c["after"], c["character"].name, c["item"].name))
     awards = sorted(raid.awards, key=lambda a: a.id)
-    upcoming = db.scalar(select(Raid).where(Raid.status != "done", Raid.starts_at > raid.starts_at).order_by(Raid.starts_at))
+    upcoming = db.scalar(select(Raid).where(Raid.status != "done", Raid.type_id == raid.type_id, Raid.starts_at > raid.starts_at)
+                         .order_by(Raid.starts_at))
     plus = Counter(a.character_id for a in awards if a.kind == "ms")
     names = {a.character_id: a.character for a in awards}
     return {"groups": groups, "awards": awards, "changes": changes, "next": upcoming, "ms": rules.loot_mode == "ms_os",
@@ -153,7 +159,8 @@ def raid_report(db: Session, raid: Raid, rules: Rules | None = None) -> dict:
 # ---------- Tableau de bord de la guilde ----------
 
 def dashboard(db: Session) -> dict:
-    raids = _done_raids(db)
+    tracked = tracked_ids(db)
+    raids = [r for r in _done_raids(db) if r.type_id in tracked]  # les raids ponctuels restent hors statistiques
     per_raid, by_day, role_sum, class_sum = [], defaultdict(list), Counter(), Counter()
     players: dict[int, dict] = {}
     loot_by_player: Counter = Counter()

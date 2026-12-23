@@ -2,6 +2,13 @@
 {% block title %}{{ _("Nouveau raid") }}{% endblock %}
 {% block content %}
 <div class="head"><h1>{{ _("Créer un raid") }}</h1></div>
+{% if types %}
+<h2 style="max-width:640px">{{ _("Quel type de raid ?") }}</h2>
+<nav class="type-pick" style="max-width:900px" aria-label="{{ _("Type de raid") }}">
+  {% for k in types %}<a class="type-card rt-{{ k.color }}{{ ' on' if k.id == kind.id }}" href="/raids/nouveau?type={{ k.id }}"{% if k.id == kind.id %} aria-current="true"{% endif %}>
+    <b>{{ type_label(k) }}{% if k.is_default %} <span class="muted small">⭐</span>{% endif %}</b><span>{{ summary(k) }}</span></a>{% endfor %}
+</nav>
+{% endif %}
 {% if last and days > 0 %}
 <div class="panel guide" style="max-width:640px">
   <h2>{{ _("Même raid que la dernière fois ?") }}</h2>
@@ -16,7 +23,7 @@
 <h2 style="max-width:640px">{{ _("Ou un raid différent") }}</h2>
 {% endif %}
 <div class="panel" style="max-width:640px">
-  <form method="post" action="/raids/nouveau">{{ csrf_field() }}
+  <form method="post" action="/raids/nouveau">{{ csrf_field() }}<input type="hidden" name="type_id" value="{{ kind.id }}">
     <div class="field"><label for="instance_id">{{ _("Instance") }}</label>
       <select id="instance_id" name="instance_id" required>{% for i in instances %}<option value="{{ i.id }}" {{ 'selected' if last and last.instance_id == i.id }}>{{ _("{name} ({size} joueurs)", name=i.name, size=i.size) }}</option>{% endfor %}</select>
       <div class="help">{{ _("Une instance manque ? Ajoutez-la dans <a href=\"/butin\">Butin</a>.") }}</div></div>
@@ -27,10 +34,10 @@
       <div class="help">{% if ms %}{{ _("Passé cette heure, les joueurs ne peuvent plus s'inscrire eux-mêmes ; vous pouvez toujours en ajouter.") }}{% else %}{{ _("Proposé trois heures avant le début, modifiable. Passé cette heure, les joueurs ne peuvent plus changer leurs réserves ; un rappel part la veille sur Discord.") }}{% endif %}</div></div>
     {% if channels %}<div class="field"><label for="channel">{{ _("Salon Discord de l'annonce") }}</label>
       <select id="channel" name="channel">{% for id, name in channels.items() %}<option value="{{ id }}" {{ 'selected' if id == default_channel }}>{{ name }}</option>{% endfor %}</select>
-      <div class="help">{{ _("L'annonce du raid, ses rappels et son bilan sont publiés dans ce salon.") }} {{ _("Le salon proposé se choisit dans les <a href=\"/reglages#salon\">réglages</a>.") }}</div></div>{% endif %}
+      <div class="help">{{ _("L'annonce du raid, ses rappels et son bilan sont publiés dans ce salon.") }} {{ _("Le salon proposé se choisit dans l'onglet <a href=\"/admin/discord\">Discord</a> de l'administration.") }}</div></div>{% endif %}
     <div class="field"><label for="note">{{ _("Consignes") }}</label><textarea id="note" name="note" maxlength="2000" style="font-family:inherit"></textarea></div>
     <button class="btn gold">{{ _("Créer le raid") }}</button>
-    <p class="help muted small" style="margin-top:12px">{{ _("Le raid suit les règles de la guilde ; vous pourrez lui donner des règles propres ensuite.") }}</p>
+    <p class="help muted small" style="margin-top:12px">{% if types %}{{ _("Le raid suit les règles du type « {type} » ; vous pourrez lui donner des règles propres ensuite.", type=kind.name) }}{% else %}{{ _("Le raid suit les règles de la guilde ; vous pourrez lui donner des règles propres ensuite.") }}{% endif %}</p>
   </form>
 </div>
 {% endblock %}

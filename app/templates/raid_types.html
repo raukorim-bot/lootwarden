@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Types de raid") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ _("Types de raid") }}</h1>
+  <div class="sub">{{ _("Chaque type a ses règles de butin et son propre suivi : les bonus d'un type ne bougent pas pendant les raids d'un autre. Le type par défaut est proposé d'office à la création d'un raid.") }}</div></div></div>
+{% include "_admin_nav.html" %}
+
+<div class="type-list">
+  {% for k in types %}
+  <div class="panel type-row">
+    <div class="grow">
+      <h2>{{ type_badge(k, always=True) }}{% if k.is_default %} <span class="tag gold">⭐ {{ _("Par défaut") }}</span>{% endif %}</h2>
+      <p class="muted small">{{ summary(k) }} · {{ _("{n} raid(s)", n=used[k.id]) }}</p>
+    </div>
+    <div class="actions">
+      <a class="btn" href="/admin/types/{{ k.id }}">{{ _("Règles et réglages") }}</a>
+      {% if not k.is_default %}
+      <form method="post" action="/admin/types/{{ k.id }}/defaut" class="inline">{{ csrf_field() }}<button class="btn ghost">⭐ {{ _("En faire le type par défaut") }}</button></form>
+      {% if used[k.id] %}
+      <form method="post" action="/admin/types/{{ k.id }}/archiver" class="inline" data-confirm="{{ _("Archiver ce type ? Il ne sera plus proposé ; ses raids et ses bonus restent.") }}">{{ csrf_field() }}<button class="btn ghost">{{ _("Archiver") }}</button></form>
+      {% else %}
+      <form method="post" action="/admin/types/{{ k.id }}/supprimer" class="inline" data-confirm="{{ _("Supprimer ce type ? Il n'a encore servi à aucun raid.") }}">{{ csrf_field() }}<button class="btn ghost danger">{{ _("Supprimer") }}</button></form>
+      {% endif %}
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<h2 style="margin-top:26px">{{ _("Nouveau type de raid") }}</h2>
+<p class="muted small">{{ _("Partez du modèle le plus proche : tout se règle ensuite sur la fiche du type.") }}</p>
+<div class="grid g3">
+  {% for key, s in starters.items() %}
+  <a class="raid-card" href="/admin/types/nouveau?depart={{ key }}"><h3>{{ s.emoji }} {{ _(s.label) }}</h3><p class="muted small">{{ _(s.help) }}</p></a>
+  {% endfor %}
+</div>
+
+{% if archived %}
+<details class="panel" style="margin-top:26px">
+  <summary>{{ _("Types archivés ({n})", n=archived|length) }}</summary>
+  {% for k in archived %}
+  <div class="loot-row"><div class="grow">{{ type_badge(k, always=True) }} <span class="muted small">{{ summary(k) }} · {{ _("{n} raid(s)", n=used[k.id]) }}</span></div>
+    <form method="post" action="/admin/types/{{ k.id }}/restaurer" class="inline">{{ csrf_field() }}<button class="btn small">{{ _("Proposer de nouveau") }}</button></form></div>
+  {% endfor %}
+</details>
+{% endif %}
+{% endblock %}

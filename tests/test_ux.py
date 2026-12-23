@@ -110,7 +110,7 @@ def test_long_lists_are_searchable_and_never_preselect_a_wrong_value(world):
 
 
 def test_rule_fields_carry_their_bounds(world):
-    page = world.admin.get("/reglages").text
+    page = world.admin.get(f"/admin/types/{world.default_type().id}").text
     assert 'name="tokens_per_raid" type="number" step="1" value="2" required min="1" max="10"' in page
     assert 'name="ratio" type="number" step="any" value="2" required min="1" max="10"' in page
     assert 'data-rules data-guard' in page

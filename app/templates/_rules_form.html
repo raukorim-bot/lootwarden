@@ -1,5 +1,7 @@
+{# Chaque groupe est une section : `app.js` cache celles qui ne servent pas (pas de bonus en MS > OS +1, par exemple). #}
 {% for f in fields %}
-{% if f.group %}<h2 class="group-title">{{ _(f.group).unescape() }}</h2>
+{% if f.group %}{% if not loop.first %}</section>{% endif %}<section class="rules-group" data-group="{{ f.id }}">
+<h2 class="group-title">{{ _(f.group).unescape() }}</h2>
 {% elif kind(f.key) == 'bool' %}
 <div class="field check"><input type="checkbox" id="f_{{ f.key }}" name="{{ f.key }}" {{ 'checked' if rules[f.key] }}>
   <div><label for="f_{{ f.key }}" style="margin:0">{{ _(f.label).unescape() }}</label>{% if f.help %}<div class="help">{{ _(f.help).unescape() }}</div>{% endif %}</div></div>
@@ -8,10 +10,11 @@
   {% if f.options %}
   <select id="f_{{ f.key }}" name="{{ f.key }}">{% for value, label in f.options.items() %}<option value="{{ value }}" {{ 'selected' if rules[f.key] == value }}>{{ _(label).unescape() }}</option>{% endfor %}</select>
   {% elif kind(f.key) in ('int', 'float') %}
-  {% set b = bounds(f.key) %}<input id="f_{{ f.key }}" name="{{ f.key }}" type="number" step="{{ '1' if kind(f.key) == 'int' else 'any' }}" value="{{ rules[f.key] }}" required{% if 'min' in b %} min="{{ b.min }}"{% endif %}{% if 'max' in b %} max="{{ b.max }}"{% endif %}>
+  {% set b = bounds(f.key) %}<input id="f_{{ f.key }}" name="{{ f.key }}" type="number" step="{{ '1' if kind(f.key) == 'int' else 'any' }}" value="{{ '%g' % rules[f.key] if kind(f.key) == 'float' else rules[f.key] }}" required{% if 'min' in b %} min="{{ b.min }}"{% endif %}{% if 'max' in b %} max="{{ b.max }}"{% endif %}>
   {% else %}
   <input id="f_{{ f.key }}" name="{{ f.key }}" value="{{ rules[f.key] }}">
   {% endif %}
   {% if f.help %}<div class="help">{{ _(f.help).unescape() }}</div>{% endif %}</div>
 {% endif %}
 {% endfor %}
+</section>

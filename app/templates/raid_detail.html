@@ -4,7 +4,7 @@
 <div class="head">
   <div>
     <h1>{{ raid.title }}</h1>
-    <div class="sub"><span class="tag {{ raid.status }}">{{ RAID_STATUS[raid.status] }}</span>
+    <div class="sub"><span class="tag {{ raid.status }}">{{ RAID_STATUS[raid.status] }}</span>{{ type_badge(raid.type) }}
       {{ raid.instance.name }} · {{ when(raid.starts_at) }}</div>
   </div>
   {% if raid.status == 'done' %}<a class="btn gold" href="/raids/{{ raid.public_id }}/bilan">{{ _("Bilan du raid") }}</a>{% endif %}

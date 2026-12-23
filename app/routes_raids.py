@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from . import discord_bot, external, gargul, gargul_import, items, loot, notify, services
+from . import discord_bot, external, gargul, gargul_import, items, loot, notify, raid_types, services
 from .config import get_settings
 from .db import get_db
 from .deps import audit, back, current_user, flash, now_local, officer, render, to_timestamp
@@ -27,12 +27,13 @@ from .models import (
     Instance,
     InstanceItem,
     Raid,
+    RaidType,
     Reserve,
     Signup,
     User,
 )
 from .routes_core import loot_by_boss, rules_form_context
-from .rules import Rules, effective_rules, guild_rules, rules_from_form
+from .rules import Rules, effective_rules, raid_type_of, rules_from_form, type_rules
 
 router = APIRouter(prefix="/raids")
 
@@ -72,10 +73,12 @@ def raid_list(request: Request, user: User = Depends(current_user), db: Session 
 
 
 @router.get("/nouveau")
-def raid_new(request: Request, user: User = Depends(officer), db: Session = Depends(get_db)):
+def raid_new(request: Request, type: str = "", user: User = Depends(officer), db: Session = Depends(get_db)):
     instances = db.scalars(select(Instance).order_by(Instance.size.desc(), Instance.name)).all()
-    # Les raids reviennent chaque semaine : on propose le même soir, la semaine suivant le dernier raid.
-    last = db.scalars(select(Raid).order_by(Raid.starts_at.desc()).limit(1)).first()
+    types = raid_types.all_types(db)
+    kind = raid_types.pick(db, type, types)
+    # Les raids reviennent chaque semaine : on propose le même soir, la semaine suivant le dernier raid de ce type.
+    last = db.scalars(select(Raid).where(Raid.type_id == kind.id).order_by(Raid.starts_at.desc()).limit(1)).first()
     start = lock = None
     if last:
         start = last.starts_at + timedelta(days=7)
@@ -84,22 +87,24 @@ def raid_new(request: Request, user: User = Depends(officer), db: Session = Depe
         lock = start - (last.starts_at - last.lock_at) if last.lock_at else None
     days = (start.date() - last.starts_at.date()).days if last else 0
     return render(request, "raid_new.html", user, instances=instances, last=last, start=start, lock=lock, days=days,
-                  ms=guild_rules(db).loot_mode == "ms_os", channels=discord_bot.channel_choices(),
-                  default_channel=discord_bot.default_channel())
+                  ms=type_rules(kind).loot_mode == "ms_os", channels=discord_bot.channel_choices(),
+                  default_channel=discord_bot.default_channel(), types=types if len(types) > 1 else [], kind=kind,
+                  summary=raid_types.summary)
 
 
 @router.post("/nouveau")
 def raid_create(request: Request, instance_id: int = Form(...), title: str = Form(""), starts_at: str = Form(...),
-                lock_at: str = Form(""), note: str = Form(""), channel: str = Form(""), user: User = Depends(officer),
-                db: Session = Depends(get_db)):
+                lock_at: str = Form(""), note: str = Form(""), channel: str = Form(""), type_id: str = Form(""),
+                user: User = Depends(officer), db: Session = Depends(get_db)):
     instance = db.get(Instance, instance_id)
     start = _parse_dt(starts_at)
+    kind = raid_types.pick(db, type_id)  # un type archivé ou inconnu : le type par défaut
     if not instance or not start:
         flash(request, t("Instance ou date invalide."), "err")
-        return back("/raids/nouveau")
+        return back(f"/raids/nouveau?type={kind.id}")
     raid = Raid(public_id=secrets.token_urlsafe(6), instance_id=instance.id, title=title.strip()[:120] or instance.name,
                 starts_at=start, lock_at=_parse_dt(lock_at), note=note.strip()[:2000], created_by=user.id,
-                discord_channel_id=_channel(channel))
+                discord_channel_id=_channel(channel), type_id=kind.id)
     db.add(raid)
     db.commit()
     notify.raid_announced(raid)
@@ -386,8 +391,9 @@ def raid_remind(request: Request, pid: str, user: User = Depends(officer), db: S
 @router.post("/en-masse")
 def raid_bulk_create(request: Request, days: list[str] = Form(default=[]), instance_id: int = Form(...),
                      hour: str = Form("21:00"), lock_hours: str = Form(""), title: str = Form(""), note: str = Form(""),
-                     channel: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
-    """Un raid par jour coché sur le calendrier, tous à la même heure et avec le même verrouillage."""
+                     channel: str = Form(""), type_id: str = Form(""), user: User = Depends(officer),
+                     db: Session = Depends(get_db)):
+    """Un raid par jour coché sur le calendrier, tous du même type, à la même heure et avec le même verrouillage."""
     picked = []
     for value in days:
         try:
@@ -411,7 +417,7 @@ def raid_bulk_create(request: Request, days: list[str] = Form(default=[]), insta
         flash(request, t("{n} jours au plus à la fois.", n=services.BULK_MAX), "err")
         return back(f"/calendrier?mois={month}&choisir=1")
     created, skipped = services.create_raids(db, user, picked, instance, start_hour, lock, title, note,
-                                             _channel(channel))
+                                             _channel(channel), raid_types.pick(db, type_id))
     if created:
         audit(db, user, "raid.bulk", f"{len(created)} raid(s) : {', '.join(f'{r.starts_at:%d/%m}' for r in created)}")
     db.commit()
@@ -434,7 +440,8 @@ def raid_duplicate(request: Request, pid: str, days: int = Form(7), copy_roster:
     copy = Raid(public_id=secrets.token_urlsafe(6), instance_id=raid.instance_id, title=raid.title, note=raid.note,
                 starts_at=raid.starts_at + delta, lock_at=raid.lock_at + delta if raid.lock_at else None,
                 rules=raid.rules if raid.custom_rules else None, custom_rules=raid.custom_rules, created_by=user.id,
-                discord_channel_id=_channel(raid.discord_channel_id or ""))  # même salon que l'original
+                discord_channel_id=_channel(raid.discord_channel_id or ""),  # même salon que l'original
+                type_id=raid_types.pick(db, raid.type_id).id)  # même type, sauf s'il est archivé depuis
     db.add(copy)
     db.flush()
     kept = set()
@@ -484,7 +491,11 @@ def hard_reserve(request: Request, pid: str, item_id: int = Form(...), for_name:
 @router.get("/{pid}/regles")
 def raid_rules(request: Request, pid: str, user: User = Depends(officer), db: Session = Depends(get_db)):
     raid = _raid(db, pid)
-    return render(request, "raid_rules.html", user, raid=raid, **rules_form_context(effective_rules(db, raid)))
+    types = raid_types.all_types(db)
+    current = raid_type_of(db, raid)
+    return render(request, "raid_rules.html", user, raid=raid, current_type=current, summary=raid_types.summary,
+                  types=types if len(types) > 1 or (current and current.archived) else [],
+                  **rules_form_context(effective_rules(db, raid)))
 
 
 @router.post("/{pid}/regles")
@@ -492,10 +503,10 @@ async def raid_rules_save(request: Request, pid: str, user: User = Depends(offic
     raid = _raid(db, pid)
     form = await request.form()
     if form.get("reset"):
-        raid.rules = None if raid.status == "open" else guild_rules(db).model_dump()
+        raid.rules = None if raid.status == "open" else type_rules(raid_type_of(db, raid)).model_dump()
         raid.custom_rules = False
-        audit(db, user, "raid.regles", t("{raid} : retour aux règles de la guilde", raid=raid.title))
-        flash(request, t("Ce raid suit de nouveau les règles de la guilde."))
+        audit(db, user, "raid.regles", t("{raid} : retour aux règles de son type", raid=raid.title))
+        flash(request, t("Ce raid suit de nouveau les règles de son type."))
     else:
         try:
             raid.rules = rules_from_form(form).model_dump()
@@ -506,6 +517,31 @@ async def raid_rules_save(request: Request, pid: str, user: User = Depends(offic
         audit(db, user, "raid.regles", t("{raid} : règles propres", raid=raid.title))
         flash(request, t("Règles propres à ce raid enregistrées."))
     db.commit()
+    notify.raid_touched(raid)  # MS > OS +1 ou SR+ : l'annonce ne propose pas les mêmes boutons
+    return back(f"/raids/{pid}")
+
+
+@router.post("/{pid}/type")
+def raid_change_type(request: Request, pid: str, type_id: int = Form(...), user: User = Depends(officer),
+                     db: Session = Depends(get_db)):
+    """Change le type d'un raid ouvert. Ensuite il ne change plus : un raid verrouillé écrit l'historique de son type."""
+    raid = _raid(db, pid)
+    kind = db.get(RaidType, type_id)
+    if raid.status != "open":
+        flash(request, t("Le type d'un raid verrouillé ou terminé ne change plus : il compte déjà dans le suivi de "
+                         "son type."), "err")
+        return back(f"/raids/{pid}/regles")
+    if not kind or kind.archived:
+        flash(request, t("Ce type de raid n'est pas proposé."), "err")
+        return back(f"/raids/{pid}/regles")
+    if kind.id != raid.type_id:
+        before = raid_types.label(raid_type_of(db, raid))
+        raid.type_id, raid.type = kind.id, kind
+        audit(db, user, "raid.type", f"{raid.title} : {before} -> {raid_types.label(kind)}")
+        db.commit()
+        notify.raid_touched(raid)
+        flash(request, t("« {raid} » est maintenant un raid « {type} ».", raid=raid.title, type=kind.name)
+              + (" " + t("Il garde ses règles propres.") if raid.custom_rules else ""))
     return back(f"/raids/{pid}")
 
 

@@ -551,7 +551,7 @@ def test_members_roles_guests_transfer_and_deletion(world):
 def test_admin_page_gathers_everything_and_logs_actions(world):
     admin = world.admin
     page = admin.get("/admin").text
-    for link in ('href="/reglages"', 'href="/admin/bonus"', 'href="/membres"', 'href="/butin"', 'href="/raids"',
+    for link in ('href="/admin/types"', 'href="/admin/bonus"', 'href="/membres"', 'href="/butin"', 'href="/raids"',
                  'href="/historique"', 'action="/admin/synchroniser"', 'action="/admin/test/armurerie"',
                  'action="/admin/test/foreverdb"'):
         assert link in page, link
@@ -564,21 +564,25 @@ def test_admin_page_gathers_everything_and_logs_actions(world):
     world.finish(pid, winners={"Alice": 1})
     world.session.expire_all()
     actions = world.session.scalars(select(AuditLog.action)).all()
-    for expected in ("butin.import", "regles.guilde", "raid.statut", "butin.attribution"):
+    for expected in ("butin.import", "type.modification", "raid.statut", "butin.attribution"):
         assert expected in actions, expected
-    detail = world.session.scalar(select(AuditLog.detail).where(AuditLog.action == "regles.guilde"))
-    assert detail == "cap : 80 -> 60"
-    assert "cap : 80 -&gt; 60" in admin.get("/admin").text
+    detail = world.session.scalar(select(AuditLog.detail).where(AuditLog.action == "type.modification"))
+    assert detail == "Raid de guilde : cap : 80 -> 60"
+    assert "Raid de guilde : cap : 80 -&gt; 60" in admin.get("/admin").text
     # Chaque page d'administration refuse un simple membre.
     alice = world.players["Alice"]
-    for url in ("/admin", "/admin/bonus", "/reglages", "/membres"):
+    for url in ("/admin", "/admin/bonus", "/admin/types", "/admin/types/1", "/admin/types/nouveau", "/admin/discord",
+                "/membres"):
         assert alice.get(url).status_code == 403, url
     for url, data in (("/admin/bonus", {"character_id": 1, "item_id": 1, "attempts": 5}), ("/admin/synchroniser", {}),
                       ("/membres/invite", {"name": "X Y", "wow_class": "mage"}), (f"/raids/{pid}/dupliquer", {}),
                       (f"/raids/{pid}/statut", {"status": "open"}), ("/butin", {"name": "Z"}),
                       (f"/raids/{pid}/attribuer", {"item_id": 1, "character_id": 1}),
                       (f"/raids/{pid}/roster", {}), (f"/raids/{pid}/regles", {}), (f"/raids/{pid}/supprimer", {}),
-                      (f"/raids/{pid}/reserve-ferme", {"item_id": 1}), ("/admin/test/foreverdb", {"ref": "x"})):
+                      (f"/raids/{pid}/reserve-ferme", {"item_id": 1}), ("/admin/test/foreverdb", {"ref": "x"}),
+                      ("/admin/types/nouveau", {"name": "X"}), ("/admin/types/1", {"name": "X"}),
+                      ("/admin/types/1/defaut", {}), ("/admin/types/1/archiver", {}), ("/admin/types/1/supprimer", {}),
+                      ("/admin/types/1/restaurer", {}), ("/admin/discord/salons", {})):
         assert alice.post(url, data).status_code == 403, url
 
 

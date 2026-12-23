@@ -39,7 +39,7 @@
     <thead><tr><th>{{ _("Objet") }}</th><th>{{ _("Instance") }}</th><th>{{ _("Bonus au jet") }}</th><th>{{ _("Si je le rate encore") }}</th></tr></thead>
     {% for b in bonuses %}
     <tr><td>{{ item_link(b.item) }}{% if user.characters|length > 1 %} <span class="muted small">{{ b.character.name }}</span>{% endif %}</td>
-      <td class="muted small">{{ b.instance.name }}</td>
+      <td class="muted small">{{ b.instance.name }} {{ type_badge(b.type) }}</td>
       <td><span class="tag bonus">+{{ b.bonus }}</span> <span class="muted small">{{ _("tombé {n} fois sans l'obtenir", n=b.attempts) if per_drop else _("{n} raid(s) sans l'obtenir", n=b.attempts) }}</span></td>
       <td class="muted small">{{ _("plafond atteint") if b.capped else "+" ~ b.next }}</td></tr>
     {% endfor %}

@@ -417,14 +417,14 @@ def test_bulk_creation_and_the_test_message_follow_the_channels(world, two_chann
 
 
 def test_the_default_channel_is_chosen_in_the_settings(world, two_channels):
-    page = block(world.admin.get("/reglages").text)
-    assert 'action="/reglages/salons"' in page and "#raids-40" in page and "n'a pas pu lire la liste des salons" in page
+    page = block(world.admin.get("/admin/discord").text)
+    assert 'action="/admin/discord/salons"' in page and "#raids-40" in page and "n'a pas pu lire la liste des salons" in page
     assert page.count('name="channels"') == 2 and page.count(" checked>") == 3  # deux salons cochés, un par défaut
     assert bot.default_channel() == CHANNEL
     # Un salon qui n'est pas au bot ne passe pas ; un joueur ne règle rien.
-    world.players["Alice"].post("/reglages/salons", {"channels": [OTHER], "default": OTHER})
+    world.players["Alice"].post("/admin/discord/salons", {"channels": [OTHER], "default": OTHER})
     assert bot.channels() == [CHANNEL, OTHER] and bot.default_channel() == CHANNEL
-    reply = world.admin.post("/reglages/salons", {"channels": [CHANNEL, OTHER, "123456"], "default": OTHER}).text
+    reply = world.admin.post("/admin/discord/salons", {"channels": [CHANNEL, OTHER, "123456"], "default": OTHER}).text
     assert "Salons d&#39;annonce enregistrés : #raids-40" in reply and "Par défaut : Salon 9001" in reply
     assert bot.channels() == [CHANNEL, OTHER] and bot.default_channel() == OTHER
     # Il est proposé à la création (seul ou en masse), et sert quand le formulaire n'en dit rien.
@@ -437,7 +437,7 @@ def test_the_default_channel_is_chosen_in_the_settings(world, two_channels):
     # Un message qui n'est lié à aucun raid part dans le salon par défaut.
     assert bot.post_channel({"content": "test"}) and posts(two_channels, OTHER)[-1] == {"content": "test"}
     # Salon par défaut décoché : on retombe sur le premier qui reste ; le raid annoncé reste où il est.
-    world.admin.post("/reglages/salons", {"channels": [CHANNEL], "default": OTHER})
+    world.admin.post("/admin/discord/salons", {"channels": [CHANNEL], "default": OTHER})
     assert bot.channels() == [CHANNEL] and bot.default_channel() == CHANNEL and bot.channel_of(world.raid(pid)) == OTHER
 
 
@@ -496,12 +496,12 @@ def test_the_bot_discovers_the_channels_it_can_write_in(world, guild):
     assert found[CHANNEL] == {"id": CHANNEL, "name": "raids-40", "category": "Raids", "ok": True}
     # Rien de coché, rien dans DISCORD_CHANNEL_ID : pas d'annonce, et la page propose les salons où le bot peut écrire.
     assert not bot.can_announce() and bot.default_channel() == ""
-    page = block(world.admin.get("/reglages").text)
+    page = block(world.admin.get("/admin/discord").text)
     assert all(name in page for name in ("#annonces", "#raids-40", "#raids-20")) and "#officiers" not in page
     assert "#muet" not in page and "Vocal" not in page and "n'a pas pu lire" not in page and " checked>" not in page
     # Un officier coche deux salons : le bot annonce, sans que DISCORD_CHANNEL_ID existe. Les salons où il ne peut
     # pas écrire, les vocaux et les inconnus ne passent pas.
-    reply = world.admin.post("/reglages/salons", {"channels": [OTHER, CHANNEL, "9002", "9004", "424242"], "default": OTHER})
+    reply = world.admin.post("/admin/discord/salons", {"channels": [OTHER, CHANNEL, "9002", "9004", "424242"], "default": OTHER})
     assert "Salons d&#39;annonce enregistrés : #raids-40, #raids-20. Par défaut : #raids-20." in reply.text
     assert bot.channels() == [CHANNEL, OTHER] and bot.can_announce() and bot.default_channel() == OTHER
     assert bot.channel_choices() == {CHANNEL: "#raids-40", OTHER: "#raids-20"}
@@ -510,11 +510,11 @@ def test_the_bot_discovers_the_channels_it_can_write_in(world, guild):
     assert world.raid(pid).discord_channel_id == OTHER and len(posts(guild, OTHER)) == 1
     # Le bot perd l'accès à un salon retenu : il reste coché, signalé, dès que la liste est relue.
     guild.server["channels"][2]["permission_overwrites"] = [{"id": "r1", "type": 0, "allow": "0", "deny": str(VIEW)}]
-    assert "ne peut pas y écrire" not in world.admin.get("/reglages").text  # (liste gardée dix minutes)
-    page = world.admin.get("/reglages?relire=1").text
+    assert "ne peut pas y écrire" not in world.admin.get("/admin/discord").text  # (liste gardée dix minutes)
+    page = world.admin.get("/admin/discord?relire=1").text
     assert "ne peut pas y écrire" in page and "#raids-20" in page and bot.channels() == [CHANNEL, OTHER]
     # Tout décocher : retour à DISCORD_CHANNEL_ID, ici vide, donc plus d'annonce.
-    assert "Aucun salon coché" in world.admin.post("/reglages/salons", {}).text
+    assert "Aucun salon coché" in world.admin.post("/admin/discord/salons", {}).text
     assert bot.channels() == [] and not bot.can_announce()
 
 
@@ -527,7 +527,7 @@ def test_an_administrator_bot_can_write_everywhere_and_unknown_roles_hide_nothin
 
 
 def test_without_the_bot_the_settings_page_shows_no_channel(world):
-    assert 'action="/reglages/salons"' not in world.admin.get("/reglages").text
+    assert 'action="/admin/discord/salons"' not in world.admin.get("/admin/discord").text
 
 
 # ---------- Inscription ----------

@@ -41,7 +41,7 @@
     <div class="scroll"><table>
       <thead><tr><th>{{ _("Objet") }}</th><th>{{ _("Bonus") }}</th><th>{{ _("Si raté encore") }}</th></tr></thead>
       {% for b in bonuses %}
-      <tr><td>{{ item_link(b.item) }} <span class="muted small">{{ b.instance.name }}</span></td>
+      <tr><td>{{ item_link(b.item) }} <span class="muted small">{{ b.instance.name }}</span> {{ type_badge(b.type) }}</td>
         <td><span class="tag bonus">+{{ b.bonus }}</span> <span class="muted small">{{ _("{n} raid(s)", n=b.attempts) }}</span></td>
         <td class="muted small">{{ _("plafond") if b.capped else "+" ~ b.next }}</td></tr>
       {% endfor %}

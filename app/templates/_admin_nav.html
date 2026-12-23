@@ -1,7 +1,8 @@
 <nav class="subnav">
   <a href="/admin" class="{{ 'on' if path == '/admin' }}">{{ _("Vue d'ensemble") }}</a>
   <a href="/admin/tableau" class="{{ 'on' if path.startswith('/admin/tableau') }}">{{ _("Tableau de bord") }}</a>
-  <a href="/reglages" class="{{ 'on' if path.startswith('/reglages') }}">{{ _("Règles") }}</a>
+  <a href="/admin/types" class="{{ 'on' if path.startswith('/admin/types') }}">{{ _("Types de raid") }}</a>
+  <a href="/admin/discord" class="{{ 'on' if path.startswith('/admin/discord') }}">{{ _("Discord") }}</a>
   <a href="/admin/charte" class="{{ 'on' if path.startswith('/admin/charte') }}">{{ _("Charte") }}</a>
   <a href="/admin/bonus" class="{{ 'on' if path.startswith('/admin/bonus') }}">{{ _("Bonus") }}</a>
   <a href="/membres" class="{{ 'on' if path.startswith('/membres') }}">{{ _("Membres") }}</a>
