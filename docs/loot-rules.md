@@ -1,7 +1,7 @@
 # Loot systems and rules
 
-Lootwarden supports two loot systems. The guild picks one in **Admin → Rules**, and any single raid can use the
-other through its own *Raid rules*.
+Lootwarden supports two loot systems. Each **raid type** picks one (see [Raid types](#raid-types)), and any single
+raid can use the other through its own *Raid rules*.
 
 ## SR+ — soft reserve with a luck bonus
 
@@ -63,10 +63,29 @@ that night carries a **“+1”** that puts them behind those who have had nothi
 - **SR+ bonuses are frozen** during these raids: they neither grow nor reset, so you can alternate both systems
   without losing what players have earned.
 
+## Raid types
+
+A guild often runs more than one kind of raid: the official progress raid, an alt run on Tuesdays, a one-off
+evening. Each **raid type** (**Admin → Raid types**) has a name, an emoji, a colour, its loot rules and its tracking:
+
+- **Regular**: SR+ bonuses, absences and bonus corrections carry over from one raid of this type to the next, and
+  its raids count towards attendance, the dashboard and roster fairness.
+- **One-off**: nothing carries over. Reserves are rolled without bonus, and its raids count neither as attendance
+  nor as absence.
+
+Bonuses never cross types: an alt run doesn't touch the progress raid's bonuses, and a second regular type keeps
+its own. There is always exactly **one default type**, preselected when creating a raid and shown without badge;
+the other types get a coloured badge on the site and in the Discord announcement. A new type starts from a model
+(same rules as the default type, MS > OS +1, or plain SR without bonus). A type that has been used is archived
+rather than deleted: its raids and bonuses stay. A raid's type can change while it is open, never once it is
+locked.
+
+As long as the guild has a single type, nothing about types shows on the site.
+
 ## Tunable rules
 
-Rules are set for the guild and can be changed for a single raid. A locked raid keeps the rules it had at that
-moment.
+Rules are set for each raid type and can be changed for a single raid. A locked raid keeps the rules it had at
+that moment.
 
 | Setting | What it decides |
 |---|---|

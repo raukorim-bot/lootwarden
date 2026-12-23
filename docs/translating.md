@@ -46,6 +46,6 @@ translation loses a placeholder, or when French words show up on an English page
 
 - Data: item names come from ForeverDB in `FOREVERDB_LANG`; raid titles, notes and the charter are whatever
   officers typed.
-- Page addresses stay in French (`/butin`, `/calendrier`, `/reglages`…): they are identifiers, not text.
+- Page addresses stay in French (`/butin`, `/calendrier`, `/membres`…): they are identifiers, not text.
 - Lines written before a language change (officers' log, loot sync status, the instances seeded at first
   start) keep their original language.
