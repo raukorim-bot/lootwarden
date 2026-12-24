@@ -216,6 +216,12 @@
       {% for s in my_signups if s.status == 'confirmed' %}<p class="small"><strong>{{ _("✅ Vous êtes pris pour ce raid.") }}</strong></p>{% endfor %}
       {% for s in my_signups if s.status == 'bench' %}<p class="small"><strong>{{ _("🪑 Vous êtes remplaçant.") }}</strong> {{ _("Restez joignable : on vous appelle si une place se libère.") }}</p>{% endfor %}
       {% for s in my_signups if s.status == 'out' %}<p class="muted small">{{ _("Vous n'êtes pas pris pour ce raid.") if ms else _("Vous n'êtes pas pris pour ce raid. Votre bonus ne bouge pas : il ne monte pas, il ne retombe pas.") }}</p>{% endfor %}
+      {% for s in my_signups if s.status in ['signed', 'confirmed', 'bench'] %}
+      <form method="post" action="/raids/{{ raid.public_id }}/inscription" class="inline"{% if s.status == 'confirmed' %} data-confirm="{{ _("Vous êtes pris pour ce raid : vous déclarer absent libère votre place. Continuer ?") }}"{% endif %}>{{ csrf_field() }}
+        <input type="hidden" name="character_id" value="{{ s.character_id }}">
+        <button class="btn small" name="status" value="declined">{{ _("Je serai absent") }}{% if my_signups|length > 1 %} ({{ s.character.name }}){% endif %}</button>
+      </form>
+      {% endfor %}
       {% for s in my_signups if s.status == 'tentative' %}
       <form method="post" action="/raids/{{ raid.public_id }}/inscription" class="maybe-answer">{{ csrf_field() }}
         <input type="hidden" name="character_id" value="{{ s.character_id }}">
@@ -234,6 +240,7 @@
         <input type="hidden" name="character_id" value="{{ quick.id }}">
         <button class="btn gold big" name="status" value="signed">{{ _("{action} avec {name}", action=(_("Finalement, je viens") if state.step == 'declined' else _("Je m'inscris")|forceescape), name=quick.name) }}</button>
         <button class="btn" name="status" value="tentative" title="{{ _("Vous passerez après les inscrits fermes tant que vous n'aurez pas confirmé.") }}">{{ _("Peut-être") }}</button>
+        {% if state.step != 'declined' %}<button class="btn" name="status" value="declined" title="{{ _("Prévenez les officiers que vous ne venez pas.") }}">{{ _("Absent") }}</button>{% endif %}
         <p class="muted small" style="margin:8px 0 0">{{ _("En {role}, comme à votre dernière inscription. Tout se change ci-dessous.", role=ROLES[usual_role if quick.id == main_char.id and usual_role else quick.role]) }}</p>
       </form>
       {% endif %}

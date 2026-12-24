@@ -375,5 +375,7 @@
  "Changer de salon déplace l'annonce et tous les messages du raid : ils quittent l'ancien salon et sont reposés dans le nouveau, sans notifier personne.": "Changing channel moves the announcement and every message of the raid: they leave the old channel and are posted again in the new one, without notifying anyone.",
  "Caractéristiques de l'objet": "Item stats",
  "{n} objet(s) attribué(s)": "{n} item(s) awarded",
- "Égalité au meilleur total : faites relancer les joueurs à égalité.": "Tie for the best total: have the tied players roll again."
+ "Égalité au meilleur total : faites relancer les joueurs à égalité.": "Tie for the best total: have the tied players roll again.",
+ "Vous êtes pris pour ce raid : vous déclarer absent libère votre place. Continuer ?": "You are picked for this raid: declaring yourself absent frees your spot. Continue?",
+ "Prévenez les officiers que vous ne venez pas.": "Let the officers know you are not coming."
 }

@@ -72,6 +72,28 @@ def test_raid_page_signs_up_in_one_click_and_keeps_the_reserve_bar_after_the_tab
     assert "Finalement, je viens avec Bob Test</button>" in bob.get(f"/raids/{pid}").text
 
 
+def test_absence_is_one_click_away_whatever_the_answer(world):
+    """« Absent » sans ouvrir « Modifier mon inscription » : avant de s'inscrire, inscrit, ou pris (avec confirmation)."""
+    pid = world.new_raid(W1)
+    bob = world.players["Bob"]
+    cid = world.char("Bob").id
+
+    def quick(page):  # ce qui est hors du bloc replié « Modifier mon inscription »
+        return page[page.index('id="inscription"'):page.index("<details><summary>", page.index('id="inscription"'))]
+
+    assert 'value="declined" title="Prévenez les officiers' in quick(bob.get(f"/raids/{pid}").text)
+    bob.post(f"/raids/{pid}/inscription", {"character_id": cid, "status": "signed"})
+    page = quick(bob.get(f"/raids/{pid}").text)
+    assert 'value="declined">Je serai absent</button>' in page and "data-confirm" not in page
+    world.session.expire_all()
+    world.raid(pid).signups[0].status = "confirmed"
+    world.session.commit()
+    assert "libère votre place" in quick(bob.get(f"/raids/{pid}").text)
+    bob.post(f"/raids/{pid}/inscription", {"character_id": cid, "status": "declined"})
+    page = quick(bob.get(f"/raids/{pid}").text)
+    assert "Finalement, je viens avec Bob Test</button>" in page and 'value="declined"' not in page
+
+
 def test_pages_mention_discord_only_when_the_bot_is_there(world, monkeypatch):
     pid = world.new_raid(W1)
     alice = world.players["Alice"]
