@@ -78,5 +78,19 @@
  "« {name} » est archivé : il n'est plus proposé, ses raids et ses bonus restent.": "“{name}” is archived: it is no longer offered, its raids and bonuses stay.",
  "« {name} » est de nouveau proposé.": "“{name}” is offered again.",
  "« {name} » est maintenant le type par défaut.": "“{name}” is now the default type.",
- "« {raid} » est maintenant un raid « {type} ».": "“{raid}” is now a “{type}” raid."
+ "« {raid} » est maintenant un raid « {type} ».": "“{raid}” is now a “{type}” raid.",
+ "Au butin, ceux qui ont le plus petit compteur passent d'abord.": "At loot time, those with the lowest counter go first.",
+ "Compteur +1": "+1 counter",
+ "Compteurs +1 de « {name} » remis à zéro : seuls comptent désormais les raids à partir de maintenant.": "+1 counters of “{name}” reset: only raids from now on count.",
+ "Cumulé : chaque objet reçu en spé principale compte sur tous les raids de ce type, jusqu'à ce qu'un officier remette les compteurs à zéro (sur la page du type, par exemple à chaque nouvelle phase). Seulement pour un type régulier : un type ponctuel repart toujours de zéro.": "Carried over: every main-spec item counts across all raids of this type, until an officer resets the counters (on the type's page, for instance at each new phase). Regular types only: a one-off type always starts from zero.",
+ "Cumulé d'un raid à l'autre, jusqu'à remise à zéro": "Carried from raid to raid, until reset",
+ "Le compteur +1": "The +1 counter",
+ "Le « +1 » se cumule sur les raids « {name} » depuis la dernière remise à zéro.": "The “+1” carries over the “{name}” raids since the last reset.",
+ "Objet(s) reçu(s) en spé principale dans les raids de ce type, ce soir compris": "Main-spec item(s) received in raids of this type, tonight included",
+ "Objets reçus en spé principale dans les raids de ce type depuis le {date}.": "Main-spec items received in raids of this type since {date}.",
+ "Objets reçus en spé principale dans tous les raids de ce type.": "Main-spec items received in every raid of this type.",
+ "Personne n'a encore reçu d'objet en spé principale.": "Nobody has received a main-spec item yet.",
+ "Remettre les compteurs à zéro": "Reset the counters",
+ "Remettre tous les compteurs +1 de ce type à zéro ? Les raids déjà joués ne compteront plus.": "Reset every +1 counter of this type? Raids already played will no longer count.",
+ "Remis à zéro à chaque raid": "Reset at every raid"
 }

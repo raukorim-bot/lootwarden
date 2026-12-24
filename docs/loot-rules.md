@@ -58,7 +58,10 @@ that night carries a **“+1”** that puts them behind those who have had nothi
 - The live loot page lists the whole roster for the item that dropped, lowest “+1” first and highlighted,
   restricted to the classes that can use the item. Two buttons per player: **MS** (counts as a +1) and **OS**
   (does not).
-- The “+1” is shown next to each name in the roster, resets at every raid, and appears in the raid summary.
+- The “+1” is shown next to each name in the roster and appears in the raid summary. By default it resets at every
+  raid. A **regular** raid type can instead **carry it over** from raid to raid (*The +1 counter* rule): every
+  main-spec item received in a raid of that type counts until an officer resets the counters on the type's page,
+  for instance at each new phase. The type's page lists everyone's current +1.
 - Tracking continues: awards, attendance, profiles, dashboard, summaries.
 - **SR+ bonuses are frozen** during these raids: they neither grow nor reset, so you can alternate both systems
   without losing what players have earned.
@@ -105,6 +108,7 @@ that moment.
 | Setting | What it decides |
 |---|---|
 | How loot is awarded | SR+, or MS > OS +1 |
+| The +1 counter | MS > OS +1: reset at every raid, or carried over the raids of a regular type until an officer resets it |
 | Tokens per raid | how many items each player can reserve |
 | Tokens on the same item | duplicates allowed or not, and their effect (doubled bonus, two rolls, plain label) |
 | Players per item | maximum number of characters on one item |

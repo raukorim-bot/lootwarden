@@ -380,9 +380,43 @@ def status_changed(raid: Raid) -> None:
     notify.raid_touched(raid)
 
 
+def plus_carried(db: Session | None, raid: Raid) -> RaidType | None:
+    """Le type dont le compteur +1 se cumule d'un raid à l'autre pour ce raid ; rien s'il repart de zéro."""
+    if db is None:
+        return None
+    rules = effective_rules(db, raid)
+    kind = raid_type_of(db, raid)
+    if rules.loot_mode != "ms_os" or rules.plus_one_scope != "type" or not kind or not kind.regular:
+        return None
+    return kind
+
+
+def _earlier_plus(db: Session, kind: RaidType, before: Raid | None = None) -> Counter:
+    """Objets reçus en spé principale dans les raids de ce type depuis sa remise à zéro (avant `before`)."""
+    query = select(Award.character_id).join(Raid, Raid.id == Award.raid_id).where(
+        Raid.type_id == kind.id, Award.kind == "ms")
+    if kind.plus_one_since:
+        query = query.where(Raid.starts_at >= kind.plus_one_since)
+    if before is not None:
+        query = query.where(Raid.starts_at <= before.starts_at, Raid.id != before.id)
+    return Counter(db.scalars(query))
+
+
 def plus_ones(raid: Raid) -> Counter:
-    """Compteur « +1 » du raid : objets reçus en spé principale par chaque personnage."""
-    return Counter(a.character_id for a in raid.awards if a.kind == "ms")
+    """Compteur « +1 » du raid : objets reçus en spé principale par chaque personnage ce soir, plus, si le type
+    cumule le compteur, ceux des raids précédents de ce type depuis sa remise à zéro."""
+    from sqlalchemy.orm import object_session
+    tonight = Counter(a.character_id for a in raid.awards if a.kind == "ms")
+    db = object_session(raid)
+    kind = plus_carried(db, raid)
+    return tonight + _earlier_plus(db, kind, raid) if kind else tonight
+
+
+def plus_standings(db: Session, kind: RaidType) -> list[tuple[Character, int]]:
+    """Le compteur +1 cumulé de chaque personnage sur ce type, du plus servi au moins servi."""
+    counts = _earlier_plus(db, kind)
+    chars = {c.id: c for c in db.scalars(select(Character).where(Character.id.in_(counts)))} if counts else {}
+    return sorted(((chars[i], n) for i, n in counts.items() if i in chars), key=lambda p: (-p[1], p[0].name.lower()))
 
 
 def active_signup(raid: Raid, user: User) -> Signup | None:

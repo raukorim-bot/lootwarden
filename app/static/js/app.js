@@ -492,6 +492,7 @@
       const ms = value("loot_mode") === "ms_os";
       const oneoff = value("tracking") ? value("tracking") === "oneoff" : "oneoff" in form.dataset;
       form.querySelectorAll('[data-group="tokens"]').forEach((el) => { el.hidden = ms; });
+      form.querySelectorAll('[data-group="plus"]').forEach((el) => { el.hidden = !ms || oneoff; });
       form.querySelectorAll('[data-group="bonus"], [data-sim-panel]').forEach((el) => { el.hidden = ms || oneoff; });
       form.querySelectorAll("[data-oneoff-note]").forEach((el) => { el.hidden = ms || !oneoff; });
     };

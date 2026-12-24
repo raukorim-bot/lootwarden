@@ -575,3 +575,6 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; } fieldset.field legen
 .field .inline-input input:not([type=checkbox]):not([type=radio]) { width: 6.5em; flex: none; }
 .plan-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
 .plan-row:first-of-type { border-top: 0; }
+.plus-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.plus-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel2); font-size: .88rem; }

@@ -161,6 +161,8 @@ class RaidType(Base):
     tracking: Mapped[str] = mapped_column(String(16), default="regular")  # regular | oneoff
     rules: Mapped[dict] = mapped_column(JSON, default=dict)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    # MS > OS +1 cumulé : seuls comptent les objets reçus depuis cette date (remise à zéro par un officier).
+    plus_one_since: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 

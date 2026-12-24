@@ -14,7 +14,7 @@
       <div class="live-split">
         <aside class="item-sheet" aria-label="{{ _('Caractéristiques de l\'objet') }}">{% with sources=[], awards=[] %}{% include "item_tip.html" %}{% endwith %}</aside>
         <div class="live-main">
-      <p class="muted small">{{ _("MS &gt; OS +1 : d'abord la spé principale, parmi ceux qui ont le plus petit « +1 ». Notez le jet du gagnant si vous voulez le garder, puis attribuez.") }}</p>
+      <p class="muted small">{{ _("MS &gt; OS +1 : d'abord la spé principale, parmi ceux qui ont le plus petit « +1 ». Notez le jet du gagnant si vous voulez le garder, puis attribuez.") }}{% if plus_carried %} {{ _("Le « +1 » se cumule sur les raids « {name} » depuis la dernière remise à zéro.", name=plus_carried.name) }}{% endif %}</p>
       <div class="scroll"><table>
         <thead><tr><th>{{ _("Joueur") }}</th><th>{{ _("+1 ce soir") }}</th><th>{{ _("Jet") }}</th><th></th></tr></thead>
         <tbody>

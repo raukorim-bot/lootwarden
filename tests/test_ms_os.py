@@ -178,3 +178,53 @@ def test_a_sr_raid_still_explains_its_bonuses(world):
     world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
     page = world.admin.get(f"/raids/{pid}").text
     assert "son bonus monter" in page and "garde son bonus" in page and "réserves non servies" in page
+
+
+def test_a_regular_type_can_carry_the_plus_one_from_raid_to_raid_until_an_officer_resets_it(world):
+    from tests.test_raid_types import new_type
+    world.set_rules(loot_mode="ms_os", plus_one_scope="type")
+    first, second = world.new_raid(W1), world.new_raid(W2)
+    for pid in (first, second):
+        for name in ("Alice", "Bob", "Cleo"):
+            world.reserve(pid, name, [])
+    _award(world, first, "Bob", 1, "ms")
+    _award(world, first, "Cleo", 3, "os")  # la spé secondaire ne compte jamais
+    bob, alice = world.char("Bob").id, world.char("Alice").id
+    assert dict(services.plus_ones(world.raid(first))) == {bob: 1}
+    _award(world, second, "Alice", 4, "ms")
+    assert dict(services.plus_ones(world.raid(second))) == {bob: 1, alice: 1}  # Bob garde son +1 du raid précédent
+    assert dict(services.plus_ones(world.raid(first))) == {bob: 1}  # un raid ne compte pas ceux qui le suivent
+    page = world.players["Alice"].get(f"/raids/{second}").text
+    assert "dans les raids de ce type, ce soir compris" in page
+    world.admin.post(f"/raids/{second}/statut", {"status": "done"})
+    assert "<b>1</b> objet(s) en spé principale" in world.admin.get(f"/raids/{second}").text  # le bilan : ce soir seul
+    assert "Le « +1 » se cumule" in world.admin.get(f"/raids/{second}/direct?objet=4").text
+    # Le classement et la remise à zéro, sur la page du type.
+    kind = world.default_type()
+    page = world.admin.get(f"/admin/types/{kind.id}").text
+    panel = page.split('id="plus"')[1].split("</form>")[0]
+    assert panel.index("Alice Test") < panel.index("Bob Test")  # à égalité, par ordre alphabétique
+    assert panel.count("+1</span>") == 2 and "Remettre les compteurs à zéro" in panel
+    assert world.players["Alice"].post(f"/admin/types/{kind.id}/plus-zero", {}).status_code == 403
+    world.admin.post(f"/admin/types/{kind.id}/plus-zero", {})
+    assert "Personne n'a encore reçu" in world.admin.get(f"/admin/types/{kind.id}").text
+    third = world.new_raid("2026-12-09T21:00")
+    assert dict(services.plus_ones(world.raid(third))) == {}  # les raids d'avant la remise à zéro ne comptent plus
+    # Un type ponctuel repart toujours de zéro, même réglé en cumulé.
+    other = new_type(world, "Reroll", tracking="oneoff", loot_mode="ms_os", plus_one_scope="type")
+    a, b = world.new_raid("2026-12-10T21:00", type_id=other), world.new_raid("2026-12-11T21:00", type_id=other)
+    for pid in (a, b):
+        world.reserve(pid, "Bob", [])
+    _award(world, a, "Bob", 1, "ms")
+    assert dict(services.plus_ones(world.raid(b))) == {}
+    assert 'id="plus"' not in world.admin.get(f"/admin/types/{other}").text
+
+
+def test_by_default_the_plus_one_starts_from_zero_at_every_raid(world):
+    world.set_rules(loot_mode="ms_os")
+    first, second = world.new_raid(W1), world.new_raid(W2)
+    for pid in (first, second):
+        world.reserve(pid, "Bob", [])
+    _award(world, first, "Bob", 1, "ms")
+    assert dict(services.plus_ones(world.raid(second))) == {}
+    assert 'id="plus"' not in world.admin.get(f"/admin/types/{world.default_type().id}").text

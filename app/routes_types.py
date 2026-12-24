@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import raid_types, schedules
+from . import raid_types, schedules, services
 from .db import get_db
 from .deps import audit, back, flash, now_local, officer, render
 from .i18n import t
@@ -28,8 +28,11 @@ def _form(request: Request, user: User, db: Session, raid_type: RaidType, errors
     """La fiche d'un type, neuf (`raid_type.id` vide) ou existant, avec ce qui a été saisi en cas d'erreur."""
     plans = db.scalars(select(RaidSchedule).where(RaidSchedule.type_id == raid_type.id).order_by(RaidSchedule.id)
                        ).all() if raid_type.id else []
+    rules = type_rules(raid_type)
+    carried = bool(raid_type.id and raid_type.regular and rules.loot_mode == "ms_os" and rules.plus_one_scope == "type")
     return render(request, "raid_type.html", user, raid_type=raid_type, errors=errors or [], starter=starter,
                   used=raid_types.raids_count(db, raid_type) if raid_type.id else 0, plans=plans,
+                  plus_rows=services.plus_standings(db, raid_type) if carried else None,
                   plan_summary=schedules.summary, plan_next=lambda p: next(
                       (r for r in schedules.preview(p, now_local(), 4) if not r["skipped"] and not r["done"]), None),
                   colors=raid_types.COLORS, tracking=raid_types.TRACKING, status_code=status_code,
@@ -128,6 +131,18 @@ def type_default(request: Request, type_id: int, user: User = Depends(officer), 
         db.commit()
         flash(request, t("« {name} » est maintenant le type par défaut.", name=raid_type.name))
     return back("/admin/types")
+
+
+@router.post("/admin/types/{type_id}/plus-zero")
+def type_plus_reset(request: Request, type_id: int, user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Remet à zéro le compteur +1 cumulé du type : seuls compteront les raids qui commencent à partir de maintenant."""
+    raid_type = _type(db, type_id)
+    raid_type.plus_one_since = now_local()
+    audit(db, user, "type.plus_zero", raid_type.name)
+    db.commit()
+    flash(request, t("Compteurs +1 de « {name} » remis à zéro : seuls comptent désormais les raids à partir de maintenant.",
+                     name=raid_type.name))
+    return back(f"/admin/types/{raid_type.id}#plus")
 
 
 @router.post("/admin/types/{type_id}/archiver")

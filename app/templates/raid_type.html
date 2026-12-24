@@ -45,6 +45,17 @@
     </div>
   </div>
 </form>
+{% if plus_rows is not none %}
+<div class="panel" id="plus" style="margin-top:20px">
+  <h2>{{ _("Compteur +1") }}</h2>
+  <p class="muted small">{% if raid_type.plus_one_since %}{{ _("Objets reçus en spé principale dans les raids de ce type depuis le {date}.", date=raid_type.plus_one_since.strftime('%d/%m/%Y')) }}{% else %}{{ _("Objets reçus en spé principale dans tous les raids de ce type.") }}{% endif %}
+    {{ _("Au butin, ceux qui ont le plus petit compteur passent d'abord.") }}</p>
+  {% if plus_rows %}<div class="plus-list">{% for c, n in plus_rows %}<span class="plus-chip">{{ char(c) }} <span class="tag gold">+{{ n }}</span></span>{% endfor %}</div>
+  {% else %}<p class="muted small">{{ _("Personne n'a encore reçu d'objet en spé principale.") }}</p>{% endif %}
+  <form method="post" action="/admin/types/{{ raid_type.id }}/plus-zero" style="margin-top:14px" data-confirm="{{ _("Remettre tous les compteurs +1 de ce type à zéro ? Les raids déjà joués ne compteront plus.") }}">{{ csrf_field() }}
+    <button class="btn">{{ _("Remettre les compteurs à zéro") }}</button></form>
+</div>
+{% endif %}
 {% if raid_type.id %}
 <div class="panel" id="planning" style="margin-top:20px">
   <h2>{{ _("Planning automatique") }}</h2>

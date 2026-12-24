@@ -62,7 +62,7 @@
   <ul class="pilot-stats">
     <li><b>{{ present_count }}/{{ raid.instance.size }}</b> {{ _("inscrits") }}</li>
     <li class="{{ 'warn' if raid.roster_at and tally['signed'] }}"><b>{{ tally['confirmed'] }}</b> {{ _("pris") }} · <b>{{ tally['bench'] }}</b> {{ _("rempl.") }} · <b>{{ tally['out'] }}</b> {{ _("non pris") }}{% if tally['signed'] %} · <b>{{ tally['signed'] }}</b> {{ _("à classer") }}{% endif %}{% if tally['tentative'] %} · <b>{{ tally['tentative'] }}</b> {{ _("peut-être") }}{% endif %}</li>
-    {% if ms %}<li><b>{{ plus.values()|sum }}</b> {{ _("objet(s) en spé principale (+1)") }}</li>
+    {% if ms %}<li><b>{{ raid.awards|selectattr('kind', 'equalto', 'ms')|list|length }}</b> {{ _("objet(s) en spé principale (+1)") }}</li>
     {% else %}<li><b>{{ raid.reserves|length }}</b> {{ _("jetons posés") }}</li>
     <li class="{{ 'warn' if missing and raid.status == 'open' }}"><b>{{ missing|length }}</b> {{ _("sans réserve") }}</li>
     <li><b>{{ raid.hard_reserves|length }}</b> {{ _("réserves fermes") }}</li>{% endif %}
@@ -189,7 +189,7 @@
         <div class="col r-{{ key }}"><h3><span><svg class="ico" aria-hidden="true"><use href="/static/img/icons.svg?v=1#{{ key }}"></use></svg>{{ label }}</span>{% set firm = roster[key]|selectattr('status', 'in', ['signed', 'confirmed'])|list|length %}<span class="count" title="{{ _('Inscrits fermes : les « Peut-être » et les remplaçants ne comptent pas') }}">{{ firm }}{% if roster[key]|length > firm %}<span class="muted small"> +{{ roster[key]|length - firm }}</span>{% endif %}</span></h3>
           <ul>{% for s in roster[key] %}
             <li><span><a class="plain" href="/joueurs/{{ s.character.user_id }}">{{ char(s.character) }}</a>{% if spec_label(s.character) %} <span class="muted small">{{ spec_label(s.character) }}</span>{% endif %}{% if s.note %} <span class="muted small" title="{{ s.note }}">✎</span>{% endif %}</span>
-              <span>{% if ms and plus[s.character_id] %}<span class="tag gold" title="{{ _('Objet(s) reçu(s) en spé principale ce soir') }}">+{{ plus[s.character_id] }}</span> {% endif %}{% if s.status != 'signed' %}<span class="tag">{{ SIGNUP_STATUS[s.status] }}</span>{% endif %}</span></li>
+              <span>{% if ms and plus[s.character_id] %}<span class="tag gold" title="{{ _('Objet(s) reçu(s) en spé principale dans les raids de ce type, ce soir compris') if plus_carried else _('Objet(s) reçu(s) en spé principale ce soir') }}">+{{ plus[s.character_id] }}</span> {% endif %}{% if s.status != 'signed' %}<span class="tag">{{ SIGNUP_STATUS[s.status] }}</span>{% endif %}</span></li>
           {% else %}<li class="muted small">—</li>{% endfor %}</ul>
         </div>
         {% endfor %}

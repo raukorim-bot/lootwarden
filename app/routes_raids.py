@@ -186,7 +186,7 @@ def raid_detail(request: Request, pid: str, perso: int = 0, proposer: int = 0, t
         my_signups=my_signups, active=active, my_reserves=my_reserves, my_bonus=my_bonus, by_item=by_item,
         see_all=see_all, hard={h.item_id: h for h in raid.hard_reserves}, others=others,
         can_reserve=(raid.status == "open" or user.is_officer) and rules.loot_mode == "sr",
-        ms=rules.loot_mode == "ms_os", plus=services.plus_ones(raid),
+        ms=rules.loot_mode == "ms_os", plus=services.plus_ones(raid), plus_carried=services.plus_carried(db, raid),
         items={li.item_id: li.item for _, rows in groups for li in rows},
         loot=_loot_of(raid, groups),
         free_chars=[c for c in user.characters if c.id not in signed_ids],
@@ -612,7 +612,7 @@ def live(request: Request, pid: str, objet: int = 0, user: User = Depends(office
     return render(request, "raid_live.html", user, raid=raid, rules=rules, groups=groups, item=chosen,
                   tip=items.describe(chosen) if chosen else None, awarded=awarded,
                   rows=rows, roster=roster, people=_people(db, raid), awards=awards, reserved_counts=reserved_counts,
-                  ms=rules.loot_mode == "ms_os", plus=plus,
+                  ms=rules.loot_mode == "ms_os", plus=plus, plus_carried=services.plus_carried(db, raid),
                   hard={h.item_id: h for h in raid.hard_reserves})
 
 
