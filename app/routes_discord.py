@@ -262,6 +262,21 @@ def _cmd_raids(db: Session, user: User) -> dict:
     return _say("\n".join(lines), [_row(_select("rp:-", t("Ouvrir un raid : s'inscrire, réserver…"), options))])
 
 
+def _answers(raid: Raid, status: str) -> dict:
+    """Les trois réponses, vues par le joueur : la sienne est en couleur et le dit, les autres servent à changer."""
+    pid, shut = raid.public_id, signups_closed(raid)
+    maybe, declined = status == "tentative", status == "declined"
+    signed = not maybe and not declined
+    decided = status in ("confirmed", "bench", "out")  # décision d'un officier : « Peut-être » ne la défait pas
+    come = t("✅ Tu es inscrit") if signed else t("Finalement, je viens") if declined else t("Je viens")
+    return _row(
+        bot._button(come, f"su:{pid}", 3 if signed else 2, signed or (shut if declined else bool(raid.roster_at))),
+        bot._button(t("❔ Tu es en peut-être") if maybe else t("Peut-être"), f"pe:{pid}", 1 if maybe else 2,
+                    maybe or decided or (declined and shut)),
+        bot._button(t("👋 Tu es absent") if declined else t("Absent"), f"ab:{pid}", 4 if declined else 2,
+                    declined or raid.status == "done"))
+
+
 def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False) -> dict:
     """Un raid vu par le joueur : où il en est, et le bouton de sa prochaine étape."""
     if not raid:
@@ -270,7 +285,7 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
     pid, step, entry = raid.public_id, state["step"], state["signup"]
     shut = signups_closed(raid)
     lines = [f"**{notify._clean(raid.title)}** — {_when(raid.starts_at)} — {RAID_STATUS[raid.status].lower()}"]
-    buttons = []
+    buttons, answers = [], []
     if step == "character":
         lines.append(t("Tu n'as pas encore de personnage : ajoute-le, je t'inscris dans la foulée."))
         buttons = [bot._button(t("Ajouter mon personnage"), f"pa:{pid}", 3)]
@@ -282,7 +297,7 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
                    bot._button(t("Peut-être"), f"pe:{pid}", 2, shut), bot._button(t("Absent"), f"ab:{pid}", 4)]
     elif step == "declined":
         lines.append(t("Tu es noté absent."))
-        buttons = [bot._button("Finalement, je viens", f"su:{pid}", 3, shut)]
+        answers = [_answers(raid, "declined")]
     elif step == "done":
         lines.append(t("Ce raid est terminé.") if is_ms_os(raid) else t("Ce raid est terminé. Tes bonus : commande `/bonus`."))
     else:
@@ -296,15 +311,14 @@ def _raid_panel(db: Session, raid: Raid | None, user: User, update: bool = False
             lines.append(t("Tu passes après les inscrits fermes tant que tu n'as pas confirmé."))
         if step == "reserve":
             lines.append(t("Il te reste des réserves à poser."))
-        buttons = [bot._button(t("Je viens"), f"su:{pid}", 3, bool(raid.roster_at))] if entry.status == "tentative" else []
-        buttons += [] if ms else [bot._button(t("Réserver"), f"rv:{pid}", 3 if step == "reserve" else 2, step != "reserve"),
+        answers = [_answers(raid, entry.status)]
+        buttons = [] if ms else [bot._button(t("Réserver"), f"rv:{pid}", 3 if step == "reserve" else 2, step != "reserve"),
                                   bot._button(t("Mes réserves"), f"mr:{pid}")]
-        buttons.append(bot._button(t("Absent"), f"ab:{pid}", 4, step == "locked" and not ms))
     if user.is_officer:
         buttons.append(bot._button(t("Gestion"), f"gs:{pid}"))
     buttons.append(bot._link(t("Sur le site"), f"{_site()}/raids/{pid}"))
     rows = [_row(*buttons[:5])] + ([_row(*buttons[5:])] if buttons[5:] else [])  # cinq boutons au plus par rangée
-    return _say("\n".join(lines), rows, update)
+    return _say("\n".join(lines), answers + rows, update)
 
 
 def _help(db: Session) -> dict:
@@ -486,7 +500,7 @@ def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, r
                              bot._button(t("Mes réserves"), f"mr:{pid}")]
     from .models import SPECS
     specs = SPECS.get(character.wow_class, {})
-    rows = [roles]
+    rows = [_answers(raid, entry.status), roles]
     if specs:
         options = [{"label": t(label), "value": key, "description": t("Rôle : {role}", role=ROLES[role]),
                     "default": character.spec == key} for key, (label, role) in specs.items()]
@@ -522,7 +536,7 @@ def _decline(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
         return _say(f"❌ {result.message}", update=update)
     return _say(t("👋 **Absence confirmée**\n**{character}** est noté absent pour **{raid}**.",
                   character=character.name, raid=notify._clean(raid.title)),
-                [_row(bot._button("Finalement, je viens", f"su:{raid.public_id}", 3, signups_closed(raid)))], update)
+                [_answers(raid, "declined")], update)
 
 
 # ---------- Réserves ----------

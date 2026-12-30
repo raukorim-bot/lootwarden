@@ -22,7 +22,7 @@ def test_no_reserve_can_be_placed_and_nobody_is_late(world):
     assert "Butin en MS &gt; OS +1" in page and "data-picker" not in page and "data-pick=" not in page
     message = discord_bot.announcement(raid)
     labels = [b["label"] for row in message["components"] for b in row["components"]]
-    assert labels == ["S'inscrire", "Peut-être", "Absent", "Ouvrir sur le site"]  # ni « Réserver » ni « Mes réserves »
+    assert labels == ["S'inscrire (1)", "Peut-être", "Absent", "Ouvrir sur le site"]  # ni « Réserver » ni « Mes réserves »
 
 
 def test_plus_one_counts_main_spec_only_and_orders_the_live_page(world):
@@ -140,7 +140,7 @@ def test_signups_close_at_the_lock_time_of_a_ms_os_raid(world):
     assert "Inscriptions fermées" in world.players["Bob"].get("/raids").text
     message = discord_bot.announcement(world.raid(pid))
     buttons = {b["label"]: b.get("disabled", False) for row in message["components"] for b in row["components"]}
-    assert buttons["S'inscrire"] and buttons["Peut-être"] and not buttons["Absent"]
+    assert buttons["S'inscrire"] and buttons["Peut-être (1)"] and not buttons["Absent"]
     assert "Inscriptions fermées" in message["embeds"][0]["description"]
     # Déjà inscrit : confirmer ou se dire absent reste possible ; une fois absent, on repasse par un officier.
     _answer(world, pid, "Alice", "signed")

@@ -256,10 +256,10 @@ def test_raid_announcement_is_posted_then_kept_up_to_date(world, discord):
     # Verrouillé : on ne réserve plus. Terminé : plus rien ne se clique.
     world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
     state = {c["label"]: c.get("disabled") for row in discord.announces()[-1][2]["components"] for c in row["components"]}
-    assert state["Réserver"] is True and state["S'inscrire"] is False
+    assert state["Réserver"] is True and state["S'inscrire (1)"] is False
     world.admin.post(f"/raids/{pid}/statut", {"status": "done"})
     state = {c["label"]: c.get("disabled") for row in discord.announces()[-1][2]["components"] for c in row["components"]}
-    assert state["S'inscrire"] is True and state["Mes réserves"] is True
+    assert state["S'inscrire (1)"] is True and state["Mes réserves"] is True
     # Message effacé à la main dans Discord : l'annonce est republiée.
     pid2 = world.new_raid(W2)
     discord.api = lambda method, path, payload=None: (discord.calls.append((method, path, payload)),
@@ -788,6 +788,29 @@ def test_reminders_leave_the_channel_once_the_raid_is_over_even_with_a_webhook(w
     assert bot.tidy() == 1
     assert {p.rsplit("/", 1)[1] for m, p, _ in discord.calls if m == "DELETE"} == leaving
     assert [m.payload["content"] for m in world.raid(pid).messages] == [said[3]]  # le bilan reste
+
+
+def test_the_players_own_answer_stands_out_and_the_announcement_counts_answers(world, discord):
+    """Les boutons publics sont les mêmes pour tous : ils comptent. Ceux de la réponse privée disent la sienne."""
+    pid = world.new_raid(W1)
+
+    def own(reply):
+        return [(b["label"], b["disabled"]) for b in reply["data"]["components"][0]["components"]]
+
+    def public():
+        return [b["label"] for b in bot.announcement(world.raid(pid))["components"][0]["components"]]
+
+    assert public() == ["S'inscrire", "Peut-être", "Absent"]
+    signed = [("✅ Tu es inscrit", True), ("Peut-être", False), ("Absent", False)]
+    assert own(discord.click(ALICE, f"su:{pid}")) == signed
+    assert public() == ["S'inscrire (1)", "Peut-être", "Absent"]
+    reply = discord.click(ALICE, f"pe:{pid}", private=True)
+    assert reply["type"] == 7  # le message privé change sur place
+    assert own(reply) == [("Je viens", False), ("❔ Tu es en peut-être", True), ("Absent", False)]
+    assert public() == ["S'inscrire", "Peut-être (1)", "Absent"]
+    assert own(discord.click(ALICE, f"ab:{pid}", private=True)) == [
+        ("Finalement, je viens", False), ("Peut-être", False), ("👋 Tu es absent", True)]
+    assert public() == ["S'inscrire", "Peut-être", "Absent (1)"]
 
 
 def _id(hours, n=0):

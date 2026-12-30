@@ -88,7 +88,8 @@ officer. The summary also says how many players have placed their reserves; each
 **My reserves**.
 
 Buttons: **Sign up**, **Absent**, **Reserve**, **My reserves**, **Open on the website**. Replies are private
-(only the player sees them). A player who has never opened the website clicks **Sign up**: the bot asks for the
+(only the player sees them). Discord shows the same buttons to everyone under an announcement, so they carry the number
+of answers; in the private reply, the player's own answer is highlighted (**✅ You're signed up**) and the others change it. A player who has never opened the website clicks **Sign up**: the bot asks for the
 character's name (and class if the armory does not know it), creates it, signs them up, and offers a
 specialization menu.
 

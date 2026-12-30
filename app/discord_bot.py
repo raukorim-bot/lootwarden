@@ -603,8 +603,14 @@ def announcement(raid: Raid) -> dict:
     _fit(embed, note)
     pid, done, closed = raid.public_id, raid.status == "done", raid.status != "open"
     shut = done or signups_closed(raid)
-    answers = [_button(t("S'inscrire"), f"su:{pid}", 3, shut), _button(t("Peut-être"), f"pe:{pid}", 2, shut),
-               _button(t("Absent"), f"ab:{pid}", 4, done)]
+    # Ces boutons sont les mêmes pour tout le monde (Discord ne sait pas les personnaliser) : le nombre de réponses
+    # montre que le clic a compté ; la réponse privée du bot dit à chacun où il en est.
+    def counted(label: str, n: int) -> str:
+        return f"{label} ({n})" if n else label
+
+    answers = [_button(counted(t("S'inscrire"), present), f"su:{pid}", 3, shut),
+               _button(counted(t("Peut-être"), len(maybe)), f"pe:{pid}", 2, shut),
+               _button(counted(t("Absent"), len(declined)), f"ab:{pid}", 4, done)]
     tools = [] if ms else [_button(t("Réserver"), f"rv:{pid}", 1, closed), _button(t("Mes réserves"), f"mr:{pid}", 2, done)]
     tools.append(_link(t("Ouvrir sur le site"), raid_url(raid)))
     # Discord limite une rangée à cinq boutons : les réponses d'abord, les réserves et le site en dessous.
