@@ -39,6 +39,13 @@
   </form>
 </div>
 {% endif %}
+<div class="panel" id="prives" style="max-width:640px;margin-top:20px">
+  <h2>{{ _("Réponses privées du bot") }} <span class="tag {{ 'open' if vanish else 'done' }}">{{ _("Effacement activé") if vanish else _("Effacement désactivé") }}</span></h2>
+  <p class="muted small">{{ _("Les messages que le bot montre à un joueur seul (inscription, réserves…) s'effacent après 10 minutes sans clic. Chaque clic relance le délai. Le joueur les retrouve avec /raids.") }}</p>
+  <form method="post" action="/admin/discord/effacement">{{ csrf_field() }}
+    <button class="btn" name="vanish" value="{{ '0' if vanish else '1' }}">{{ _("Désactiver l'effacement") if vanish else _("Activer l'effacement") }}</button>
+  </form>
+</div>
 {% else %}
 <div class="panel" style="max-width:640px"><p class="muted">{{ _("Le bot n'est pas configuré (DISCORD_BOT_TOKEN, DISCORD_PUBLIC_KEY).") }}</p></div>
 {% endif %}

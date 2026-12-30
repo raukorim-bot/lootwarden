@@ -76,6 +76,8 @@ The day after a raid (`ANNOUNCEMENT_KEEP_HOURS`), the bot removes its announceme
 messages from the channel. Only the loot summary stays. Messages posted by a webhook, without the bot, are never
 removed.
 
+Private replies are removed after 10 minutes without a click; an officer can turn this off in **Admin → Discord**.
+
 **Automatic cleanup** (**Admin → Discord**, off by default, channel by channel) goes further: in the ticked channels,
 every message older than that delay is permanently deleted, players' messages and loot summaries included. Only the
 messages of active raids and pinned messages stay. The bot needs *Manage Messages* and *Read Message History* there.

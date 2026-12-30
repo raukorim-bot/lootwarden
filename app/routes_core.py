@@ -607,7 +607,19 @@ def discord_page(request: Request, relire: str = "", user: User = Depends(office
     return render(request, "admin_discord.html", user, channel_rows=rows, default_channel=discord_bot.default_channel(),
                   discovered=bool(rows is not None and discord_bot.directory()),
                   clean_rows=discord_bot.clean_rows() if rows is not None else [],
-                  keep_hours=get_settings().announcement_keep_hours or 24)
+                  keep_hours=get_settings().announcement_keep_hours or 24, vanish=discord_bot.vanish_enabled())
+
+
+@router.post("/admin/discord/effacement")
+def save_vanish(request: Request, vanish: str = Form(""), user: User = Depends(officer), db: Session = Depends(get_db)):
+    """Active ou coupe l'effacement des réponses privées du bot après dix minutes sans clic."""
+    on = vanish == "1"
+    discord_bot.save_vanish(db, on)
+    audit(db, user, "discord.effacement", "activé" if on else "désactivé")
+    db.commit()
+    flash(request, t("Les réponses privées du bot s'effacent après 10 minutes sans clic.") if on
+          else t("Les réponses privées du bot ne s'effacent plus toutes seules."))
+    return back("/admin/discord#prives")
 
 
 @router.post("/admin/discord/nettoyage")

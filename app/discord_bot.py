@@ -298,6 +298,82 @@ def followup(token: str, content: str, components: list | None = None) -> None:
         log.warning("Discord injoignable : %s", type(exc).__name__)
 
 
+# ---------- Réponses privées qui s'effacent ----------
+
+PRIVATE_KEY = "discord_private"  # réglage du site (table `settings`) : {"vanish": bool}
+VANISH_AFTER = 600  # secondes sans clic ; le jeton qui permet de supprimer ne vaut que quinze minutes
+_vanishing: dict[str, tuple[float, str]] = {}  # interaction d'origine du message -> (échéance, dernier jeton)
+_vanishing_lock = threading.Lock()
+_vanishing_thread: list[threading.Thread] = []
+
+
+def vanish_enabled() -> bool:
+    """Vrai si les réponses privées du bot s'effacent seules (le cas tant qu'un officier ne l'a pas coupé)."""
+    from .db import session_factory
+    from .models import Setting
+    with session_factory()() as db:
+        row = db.get(Setting, PRIVATE_KEY)
+        return bool(row.value.get("vanish", True)) if row and isinstance(row.value, dict) else True
+
+
+def save_vanish(db, on: bool) -> None:
+    """Active ou coupe l'effacement des réponses privées (sans valider la transaction)."""
+    from .models import Setting
+    row = db.get(Setting, PRIVATE_KEY)
+    if row:
+        row.value = {"vanish": on}
+    else:
+        db.add(Setting(key=PRIVATE_KEY, value={"vanish": on}))
+
+
+def vanish_later(interaction: dict, reply: dict) -> None:
+    """Programme l'effacement de la réponse privée qu'on vient de donner ; un nouveau clic dessus repousse l'échéance.
+
+    Seul un message privé est concerné : une réponse nouvelle (types 4 et 5) l'est toujours ; une mise à jour (6 et 7)
+    vise le message cliqué, qui doit porter le drapeau « privé », sinon ce serait l'annonce du raid."""
+    token, kind = str(interaction.get("token") or ""), reply.get("type")
+    message = interaction.get("message") or {}
+    if kind in (4, 5) and (reply.get("data") or {}).get("flags") == 64:
+        key = str(interaction.get("id") or "")
+    elif kind in (6, 7) and int(message.get("flags") or 0) & 64:
+        origin = message.get("interaction_metadata") or message.get("interaction") or {}
+        key = str(origin.get("id") or message.get("id") or "")
+    else:
+        return
+    if not token or not key:
+        return
+    with _vanishing_lock:
+        _vanishing[key] = (time.time() + VANISH_AFTER, token)
+        if not _vanishing_thread:
+            _vanishing_thread.append(threading.Thread(target=_vanish_loop, name="discord-vanish", daemon=True))
+            _vanishing_thread[0].start()
+
+
+def _vanish_loop() -> None:
+    while True:
+        time.sleep(15)
+        _guarded(vanish_due)
+        with _vanishing_lock:
+            if not _vanishing:
+                _vanishing_thread.clear()
+                return
+
+
+def vanish_due() -> int:
+    """Efface les réponses privées restées dix minutes sans clic. Rend le nombre de suppressions demandées."""
+    with _vanishing_lock:
+        due = [key for key, (at, _) in _vanishing.items() if at <= time.time()]
+        tokens = [_vanishing.pop(key)[1] for key in due]
+    if not tokens or not vanish_enabled():
+        return 0
+    for token in tokens:
+        try:
+            httpx.delete(f"{API}/webhooks/{get_settings().discord_client_id}/{token}/messages/@original", timeout=10)
+        except httpx.HTTPError as exc:  # déjà rejeté par le joueur, ou Discord muet : rien à rattraper
+            log.warning("Discord injoignable : %s", type(exc).__name__)
+    return len(tokens)
+
+
 def dm(discord_id: str, content: str, components: list | None = None) -> bool:
     """Message privé à un joueur. Faux s'il a fermé ses messages privés."""
     channel = api("POST", "/users/@me/channels", {"recipient_id": discord_id})

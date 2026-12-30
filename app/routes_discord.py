@@ -51,6 +51,12 @@ def interactions(request: Request, body: bytes = Depends(_raw_body), db: Session
         return {"type": 8, "data": {"choices": _autocomplete(db, user, data) if user else []}}
     if not user:
         return _say(t("Ton compte a été bloqué par un officier."))
+    reply = _answer(db, user, data)
+    bot.vanish_later(data, reply)
+    return reply
+
+
+def _answer(db: Session, user: User, data: dict) -> dict:
     try:
         if data.get("type") == 2:
             return _command(db, user, data)
@@ -121,6 +127,12 @@ def _pick_raid(db: Session, user: User, pid: str | None) -> Raid | None:
 
 def _when(value: datetime) -> str:
     return f"<t:{to_timestamp(value)}:F>"
+
+
+def _date_line(raid: Raid) -> str:
+    """La date du raid sur sa propre ligne : le même nom revient chaque semaine, lui seul ne dit pas de quel raid
+    on parle."""
+    return f"\n📅 {_when(raid.starts_at)} (<t:{to_timestamp(raid.starts_at)}:R>)"
 
 
 def _no_raid() -> dict:
@@ -491,6 +503,7 @@ def _sign_up(db: Session, raid: Raid, user: User, character: Character | None, r
     else:
         text = t("✅ **Inscription confirmée**\n**{character}** est inscrit à **{raid}** en {role}.",
                  character=character.name, raid=notify._clean(raid.title), role=ROLES[entry.role])
+    text += _date_line(raid)
     pid = raid.public_id
     roles = _row(*[bot._button(label, f"ro:{pid}:{character.id}:{key}", 1 if key == entry.role else 2)
                    for key, label in ROLES.items()])
@@ -535,7 +548,7 @@ def _decline(db: Session, raid: Raid, user: User, update: bool = False) -> dict:
     if not result.ok:
         return _say(f"❌ {result.message}", update=update)
     return _say(t("👋 **Absence confirmée**\n**{character}** est noté absent pour **{raid}**.",
-                  character=character.name, raid=notify._clean(raid.title)),
+                  character=character.name, raid=notify._clean(raid.title)) + _date_line(raid),
                 [_answers(raid, "declined")], update)
 
 
@@ -580,7 +593,7 @@ def _my_reserves(db: Session, raid: Raid, user: User, update: bool = False) -> d
     signup = services.active_signup(raid, user)
     if not signup:
         return _say(t("Tu n'es pas inscrit à **{raid}**. Inscris-toi avec `/inscription` ou le bouton sous l'annonce.",
-                      raid=notify._clean(raid.title)), update=update)
+                      raid=notify._clean(raid.title)) + _date_line(raid), update=update)
     return _reserves_view(db, raid, signup.character, "", update)
 
 
@@ -590,7 +603,8 @@ def _reserves_view(db: Session, raid: Raid, character: Character, head: str = ""
     mine = sorted((r for r in raid.reserves if r.character_id == character.id), key=lambda r: r.id)
     memo = services.memory(db, raid, character)
     bonus = {r["item"].id: r for r in memo["rows"]}
-    lines = [f"{head}**{notify._clean(raid.title)}** — {character.name} — jetons : **{len(mine)}/{rules.tokens_per_raid}**"]
+    lines = [f"{head}**{notify._clean(raid.title)}** — {character.name} — jetons : **{len(mine)}/{rules.tokens_per_raid}**"
+             + _date_line(raid)]
     for r in mine:
         b = bonus.get(r.item_id)
         more = "" if not b else (f" — bonus **+{b['bonus']}**"
@@ -639,7 +653,7 @@ def _boss_menu(db: Session, raid: Raid, user: User, update: bool) -> dict:
         options = [{"label": t("⭐ Mes objets à bonus"), "value": "b",
                     "description": t("Ceux où ta chance a déjà grandi")}] + options[:24]
     return _say(t("{note}**{raid}** — {character}\nSur quel boss tombe l'objet ? (ou tape `/reserve` et quelques "
-                  "lettres du nom)", note=note, raid=notify._clean(raid.title), character=character.name),
+                  "lettres du nom)", note=note, raid=notify._clean(raid.title), character=character.name) + _date_line(raid),
                 [_row(_select(f"rvb:{raid.public_id}", t("Choisir un boss"), options))], update)
 
 
@@ -738,7 +752,7 @@ def _component(db: Session, user: User, data: dict) -> dict:
         usual = services.usual_character(db, user)  # présélectionné : celui de la dernière inscription
         options = [{"label": c.name[:100], "value": str(c.id), "description": CLASSES.get(c.wow_class, "")[:100],
                     "default": c.id == usual.id} for c in user.characters[:25]]
-        return _say(t("Avec quel personnage t'inscrire à **{raid}** ?", raid=notify._clean(raid.title)),
+        return _say(t("Avec quel personnage t'inscrire à **{raid}** ?", raid=notify._clean(raid.title)) + _date_line(raid),
                     [_row(_select(f"suc:{raid.public_id}", t("Choisir un personnage"), options))], update)
     if action == "suc":
         return _sign_up(db, raid, user, _own(user, values[0] if values else None), update=True, status="signed")

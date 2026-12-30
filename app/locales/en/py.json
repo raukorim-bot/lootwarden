@@ -471,5 +471,13 @@
  "Enregistrer le nettoyage": "Save cleanup",
  "✅ Tu es inscrit": "✅ You're signed up",
  "❔ Tu es en peut-être": "❔ You're a maybe",
- "👋 Tu es absent": "👋 You're absent"
+ "👋 Tu es absent": "👋 You're absent",
+ "Les réponses privées du bot s'effacent après 10 minutes sans clic.": "The bot's private replies are removed after 10 minutes without a click.",
+ "Les réponses privées du bot ne s'effacent plus toutes seules.": "The bot's private replies are no longer removed automatically.",
+ "Réponses privées du bot": "The bot's private replies",
+ "Effacement activé": "Removal on",
+ "Effacement désactivé": "Removal off",
+ "Les messages que le bot montre à un joueur seul (inscription, réserves…) s'effacent après 10 minutes sans clic. Chaque clic relance le délai. Le joueur les retrouve avec /raids.": "The messages the bot shows to a single player (sign-up, reserves…) are removed after 10 minutes without a click. Each click restarts the delay. The player finds them again with /raids.",
+ "Désactiver l'effacement": "Turn removal off",
+ "Activer l'effacement": "Turn removal on"
 }

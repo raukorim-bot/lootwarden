@@ -45,6 +45,8 @@ class Discord:
         monkeypatch.setattr(bot, "api", self.api)
         monkeypatch.setattr(bot, "later", lambda function, *args: function(*args))
         monkeypatch.setattr(bot, "followup", self.followup)
+        monkeypatch.setattr(bot, "_vanishing", {})
+        monkeypatch.setattr(bot, "_vanishing_thread", [None])  # pas de tâche de fond : les tests appellent `vanish_due`
         monkeypatch.setattr(bot, "_icons", {})  # (pas d'icône : les annonces se lisent en texte)
         monkeypatch.setattr("app.badges.official", lambda icon: None)  # jamais de réseau dans la suite
 
@@ -811,6 +813,51 @@ def test_the_players_own_answer_stands_out_and_the_announcement_counts_answers(w
     assert own(discord.click(ALICE, f"ab:{pid}", private=True)) == [
         ("Finalement, je viens", False), ("Peut-être", False), ("👋 Tu es absent", True)]
     assert public() == ["S'inscrire", "Peut-être", "Absent (1)"]
+
+
+def test_private_replies_say_which_date_they_are_about(world, discord):
+    """Le même raid revient chaque semaine : sans la date, « inscrit à Sommet d'Hyjal » ne dit pas lequel."""
+    from app.deps import to_timestamp
+    pid, other = world.new_raid(W1), world.new_raid(W2)
+    date = f"📅 <t:{to_timestamp(world.raid(pid).starts_at)}:F>"
+    for action in ("su", "pe", "rv", "mr", "ab"):
+        said = discord.click(ALICE, f"{action}:{pid}")["data"]["content"]
+        assert date in said, (action, said)
+    assert date not in discord.click(ALICE, f"su:{other}")["data"]["content"]
+
+
+def test_private_replies_vanish_after_ten_minutes_without_a_click(world, discord, monkeypatch):
+    clock, deleted = [time.time()], []
+    monkeypatch.setattr(bot.time, "time", lambda: clock[0])
+    monkeypatch.setattr(bot.httpx, "delete", lambda url, **k: deleted.append(url.split("/webhooks/")[1]))
+    pid = world.new_raid(W1)
+
+    def click(action, token, message, id="i-x"):
+        return discord.send({"type": 3, "id": id, "token": token, **discord.member(ALICE), "message": message,
+                             "data": {"custom_id": f"{action}:{pid}", "values": []}}, stamp=str(int(clock[0]))).json()
+
+    public, private = {"id": "501", "flags": 0}, {"id": "9", "flags": 64, "interaction_metadata": {"id": "i-1"}}
+    assert click("su", "t1", public, id="i-1")["type"] == 4  # sous l'annonce : une réponse privée naît
+    clock[0] += 500
+    assert click("pe", "t2", private)["type"] == 7  # un clic dessus relance les dix minutes, avec son propre jeton
+    clock[0] += 500
+    assert bot.vanish_due() == 0 and deleted == []
+    clock[0] += 101
+    assert bot.vanish_due() == 1 and deleted == ["77/t2/messages/@original"]
+    # Jamais l'annonce : une mise à jour qui viserait un message public n'est pas programmée.
+    bot.vanish_later({"id": "i-2", "token": "t3", "message": public}, {"type": 7, "data": {"flags": 64}})
+    bot.vanish_later({"id": "i-2", "token": "t3", "message": public}, {"type": 6})
+    assert bot._vanishing == {}
+    # Coupé depuis l'administration, puis réactivé.
+    page = world.admin.get("/admin/discord").text
+    assert "Effacement activé" in page and "Désactiver l'effacement" in page
+    page = world.admin.post("/admin/discord/effacement", {"vanish": "0"}).text
+    assert "Effacement désactivé" in page and not bot.vanish_enabled()
+    click("su", "t4", public, id="i-4")
+    clock[0] += 601
+    assert bot.vanish_due() == 0 and len(deleted) == 1 and bot._vanishing == {}
+    world.admin.post("/admin/discord/effacement", {"vanish": "1"})
+    assert bot.vanish_enabled()
 
 
 def _id(hours, n=0):
