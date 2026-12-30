@@ -92,7 +92,7 @@ def test_armory(request: Request, name: str = Form(...), user: User = Depends(ad
 def test_webhook(request: Request, user: User = Depends(admin)):
     if not notify.enabled():
         flash(request, t("Discord : DISCORD_WEBHOOK_URL est vide ou n'est pas une adresse de webhook Discord."), "err")
-    elif not notify.webhook_enabled() and len(discord_bot.channels()) > 1:
+    elif discord_bot.can_announce() and len(discord_bot.channels()) > 1:
         # Plusieurs salons : un message de test dans chacun, et le nom de ceux où le bot n'a pas pu écrire.
         message = notify.payload(t("✅ Les annonces de {site_name} arrivent bien dans ce salon.",
                                    site_name=get_settings().site_name))

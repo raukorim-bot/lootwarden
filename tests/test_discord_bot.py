@@ -250,7 +250,7 @@ def test_raid_announcement_is_posted_then_kept_up_to_date(world, discord):
     method, path, message = discord.announces()[-1]
     assert (method, path) == ("PATCH", f"/channels/{CHANNEL}/messages/501")
     field = message["embeds"][0]["fields"][0]
-    assert field["name"] == "Mage (1)" and field["value"] == "`01` Alice Test · Mage ✅"
+    assert field["name"] == "Mage (1)" and field["value"] == "`01` Alice Test · Mage"
     assert "1 inscrit(s) · 1 jeton(s)" in message["embeds"][0]["footer"]["text"]
     assert sum(1 for m, _, d in discord.announces() if m == "POST") == 1
     # Verrouillé : on ne réserve plus. Terminé : plus rien ne se clique.
@@ -377,7 +377,7 @@ def test_every_message_of_a_raid_follows_it_to_its_new_channel(world, two_channe
     world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
     said = [m.payload["content"] for m in world.raid(pid).messages]
     assert len(said) == 3 and "les réserves ferment" in said[0] and "roster est bouclé" in said[1]
-    assert "réserves verrouillées" in said[2] and [m.tidy for m in world.raid(pid).messages] == [False, True, False]
+    assert "réserves verrouillées" in said[2] and [m.tidy for m in world.raid(pid).messages] == [True, True, True]
     assert f"<@{BOB}>" in said[0] and world.raid(pid).messages[0].payload["allowed_mentions"]["users"] == [BOB]
     before = {m.message_id for m in world.raid(pid).messages} | {world.raid(pid).discord_message_id}
     two_channels.calls.clear()
@@ -542,7 +542,7 @@ def test_spec_menu_after_signup_sets_the_spec_and_the_role(world, discord):
     reply = discord.click(CLEO, f"sp:{pid}:{cleo}", values=["holy"], private=True)
     assert reply["type"] == 7 and "en Soigneur" in reply["data"]["content"]
     assert (world.char("Cleo").spec, world.raid(pid).signups[0].role) == ("holy", "heal")
-    assert discord.announces()[-1][2]["embeds"][0]["fields"][0]["value"] == "`01` Cleo Test · Prêtre Sacré ❌"
+    assert discord.announces()[-1][2]["embeds"][0]["fields"][0]["value"] == "`01` Cleo Test · Prêtre Sacré"
     # La spé du personnage d'un autre ne se règle pas.
     discord.click(ALICE, f"sp:{pid}:{cleo}", values=["shadow"], private=True)
     assert world.char("Cleo").spec == "holy"
@@ -762,6 +762,32 @@ def test_reminder_goes_in_private_and_falls_back_to_a_mention(world, discord):
     assert notify.send_due_reminders(world.session, now_local()) == 1
     assert [who for who, _ in discord.dms] == [BOB]
     assert notify.send_due_reminders(world.session, now_local()) == 0
+
+
+def test_reminders_leave_the_channel_once_the_raid_is_over_even_with_a_webhook(world, discord, monkeypatch):
+    """Le webhook passait avant le bot : rappels et verrouillages, jamais retenus, restaient dans le salon."""
+    monkeypatch.setattr(get_settings(), "discord_webhook_url", "https://discord.com/api/webhooks/123/abc")
+    monkeypatch.setattr(notify.httpx, "post", lambda *a, **k: pytest.fail("le webhook ne sert plus quand le bot est là"))
+    pid = world.new_raid(W1)
+    discord.closed_dms.add(BOB)
+    for name, status in (("Alice", "tentative"), ("Bob", "signed")):
+        world.players[name].post(f"/raids/{pid}/inscription", {"character_id": world.char(name).id, "status": status})
+    discord.closed_dms.add(ALICE)
+    world.admin.post(f"/raids/{pid}/rappel", {})
+    notify.send_maybe_reminder(world.raid(pid))
+    world.admin.post(f"/raids/{pid}/statut", {"status": "locked"})
+    world.admin.post(f"/raids/{pid}/statut", {"status": "done"})
+    raid = world.raid(pid)
+    said = [m.payload["content"] for m in raid.messages]
+    assert [m.tidy for m in raid.messages] == [True, True, True, False]
+    assert "ferment" in said[0] and "Peut-être" in said[1] and "verrouillées" in said[2] and "terminé" in said[3]
+    leaving = {m.message_id for m in raid.messages if m.tidy} | {raid.discord_message_id}
+    raid.starts_at = now_local() - timedelta(hours=25)
+    world.session.commit()
+    discord.calls.clear()
+    assert bot.tidy() == 1
+    assert {p.rsplit("/", 1)[1] for m, p, _ in discord.calls if m == "DELETE"} == leaving
+    assert [m.payload["content"] for m in world.raid(pid).messages] == [said[3]]  # le bilan reste
 
 
 def test_commands_are_registered_on_the_guild(world, discord):

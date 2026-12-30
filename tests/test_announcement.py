@@ -36,9 +36,9 @@ def test_table_groups_tanks_then_heals_then_classes_and_numbers_players_in_signu
     _set(world, pid, "Dan", status="bench")
     fields, embed = _fields(world, pid)
     assert fields == {
-        "🛡️ Tanks (1)": "`03` Bob Test · Guerrier ❌",         # ❌ : pas encore de réserve
-        "💚 Soigneurs (1)": "`01` Cleo Test · Prêtre ✅ 👍",    # ✅ : réserves posées ; 👍 : pris par un officier
-        "Mage (2)": "`02` Alice Test · Mage ✅" + chr(10) + "`04` Eve Test · Mage ❌",
+        "🛡️ Tanks (1)": "`03` Bob Test · Guerrier",
+        "💚 Soigneurs (1)": "`01` Cleo Test · Prêtre 👍",  # 👍 : pris par un officier, seule marque à côté d'un nom
+        "Mage (2)": "`02` Alice Test · Mage" + chr(10) + "`04` Eve Test · Mage",
         "🪑 Remplaçants (1)": "Dan Test (Voleur ⚔️)",
     }
     # Grille alignée : la rangée des rôles, puis celle des classes, chacune complétée à trois colonnes.
@@ -50,6 +50,8 @@ def test_table_groups_tanks_then_heals_then_classes_and_numbers_players_in_signu
     assert "🛡️ Tank **1** · 💚 Soigneur **1** · ⚔️ DPS mêlée **2** · 🏹 DPS distance **0**" in embed["description"]
     assert "Guerrier **1** · Prêtre **1** · Mage **2**" in embed["description"]  # composition par classe
     assert "5 inscrit(s)" in embed["footer"]["text"]
+    assert "🎟️ Réserves posées : **2/4** joueurs" in embed["description"]  # en total : le remplaçant n'y compte pas
+    assert not any(mark in str(embed) for mark in "✅❌")  # se confondaient avec « pris / non pris »
 
 
 def test_a_long_list_spills_into_a_second_field_instead_of_being_cut(world):
@@ -62,7 +64,7 @@ def test_a_long_list_spills_into_a_second_field_instead_of_being_cut(world):
     assert [f["name"] for f in fields] == ["Mage (45)", "Mage (suite)"]
     assert all(len(f["value"]) <= 1024 for f in fields)
     assert sum(f["value"].count(chr(10)) + 1 for f in fields) == 45
-    assert fields[1]["value"].endswith("`45` Joueur44xxxxx… · Mage ❌")  # nom abrégé : il tient sur une ligne
+    assert fields[1]["value"].endswith("`45` Joueur44xxxxx… · Mage")  # nom abrégé : il tient sur une ligne
 
 
 # ---------- Spécialisations ----------
@@ -74,7 +76,7 @@ def test_a_spec_shows_in_the_table_and_sets_the_role(world):
     assert services.set_spec(world.session, cleo, "holy", world.raid(pid)) is True
     assert (world.char("Cleo").spec, world.char("Cleo").role, world.raid(pid).signups[0].role) == ("holy", "heal", "heal")
     fields, _ = _fields(world, pid)
-    assert fields == {"💚 Soigneurs (1)": "`01` Cleo Test · Prêtre Sacré ✅"}
+    assert fields == {"💚 Soigneurs (1)": "`01` Cleo Test · Prêtre Sacré"}
     # Une spé d'une autre classe est refusée, et vider la spé ne touche pas au rôle.
     assert services.set_spec(world.session, world.char("Cleo"), "frost") is False
     assert services.set_spec(world.session, world.char("Cleo"), "") is True
@@ -143,10 +145,10 @@ def test_icons_are_uploaded_once_then_used_in_front_of_each_name(world, monkeypa
     icons = discord_bot._icons
     assert fields == {
         # Soigneurs (et tanks) : l'icône de la classe, puis celle de la spé ; plus de nom de classe en texte.
-        "💚 Soigneurs (1)": f"{icons['srp_c_priest']} {icons['srp_s_priest_holy']} `02` Cleo Test ✅",
+        "💚 Soigneurs (1)": f"{icons['srp_c_priest']} {icons['srp_s_priest_holy']} `02` Cleo Test",
         # Colonne de classe : la classe est dans le titre ; seule la spé, si elle est connue, précède le nom.
-        f"{icons['srp_c_warrior']} Guerrier (1)": f"{icons['srp_s_warrior_fury']} `03` Fay Test ✅",
-        "<:srp_c_mage:900> Mage (1)": "`01` Alice Test ✅",
+        f"{icons['srp_c_warrior']} Guerrier (1)": f"{icons['srp_s_warrior_fury']} `03` Fay Test",
+        "<:srp_c_mage:900> Mage (1)": "`01` Alice Test",
         "🪑 Remplaçants (1)": f"{icons['srp_c_rogue']} Dan Test ⚔️",
     }
     assert f"{icons['srp_c_warrior']} **1** · {icons['srp_c_priest']} **1** · <:srp_c_mage:900> **1**" in embed["description"]

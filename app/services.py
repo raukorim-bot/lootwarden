@@ -366,7 +366,7 @@ def status_changed(raid: Raid) -> None:
     """Annonce un changement de statut, une fois celui-ci enregistré (l'annonce relit la base)."""
     if raid.status == "locked":
         if not is_ms_os(raid):  # sans réserve, rien à annoncer : l'annonce du raid dit déjà « Raid verrouillé »
-            notify.dispatch(notify.raid_locked(raid), raid)
+            notify.dispatch_for(raid, notify.raid_locked(raid))
     elif raid.status == "done":
         from sqlalchemy.orm import object_session
 

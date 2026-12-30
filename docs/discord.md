@@ -70,17 +70,18 @@ works out where it may post (*View Channel*, *Send Messages*, *Embed Links*).
 `DISCORD_CHANNEL_ID` (one ID, or several separated by commas) still works: it is used as long as no channel is
 ticked on the website, and it is what the list offers when the bot cannot read the server's channels.
 
-With a webhook configured, plain messages still go through the webhook, so to its single channel: leave
-`DISCORD_WEBHOOK_URL` empty if every message of a raid must follow its channel.
+Once the bot can post in a channel, it sends every message itself and `DISCORD_WEBHOOK_URL` is no longer used.
 
-Keep the webhook configured as well if you like: the announcement goes through the bot, plain messages
-(lock, roster, summary) through the webhook — nothing is posted twice.
+The day after a raid (`ANNOUNCEMENT_KEEP_HOURS`), the bot removes its announcement, reminders, lock and roster
+messages from the channel. Only the loot summary stays. Messages posted by a webhook, without the bot, are never
+removed.
 
 ### What players see
 
 The announcement lists the roster like Raid-Helper does: a summary line, tanks first, then one column per
-class; in front of each name, the specialization icon and the sign-up order. `✅` means reserves are placed,
-`❌` not yet, `👍` picked by an officer.
+class; in front of each name, the specialization icon and the sign-up order. `👍` means picked by an
+officer. The summary also says how many players have placed their reserves; each player checks their own with
+**My reserves**.
 
 Buttons: **Sign up**, **Absent**, **Reserve**, **My reserves**, **Open on the website**. Replies are private
 (only the player sees them). A player who has never opened the website clicks **Sign up**: the bot asks for the

@@ -44,11 +44,11 @@ Created at <https://discord.com/developers/applications>. Step-by-step instructi
 | `ADMIN_DISCORD_IDS` | Discord user IDs (comma-separated) that are administrators |
 | `DISCORD_OFFICER_ROLE_IDS` | Discord role IDs that grant the officer rank |
 | `DISCORD_RAIDER_ROLE_IDS` | Discord role IDs required to sign up for raids (empty: every member) |
-| `DISCORD_WEBHOOK_URL` | channel webhook for plain announcements |
+| `DISCORD_WEBHOOK_URL` | channel webhook for plain announcements; unused once the bot can post in a channel |
 | `REMINDER_HOURS` | hours before reserves close when the reminder goes out, once per raid (`0`: none) |
 | `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | the bot: buttons under the announcement and slash commands |
 | `DISCORD_CHANNEL_ID` | optional: channel(s) where the bot posts raid announcements, comma-separated. Used until an officer ticks the announcement channels on the website (*Administration → Discord* tab), where the bot lists the server channels it can write in |
-| `ANNOUNCEMENT_KEEP_HOURS` | hours after a raid starts when the bot removes its announcement and its roster message from the channel (`24`; `0`: keep them). The loot summary stays. |
+| `ANNOUNCEMENT_KEEP_HOURS` | hours after a raid starts when the bot removes its announcement, reminders, lock and roster messages from the channel (`24`; `0`: keep them). The loot summary stays. |
 
 ## Battle.net (character lookup)
 

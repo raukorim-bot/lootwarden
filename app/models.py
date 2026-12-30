@@ -267,7 +267,8 @@ class RaidMessage(Base):
     channel_id: Mapped[str] = mapped_column(String(32))
     message_id: Mapped[str] = mapped_column(String(32))
     payload: Mapped[dict] = mapped_column(JSON)
-    # Vrai : retiré du salon avec l'annonce, le lendemain du raid (le roster). Faux : il reste (le bilan).
+    # Vrai : retiré du salon avec l'annonce, le lendemain du raid (rappel, verrouillage, roster).
+    # Faux : il reste (le bilan).
     tidy: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     raid: Mapped["Raid"] = relationship(back_populates="messages")

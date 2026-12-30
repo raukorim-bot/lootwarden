@@ -1,7 +1,7 @@
-"""Annonces dans un salon Discord par webhook : un message par événement, jamais de rafale.
+"""Annonces dans un salon Discord : un message par événement, jamais de rafale.
 
-Un webhook suffit pour annoncer (raid créé, rappel avant le verrouillage, réserves verrouillées, butin du
-raid) : pas de bot à héberger ni de jeton à garder. Sans DISCORD_WEBHOOK_URL, rien n'est envoyé.
+Le bot les poste s'il est branché : il retient chaque message, qui suit alors le raid s'il change de salon et quitte
+le salon une fois le raid passé. Sans bot, un webhook suffit (DISCORD_WEBHOOK_URL), mais ses messages restent.
 """
 
 import logging
@@ -32,10 +32,12 @@ def enabled() -> bool:
 
 
 def _post(payload: dict, channel: str = "") -> bool:
-    """Envoie par le webhook s'il y en a un ; sinon par le bot, dans `channel` (vide = le salon par défaut)."""
+    """Envoie par le bot dans `channel` (vide = le salon par défaut) ; sans bot, par le webhook."""
+    from . import discord_bot
+    if discord_bot.can_announce():
+        return discord_bot.post_channel(payload, channel)
     if not webhook_enabled():
-        from . import discord_bot
-        return discord_bot.can_announce() and discord_bot.post_channel(payload, channel)
+        return False
     try:
         r = httpx.post(get_settings().discord_webhook_url, json=payload, timeout=10)
         if r.status_code >= 300:
@@ -57,7 +59,7 @@ def dispatch(message: dict, raid: Raid | None = None) -> None:
     """Envoie sans bloquer la requête en cours, dans le salon du raid s'il est donné. Ne fait rien si aucun salon
     ne reçoit les annonces."""
     from . import discord_bot
-    if raid is not None and not webhook_enabled() and discord_bot.can_announce():
+    if raid is not None and discord_bot.can_announce():
         discord_bot.later(discord_bot.post_note, raid.id, message, False)  # retenu : il suit le raid s'il change de salon
     elif enabled():
         threading.Thread(target=_post, args=(message,), daemon=True).start()
@@ -66,7 +68,7 @@ def dispatch(message: dict, raid: Raid | None = None) -> None:
 def dispatch_for(raid: Raid, message: dict) -> None:
     """Comme `dispatch`, pour un message qui ne vaut que jusqu'au raid : posté par le bot, il partira avec l'annonce."""
     from . import discord_bot
-    if not webhook_enabled() and discord_bot.can_announce():
+    if discord_bot.can_announce():
         discord_bot.later(discord_bot.post_note, raid.id, message)
     else:
         dispatch(message)

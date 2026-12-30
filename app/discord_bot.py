@@ -477,8 +477,9 @@ def announcement(raid: Raid) -> dict:
     order = {s.id: n for n, s in enumerate(active, 1)}
 
     def line(s, in_role_column: bool) -> str:
-        # ✅ / ❌ : ses réserves sont posées ou non (sans objet en MS > OS +1) ; 👍 : pris par un officier.
-        mark = ("" if ms else " ✅" if s.character_id in reserved else " ❌") + STATUS_MARKS.get(s.status, "")
+        # Une seule marque à côté d'un nom, la décision des officiers (👍 : pris). Les réserves se lisent en total
+        # au-dessus : une coche ou une croix par joueur se confondait avec « pris / non pris ».
+        mark = STATUS_MARKS.get(s.status, "")
         c = s.character
         cls_icon = class_icon(c.wow_class)
         own = _icons.get(f"srp_s_{c.wow_class}_{c.spec}", "")
@@ -531,6 +532,9 @@ def announcement(raid: Raid) -> dict:
         per_class = [(key, sum(1 for s in active if s.character.wow_class == key)) for key in CLASSES]
         lines.append(" · ".join(
             f"{class_icon(key) or CLASSES[key]} **{n}**" for key, n in per_class if n))
+        if not ms:
+            lines.append(t("🎟️ Réserves posées : **{ready}/{total}** joueurs", total=len(active),
+                           ready=sum(1 for s in active if s.character_id in reserved)))
     def benched(s) -> str:
         icon = class_icon(s.character.wow_class)
         who = f"{icon} {_short(s.character.name)}" if icon else \
@@ -553,13 +557,12 @@ def announcement(raid: Raid) -> dict:
         fields.append({"name": t("Non pris ({left_out})", left_out=len(left_out)), "value": ", ".join(left_out)[:1024],
                        "inline": False})
     present = sum(1 for s in raid.signups if s.status not in ("declined", "out", "tentative"))  # un « Peut-être » à part
-    legend = "👍 pris" if ms else t("✅ réserves posées · ❌ pas encore de réserve · 👍 pris")
     embed = {
         "title": _clean(raid.title)[:250], "url": raid_url(raid), "description": "\n".join(lines)[:4000],
         "color": HEX.get(kind.color, GOLD) if kind else GOLD,
         "fields": fields,
-        "footer": {"text": t("{present} inscrit(s) · {reserves} jeton(s) posé(s) · {legend}",
-                             present=present, reserves=len(raid.reserves), legend=legend)
+        "footer": {"text": t("{present} inscrit(s) · {reserves} jeton(s) posé(s) · 👍 pris",
+                             present=present, reserves=len(raid.reserves))
                            + ("" if raid.status == "done" else t(" · Première fois ? Clique sur S'inscrire, le bot te "
                                                                  "guide."))},
     }
@@ -746,17 +749,18 @@ def post_note(raid_id: int, payload: dict, tidy: bool = True) -> None:
 
 
 def say(raid_id: int, payload: dict) -> None:
-    """Un mot dans le salon à propos d'un raid (rappel, relance) : par le webhook s'il y en a un, sinon par le bot,
-    qui le retient avec les messages du raid."""
+    """Un mot dans le salon à propos d'un raid (rappel, relance) : par le bot, qui le retire une fois le raid passé ;
+    à défaut de salon pour le bot, par le webhook."""
     from . import notify
-    if notify.webhook_enabled():
+    if can_announce():
+        post_note(raid_id, payload)
+    else:
         notify._post(payload)
-    elif can_announce():
-        post_note(raid_id, payload, tidy=False)
 
 
 def tidy() -> int:
-    """Retire du salon les annonces des raids passés, et leurs messages de roster. Rend le nombre de raids rangés.
+    """Retire du salon les annonces des raids passés, avec leurs rappels, relances, verrouillage et roster. Seul le
+    bilan reste. Rend le nombre de raids rangés.
 
     Un message déjà supprimé à la main (404) est oublié ; tout autre échec sera retenté au passage suivant."""
     from .db import session_factory
