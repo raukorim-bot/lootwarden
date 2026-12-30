@@ -461,5 +461,12 @@
  "Discord : message de test envoyé dans les {n} salons.": "Discord: test message sent to the {n} channels.",
  "Salons d'annonce enregistrés : {names}. Par défaut : {default}.": "Announcement channels saved: {names}. Default: {default}.",
  "Aucun salon coché : le bot revient à ceux de DISCORD_CHANNEL_ID, s'il y en a.": "No channel ticked: the bot goes back to those of DISCORD_CHANNEL_ID, if any.",
- "DISCORD_WEBHOOK_URL (simple message), ou le bot avec un salon d'annonce coché dans Règles, ou donné par DISCORD_CHANNEL_ID (annonce à boutons)": "DISCORD_WEBHOOK_URL (simple message), or the bot with an announcement channel ticked in Rules, or given by DISCORD_CHANNEL_ID (announcement with buttons)"
+ "DISCORD_WEBHOOK_URL (simple message), ou le bot avec un salon d'annonce coché dans Règles, ou donné par DISCORD_CHANNEL_ID (annonce à boutons)": "DISCORD_WEBHOOK_URL (simple message), or the bot with an announcement channel ticked in Rules, or given by DISCORD_CHANNEL_ID (announcement with buttons)",
+ "Nettoyage automatique activé pour : {names}.": "Automatic cleanup turned on for: {names}.",
+ "Nettoyage automatique désactivé.": "Automatic cleanup turned off.",
+ "Nettoyage automatique": "Automatic cleanup",
+ "Dans les salons cochés, le bot ne laisse que les raids actifs : leur annonce et leurs rappels. Tout autre message est supprimé au bout de {hours} h : bilans, anciens messages, et aussi ceux des joueurs. Les messages épinglés restent.": "In the ticked channels, the bot leaves only active raids: their announcement and reminders. Any other message is deleted after {hours} h: summaries, old messages, and players' messages too. Pinned messages stay.",
+ "Dans les salons cochés, tous les messages passés seront supprimés définitivement, y compris ceux des joueurs. Continuer ?": "In the ticked channels, all past messages will be permanently deleted, including players' messages. Continue?",
+ "il manque au bot le droit « Gérer les messages »": "the bot lacks the “Manage Messages” permission",
+ "Enregistrer le nettoyage": "Save cleanup"
 }

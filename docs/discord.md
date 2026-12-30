@@ -76,6 +76,10 @@ The day after a raid (`ANNOUNCEMENT_KEEP_HOURS`), the bot removes its announceme
 messages from the channel. Only the loot summary stays. Messages posted by a webhook, without the bot, are never
 removed.
 
+**Automatic cleanup** (**Admin → Discord**, off by default, channel by channel) goes further: in the ticked channels,
+every message older than that delay is permanently deleted, players' messages and loot summaries included. Only the
+messages of active raids and pinned messages stay. The bot needs *Manage Messages* and *Read Message History* there.
+
 ### What players see
 
 The announcement lists the roster like Raid-Helper does: a summary line, tanks first, then one column per

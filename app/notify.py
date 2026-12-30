@@ -293,6 +293,7 @@ def start_reminder_loop(stop: threading.Event) -> threading.Thread | None:
                     close_due_signups(db, now_local())
                     send_due_reminders(db, now_local())
                 discord_bot.tidy()
+                discord_bot.sweep()
             except Exception:
                 log.exception("rappels Discord")
 

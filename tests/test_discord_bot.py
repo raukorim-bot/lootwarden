@@ -14,7 +14,7 @@ from app import discord_bot as bot
 from app import external, notify, routes_discord
 from app.config import get_settings
 from app.deps import now_local
-from app.models import Character, Raid, Reserve, Signup, User
+from app.models import Character, Raid, RaidMessage, Reserve, Signup, User
 
 W1 = "2026-12-09T21:00"
 W2 = "2026-12-16T21:00"
@@ -493,7 +493,7 @@ def test_the_bot_discovers_the_channels_it_can_write_in(world, guild):
     found = bot.discover()
     assert list(found) == ["9003", "9002", CHANNEL, OTHER, "9005"]  # ordre de Discord ; pas de vocal ni de catégorie
     assert {one: c["ok"] for one, c in found.items()} == {"9003": True, "9002": False, CHANNEL: True, OTHER: True, "9005": False}
-    assert found[CHANNEL] == {"id": CHANNEL, "name": "raids-40", "category": "Raids", "ok": True}
+    assert found[CHANNEL] == {"id": CHANNEL, "name": "raids-40", "category": "Raids", "ok": True, "can_clean": False}
     # Rien de coché, rien dans DISCORD_CHANNEL_ID : pas d'annonce, et la page propose les salons où le bot peut écrire.
     assert not bot.can_announce() and bot.default_channel() == ""
     page = block(world.admin.get("/admin/discord").text)
@@ -788,6 +788,54 @@ def test_reminders_leave_the_channel_once_the_raid_is_over_even_with_a_webhook(w
     assert bot.tidy() == 1
     assert {p.rsplit("/", 1)[1] for m, p, _ in discord.calls if m == "DELETE"} == leaving
     assert [m.payload["content"] for m in world.raid(pid).messages] == [said[3]]  # le bilan reste
+
+
+def _id(hours, n=0):
+    """L'identifiant d'un message posté il y a `hours` heures."""
+    return str((int((time.time() - hours * 3600) * 1000) - 1420070400000 << 22) + n)
+
+
+def test_a_clean_channel_keeps_only_active_raids_and_pinned_messages(world, two_channels, monkeypatch):
+    pid, past = world.new_raid(W1), world.new_raid(W2)
+    note, summary, chat, fresh, pinned, old = _id(30), _id(31), _id(48), _id(1), _id(400), _id(500)
+    announce, extra = _id(200), _id(600)
+    raid, gone = world.raid(pid), world.raid(past)
+    raid.discord_message_id = announce
+    gone.discord_message_id, gone.starts_at = None, now_local() - timedelta(hours=72)
+    for owner, one in ((raid, note), (gone, summary)):
+        world.session.add(RaidMessage(raid_id=owner.id, channel_id=CHANNEL, message_id=one, payload={}, tidy=False))
+    world.session.commit()
+    history = [{"id": one, "pinned": one == pinned} for one in (fresh, note, summary, chat, announce, pinned, old, extra)]
+    plain = bot.api
+    refuse = []
+
+    def api(method, path, payload=None):
+        if "/messages?limit=100" in path:
+            two_channels.calls.append((method, path, payload))
+            return Answer(200, history if CHANNEL in path else [])
+        if refuse and "bulk-delete" in path:
+            return Answer(403)
+        return plain(method, path, payload)
+
+    monkeypatch.setattr(bot, "api", api)
+    two_channels.calls.clear()
+    assert bot.sweep() == 0 and two_channels.calls == []  # éteint par défaut : rien n'est même lu
+    page = world.admin.get("/admin/discord").text
+    assert 'id="nettoyage"' in page and page.count('name="clean"') == 2 and "ceux des joueurs" in page
+    reply = world.admin.post("/admin/discord/nettoyage", {"clean": [CHANNEL, "424242"]}).text
+    assert "Nettoyage automatique activé pour : #raids-40." in reply and bot.clean_channels() == [CHANNEL]
+    # Supprimés : le bilan du raid passé, le message d'un joueur, et un à un ceux de plus de quatorze jours.
+    assert [d["messages"] for m, p, d in two_channels.calls if p.endswith("bulk-delete")] == [[summary, chat]]
+    assert [p.rsplit("/", 1)[1] for m, p, _ in two_channels.calls if m == "DELETE"] == [old, extra]
+    assert not [p for _, p, _ in two_channels.calls if f"/channels/{OTHER}/messages" in p]  # salon non coché
+    assert [m.message_id for m in world.raid(pid).messages] == [note] and world.raid(past).messages == []
+    assert world.raid(pid).discord_message_id == announce
+    refuse.append(True)  # droit manquant : on n'insiste pas, et rien n'est oublié en base
+    history[:] = [{"id": summary}, {"id": chat}]
+    assert bot.sweep() == 0
+    world.admin.post("/admin/discord/salons", {"channels": [CHANNEL, OTHER], "default": OTHER})
+    assert bot.clean_channels() == [CHANNEL]  # changer les salons ne perd pas le réglage
+    assert "désactivé" in world.admin.post("/admin/discord/nettoyage", {}).text and bot.clean_channels() == []
 
 
 def test_commands_are_registered_on_the_guild(world, discord):

@@ -49,8 +49,10 @@ def can_announce() -> bool:
 
 # ---------- Salons d'annonce ----------
 
-CHANNELS_KEY = "discord_channels"  # réglage du site (table `settings`) : {"ids": [salons cochés], "default": salon}
+# Réglage du site (table `settings`) : {"ids": [salons cochés], "default": salon, "clean": [salons gardés propres]}
+CHANNELS_KEY = "discord_channels"
 VIEW_CHANNEL, SEND_MESSAGES, EMBED_LINKS, ADMINISTRATOR = 0x400, 0x800, 0x4000, 0x8
+MANAGE_MESSAGES, READ_HISTORY = 0x2000, 0x10000
 _channel_cache: dict = {}  # {"at", "directory", "labels"} : ce que Discord dit des salons, gardé dix minutes
 
 
@@ -88,7 +90,8 @@ def channel_of(raid: Raid | None) -> str:
 
 def discover() -> dict[str, dict] | None:
     """Les salons textuels du serveur de la guilde, lus chez Discord dans l'ordre où il les affiche :
-    identifiant -> {"id", "name", "category", "ok"}. `ok` : le bot peut y voir le salon, écrire et intégrer des liens
+    identifiant -> {"id", "name", "category", "ok", "can_clean"}. `can_clean` : il peut aussi y supprimer les messages
+    des autres. `ok` : le bot peut y voir le salon, écrire et intégrer des liens
     (vrai aussi quand ses rôles n'ont pas pu être lus : le message de test tranchera). None si la liste est illisible
     (pas de DISCORD_GUILD_ID, bot absent du serveur, Discord muet)."""
     s = get_settings()
@@ -118,7 +121,7 @@ def discover() -> dict[str, dict] | None:
     for c in listed:
         if c.get("type") not in (0, 5):  # salons textuels et salons d'annonces
             continue
-        ok = True
+        ok = can_clean = True
         if known and not base & ADMINISTRATOR:
             # Exceptions du salon, dans l'ordre de Discord : @everyone, puis les rôles du bot, puis le bot lui-même.
             rules = {str(o.get("id")): (int(o.get("allow") or 0), int(o.get("deny") or 0))
@@ -133,10 +136,11 @@ def discover() -> dict[str, dict] | None:
             allow, deny = rules.get(me, (0, 0))
             rights_here = rights_here & ~deny | allow
             ok = rights_here & needed == needed
+            can_clean = ok and rights_here & (MANAGE_MESSAGES | READ_HISTORY) == MANAGE_MESSAGES | READ_HISTORY
         category = categories.get(str(c.get("parent_id")), {})
         found.append(((category.get("position", -1), c.get("position", 0)),
                       {"id": str(c.get("id")), "name": str(c.get("name") or ""), "category": str(category.get("name") or ""),
-                       "ok": ok}))
+                       "ok": ok, "can_clean": can_clean}))
     return {one["id"]: one for _, one in sorted(found, key=lambda pair: pair[0])}
 
 
@@ -193,12 +197,38 @@ def save_channels(db, ids: list[str], default: str) -> list[str]:
     from .models import Setting
     allowed = [*(one for one, c in directory().items() if c["ok"]), *channels(), *get_settings().channel_ids]
     kept = [one for one in dict.fromkeys(allowed) if one in ids]
-    value = {"ids": kept, "default": default if default in kept else ""}
     row = db.get(Setting, CHANNELS_KEY)
+    clean = [one for one in (row.value.get("clean") or [] if row else []) if one in kept]
+    value = {"ids": kept, "default": default if default in kept else "", "clean": clean}
     if row:
         row.value = value
     else:
         db.add(Setting(key=CHANNELS_KEY, value=value))
+    return kept
+
+
+def clean_channels() -> list[str]:
+    """Les salons d'annonce qu'un officier a demandé de garder propres (aucun par défaut)."""
+    asked = _stored().get("clean") or []
+    return [one for one in channels() if one in asked]
+
+
+def clean_rows() -> list[dict]:
+    """Ce que la page Discord propose de garder propre : les salons d'annonce, et si le bot en a le droit."""
+    asked = clean_channels()
+    return [{"id": one, "label": channel_label(one), "on": one in asked,
+             "can_clean": directory().get(one, {}).get("can_clean", True)} for one in channels()]
+
+
+def save_clean(db, ids: list[str]) -> list[str]:
+    """Retient les salons à garder propres, parmi les salons d'annonce (sans valider la transaction)."""
+    from .models import Setting
+    kept = [one for one in channels() if one in ids]
+    row = db.get(Setting, CHANNELS_KEY)
+    if row:
+        row.value = {**row.value, "clean": kept}
+    else:
+        db.add(Setting(key=CHANNELS_KEY, value={"ids": [], "default": "", "clean": kept}))
     return kept
 
 
@@ -797,6 +827,63 @@ def tidy() -> int:
             db.commit()
             done += not left
     return done
+
+
+SWEEP_PAGES, SWEEP_SINGLES = 5, 25  # par salon et par passage : le reste attend le passage suivant
+BULK_MAX_AGE = 13 * 86400  # Discord refuse la suppression groupée au-delà de quatorze jours
+
+
+def _age(message_id: str) -> float:
+    """L'âge d'un message en secondes : sa date est inscrite dans son identifiant."""
+    return time.time() - ((int(message_id) >> 22) + 1420070400000) / 1000
+
+
+def sweep() -> int:
+    """Garde propres les salons choisis par un officier : tout message y est supprimé (joueurs, webhook, bilans)
+    passé le délai de ANNOUNCEMENT_KEEP_HOURS (24 h s'il vaut 0), sauf ceux des raids actifs et les messages épinglés.
+    Rend le nombre de messages supprimés."""
+    from .db import session_factory
+    from .models import RaidMessage
+    wanted = clean_channels() if ready() else []
+    if not wanted:
+        return 0
+    grace = (get_settings().announcement_keep_hours or 24) * 3600
+    removed: list[str] = []
+    with session_factory()() as db:
+        keep: set[str] = set()
+        for raid in db.scalars(select(Raid)):
+            if not expired(raid):
+                keep.update(filter(None, [raid.discord_message_id, *(raid.discord_notes or "").split(",")]))
+                keep.update(m.message_id for m in raid.messages)
+    for channel in wanted:
+        recent, old, before = [], [], ""
+        for _ in range(SWEEP_PAGES):
+            r = api("GET", f"/channels/{channel}/messages?limit=100{before}")
+            page = r.json() if r is not None and r.status_code < 300 else []
+            for m in page:
+                if m["id"] not in keep and not m.get("pinned") and _age(m["id"]) > grace:
+                    (recent if _age(m["id"]) < BULK_MAX_AGE else old).append(m["id"])
+            if len(page) < 100:
+                break
+            before = f"&before={page[-1]['id']}"
+        while len(recent) > 1:
+            batch, recent = recent[:100], recent[100:]
+            r = api_retry("POST", f"/channels/{channel}/messages/bulk-delete", {"messages": batch})
+            if r is None or r.status_code >= 300:
+                break  # droit « Gérer les messages » manquant, ou panne : on réessaiera
+            removed += batch
+        for one in (recent[:1] + old)[:SWEEP_SINGLES]:
+            r = api_retry("DELETE", f"/channels/{channel}/messages/{one}")
+            if r is not None and (r.status_code < 300 or r.status_code == 404):
+                removed.append(one)
+    if removed:
+        with session_factory()() as db:
+            for start in range(0, len(removed), 500):
+                for row in db.scalars(select(RaidMessage).where(RaidMessage.message_id.in_(removed[start:start + 500]))):
+                    db.delete(row)
+            db.commit()
+        log.info("Salons d'annonce nettoyés : %s message(s) supprimé(s)", len(removed))
+    return len(removed)
 
 
 def remind_maybe(raid_id: int) -> None:

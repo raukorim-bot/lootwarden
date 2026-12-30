@@ -605,7 +605,28 @@ def discord_page(request: Request, relire: str = "", user: User = Depends(office
     # Salons Discord : ceux que le bot découvre sur le serveur ; `relire` redemande la liste à Discord sans attendre.
     rows = discord_bot.channel_rows(refresh=bool(relire)) if discord_bot.ready() else None
     return render(request, "admin_discord.html", user, channel_rows=rows, default_channel=discord_bot.default_channel(),
-                  discovered=bool(rows is not None and discord_bot.directory()))
+                  discovered=bool(rows is not None and discord_bot.directory()),
+                  clean_rows=discord_bot.clean_rows() if rows is not None else [],
+                  keep_hours=get_settings().announcement_keep_hours or 24)
+
+
+@router.post("/admin/discord/nettoyage")
+def save_clean(request: Request, clean: list[str] = Form(default=[]), user: User = Depends(officer),
+               db: Session = Depends(get_db)):
+    """Les salons d'annonce dont le bot supprime tout ce qui n'est pas un raid actif."""
+    if not discord_bot.ready():
+        flash(request, t("Le bot n'est pas configuré (DISCORD_BOT_TOKEN, DISCORD_PUBLIC_KEY)."), "err")
+        return back("/admin/discord")
+    kept = discord_bot.save_clean(db, clean)
+    names = ", ".join(discord_bot.channel_label(one) for one in kept)
+    audit(db, user, "discord.nettoyage", names or "aucun")
+    db.commit()
+    if kept:
+        flash(request, t("Nettoyage automatique activé pour : {names}.", names=names))
+        discord_bot.later(discord_bot.sweep)
+    else:
+        flash(request, t("Nettoyage automatique désactivé."))
+    return back("/admin/discord#nettoyage")
 
 
 @router.post("/admin/discord/salons")

@@ -582,7 +582,7 @@ def test_admin_page_gathers_everything_and_logs_actions(world):
                       (f"/raids/{pid}/reserve-ferme", {"item_id": 1}), ("/admin/test/foreverdb", {"ref": "x"}),
                       ("/admin/types/nouveau", {"name": "X"}), ("/admin/types/1", {"name": "X"}),
                       ("/admin/types/1/defaut", {}), ("/admin/types/1/archiver", {}), ("/admin/types/1/supprimer", {}),
-                      ("/admin/types/1/restaurer", {}), ("/admin/discord/salons", {})):
+                      ("/admin/types/1/restaurer", {}), ("/admin/discord/salons", {}), ("/admin/discord/nettoyage", {})):
         assert alice.post(url, data).status_code == 403, url
 
 
